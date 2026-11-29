@@ -2582,7 +2582,7 @@ contains
     real(R8), intent(out)                  :: volg(2)
     logical, intent(in)                    :: periodic
     ! Local
-    integer      :: g, Is1, Js1, Ks1
+    integer      :: g, Is1, Js1, Ks1, o(3)
     integer      :: II, JJ, KK, III, JJJ, KKK
     integer      :: guidem(6,3), guides(6,3), guidem2(6,3), guides2(6,3)
     type(MOSE_vector_3D_type), dimension(0:gc) :: N1, N2, N3, N4, N5, N6, N7, N8
@@ -2670,6 +2670,25 @@ contains
     end if
 
     do g = 1, gc
+
+      ! block across thinner than gc (Pair_Connections): its node planes end at the face, the ghost cell g repeats g-1
+      if ( g > blks % dim((Fs + 1) / 2) ) then
+        select case(Fm)
+          case(1) ; o = [-1, 0, 0]
+          case(2) ; o = [ 1, 0, 0]
+          case(3) ; o = [ 0,-1, 0]
+          case(4) ; o = [ 0, 1, 0]
+          case(5) ; o = [ 0, 0,-1]
+          case default ; o = [ 0, 0, 1]
+        end select
+        blkm % M  (Im+g*o(1), Jm+g*o(2), Km+g*o(3)) = blkm % M  (Im+(g-1)*o(1), Jm+(g-1)*o(2), Km+(g-1)*o(3))
+        blkm % dl (Im+g*o(1), Jm+g*o(2), Km+g*o(3)) = blkm % dl (Im+(g-1)*o(1), Jm+(g-1)*o(2), Km+(g-1)*o(3))
+        blkm % vol(Im+g*o(1), Jm+g*o(2), Km+g*o(3)) = blkm % vol(Im+(g-1)*o(1), Jm+(g-1)*o(2), Km+(g-1)*o(3))
+        Mg(g)   = Mg(g-1)
+        dlg(g)  = dlg(g-1)
+        volg(g) = volg(g-1)
+        cycle
+      end if
 
       ! connected cell node index
       Is1 = Is + (gc-g)*guides(Fs,1)+(g-1)*guides2(Fs,1)

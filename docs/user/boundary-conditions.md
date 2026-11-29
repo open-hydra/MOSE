@@ -108,9 +108,9 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     The two records of a connection face (`101`, `201`) must point at each other: each one's `bs is js ks fs` is the other's
     block, cell and face, not its own. MOSE stops at set-up otherwise.
 
-    - The block across a connection face must have at least two cells across it, at every multigrid level: the two ghost
-      cells of the face are its first two cells. A block one cell thick across a connection is not supported: the run stops
-      at set-up, with a message that names the record, the block and its cells.
+    - The two ghost cells of a connection face are the first two cells of the block across it. If that block is one cell
+      thick across the face (on the mesh or at a coarse multigrid level), the second ghost cell is that block's own ghost
+      cell, and MOSE prints a warning that names the record, the block and its cells.
     - The flux of the face is computed once, by the record of the cell on the low-index side, and given with the opposite
       sign to the other cell, also across MPI ranks. It does not depend on the order of the records in the file. When it is
       bit for bit the flux of the unsplit mesh: see [Spatial Discretization](../theory/numerics-geometry.md#faces-between-blocks).
