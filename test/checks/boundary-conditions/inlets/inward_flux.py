@@ -2,7 +2,7 @@
 
 The mass flux g of the inlets 403 (with the total temperature T0), 404 (with the static temperature T) and 420 (the choked
 nozzle) and the velocity un of the inlet 408 (with T) are positive into the domain on every face
-(docs/user/boundary-conditions.md, common fields): on the faces 2, 4, 6, where the face normal of the solver points out of
+(docs/user-guide/reference/boundary-conditions.md, common fields): on the faces 2, 4, 6, where the face normal of the solver points out of
 the domain, a negative value is taken as its magnitude.
 
 A 1-D tube along x: NX cells of DX, one cell of DX in y and in z; slip walls (300) on the j faces, null (0) k faces, the

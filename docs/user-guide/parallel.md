@@ -32,4 +32,4 @@ This is an example layout, not a universal optimum. Check the socket/core layout
 
 If performance or memory use is poor, check the number of blocks per rank, load balance, and output frequency before adding more ranks.
 
-For MPI launch variants, block-to-rank maps, affinity checks, measured scaling results, and known limits, see [Parallel execution details](../user/parallel.md).
+For MPI launch variants, block-to-rank maps, affinity checks, measured scaling results, and known limits, see [Parallel execution details](reference/parallel.md).

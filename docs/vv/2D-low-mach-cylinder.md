@@ -5,8 +5,8 @@ incompressible to $O(M^2)$, and a compressible solver must reach that limit: its
 pressure, must not depend on the Mach number. An upwind flux whose dissipation scales with the speed of sound misses it,
 with pressure errors of order $M$ instead of $M^2$ (Guillard and Viozat, 1999). The case verifies the Weiss–Smith
 preconditioning of MOSE, `integration-variables = prec` with the flux `HLLC-PC`
-([Time Integration](../theory/time-integration.md#preconditioned-update),
-[Riemann Solvers](../theory/riemann-solvers.md#hllc-pc)), against the same flow without it.
+([Time Integration](../theory/numerics/time/preconditioning.md#preconditioned-update),
+[Riemann Solvers](../theory/numerics/riemann/hll.md#hllc-pc)), against the same flow without it.
 
 **References**: J. M. Weiss, W. A. Smith, *AIAA J.* 33(11), 1995; H. Guillard, C. Viozat, *Comput. Fluids* 28(1),
 1999; potential flow past a circular cylinder.

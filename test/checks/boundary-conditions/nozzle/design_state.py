@@ -1,7 +1,7 @@
 """Nozzle part of BoundaryConditions (run.sh): the face of a choked nozzle (420) below p_shock and from p_shock up to
 p_sub, inputs and a reader of the outputs.
 
-The pressure p of the boundary cell selects the state of the face of a nozzle 420 (docs/user/boundary-conditions.md):
+The pressure p of the boundary cell selects the state of the face of a nozzle 420 (docs/user-guide/reference/boundary-conditions.md):
 below p_shock, the pressure behind a normal shock standing at the exit of the design flow, the supersonic design exit
 state of its record, the isentropic state of the reservoir (T0, p0) with the mass flux g, on the tables of the gas; from
 p_shock up to p_sub the state of mass flux g and total temperature T0 that the invariant of the cell reaches. The

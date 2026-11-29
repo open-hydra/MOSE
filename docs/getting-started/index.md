@@ -6,7 +6,7 @@ MOSE (**M**ultipurpose **O**pen **S**olver for ideal-gas **E**quations) is an op
     MOSE is the ideal-gas compressible-flow solver of **Hydra** (see the [home page](../index.md#hydra-cfd-suite)).
     The pre-processor [ATLAS](https://github.com/open-hydra/ATLAS), distributed separately, generates the input files
     that MOSE reads: initial conditions, boundary conditions, and thermodynamic, transport and chemistry data. Without
-    ATLAS the same files can be written by hand; the [User Guide](../user/using.md) gives their formats.
+    ATLAS the same files can be written by hand; the [User Guide](../user-guide/run-a-case.md) gives their formats.
 
 <div class="grid cards" markdown>
 
@@ -155,7 +155,7 @@ Measured strong scaling on a 6.8 M-cell case, with the processor clock held
 constant: **94.9–99.6 % parallel efficiency up to half a node, 87–89 % from one
 to three full nodes**, and 99–101 % of ideal when crossing node boundaries at a
 fixed per-node layout. Efficiency depends strongly on how ranks and threads are
-placed — see [Parallel Execution](../user/parallel.md).
+placed — see [Parallel Execution](../user-guide/reference/parallel.md).
 
 ---
 
@@ -195,8 +195,8 @@ placed — see [Parallel Execution](../user/parallel.md).
 
 | Section | What you'll find |
 |---------|-----------------|
-| [**User Guide**](../user/index.md) | Running simulations, configuring input files, boundary conditions, output |
-| [**Input File Reference**](../user/input.md) | `input.ini` structure, all sections, auto-generated parameter registry |
+| [**User Guide**](../user-guide/index.md) | Running simulations, configuring input files, boundary conditions, output |
+| [**Input File Reference**](../user-guide/configure/index.md) | `input.ini` structure, all sections, auto-generated parameter registry |
 | [**Theory Guide**](../theory/index.md) | Governing equations, numerical methods, turbulence and chemistry models |
 | [**Verification & Validation**](../vv/index.md) | Worked examples validated against exact or reference solutions |
 | [**Developer Guide**](../development/index.md) | Repository architecture, testing framework, contribution guidelines |

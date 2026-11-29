@@ -17,7 +17,7 @@ program MOSE_docgen
     call Register_Numerics(2)
     call Register_Physics()
 
-    call reg%generate_markdown('docs/user/registry.md')
+    call reg%generate_markdown('docs/user-guide/reference/registry.md')
 
 end program MOSE_docgen
     

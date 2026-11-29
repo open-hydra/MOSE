@@ -46,12 +46,12 @@ gases. Start with the [Quick Start](getting-started/quick-start.md): a shipped c
 
 <div class="mose-tools" markdown>
 
-[:material-weather-windy: <b>Euler and Navier–Stokes</b> <i>Steady or time-accurate flows of ideal-gas mixtures, inviscid or viscous, in 1-D, 2-D and 3-D.</i>](theory/governing-equations.md){ .mose-tool }
-[:material-chart-bell-curve: <b>Shock-capturing numerics</b> <i>Finite volumes with MUSCL reconstruction and Riemann solvers of the HLL, AUSM, SLAU and Roe families, low-Mach variants included.</i>](theory/riemann-solvers.md){ .mose-tool }
-[:material-fire: <b>Reacting flows</b> <i>Finite-rate kinetics integrated by stiff ODE solvers, or NASA CEA chemical equilibrium.</i>](theory/kinetics.md){ .mose-tool }
-[:material-waves: <b>Turbulence</b> <i>RANS closures: Spalart–Allmaras with rotation corrections, Menter SST, Wilcox k-ω 2006 and the SSG/LRR-ω Reynolds-stress model.</i>](theory/turbulence.md){ .mose-tool }
-[:material-chip: <b>Parallel runs</b> <i>OpenMP and MPI, alone or together, on multi-block grids from a laptop to a cluster.</i>](user/parallel.md){ .mose-tool }
-[:material-file-chart-outline: <b>Inputs and outputs</b> <i>Tecplot and VTK files, point probes for time histories, and restarts.</i>](user/using.md){ .mose-tool }
+[:material-weather-windy: <b>Euler and Navier–Stokes</b> <i>Steady or time-accurate flows of ideal-gas mixtures, inviscid or viscous, in 1-D, 2-D and 3-D.</i>](theory/physics/governing-equations/index.md){ .mose-tool }
+[:material-chart-bell-curve: <b>Shock-capturing numerics</b> <i>Finite volumes with MUSCL reconstruction and Riemann solvers of the HLL, AUSM, SLAU and Roe families, low-Mach variants included.</i>](theory/numerics/riemann/index.md){ .mose-tool }
+[:material-fire: <b>Reacting flows</b> <i>Finite-rate kinetics integrated by stiff ODE solvers, or NASA CEA chemical equilibrium.</i>](theory/physics/chemistry/finite-rate.md){ .mose-tool }
+[:material-waves: <b>Turbulence</b> <i>RANS closures: Spalart–Allmaras with rotation corrections, Menter SST, Wilcox k-ω 2006 and the SSG/LRR-ω Reynolds-stress model.</i>](theory/physics/turbulence/index.md){ .mose-tool }
+[:material-chip: <b>Parallel runs</b> <i>OpenMP and MPI, alone or together, on multi-block grids from a laptop to a cluster.</i>](user-guide/reference/parallel.md){ .mose-tool }
+[:material-file-chart-outline: <b>Inputs and outputs</b> <i>Tecplot and VTK files, point probes for time histories, and restarts.</i>](user-guide/run-a-case.md){ .mose-tool }
 
 </div>
 
@@ -120,8 +120,8 @@ simulation. MOSE is its ideal-gas flow solver.</p>
 <div class="mose-links" markdown>
 
 [Quick Start](getting-started/quick-start.md)
-[User Guide](user/index.md)
-[Input Parameters](user/registry.md)
+[User Guide](user-guide/index.md)
+[Input Parameters](user-guide/reference/registry.md)
 [Theory](theory/index.md)
 [Verification](vv/index.md)
 [Developer Guide](development/index.md)

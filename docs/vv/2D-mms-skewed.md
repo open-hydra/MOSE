@@ -6,14 +6,14 @@ same driver on two-block grids whose cells are skewed or change size abruptly,
 where the face gradient of the viscous fluxes is exact for a linear field only if
 its metric takes the same differences of the cell centres as of the field: the
 `stencil` value of `diffusive-metric`, the default
-([Numerics](../theory/numerics.md)).
+([Numerics](../theory/numerics/spatial/index.md)).
 
 !!! note
     The convective fluxes take the MUSCL reconstruction along the grid lines,
     which is not exact for linear fields where every cell is skewed the other way
     of its neighbours: on such grids the observed order of the whole scheme drops
     to about one, whatever the viscous metric, while the truncation error does
-    not converge ([MUSCL Reconstruction](../theory/numerics.md#muscl-reconstruction)).
+    not converge ([MUSCL Reconstruction](../theory/numerics/spatial/muscl.md)).
 
 ## Grids and cases
 

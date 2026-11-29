@@ -3,7 +3,7 @@
 #  Choked nozzle (420) below and above p_shock: design state, mass flux g
 #
 #  The pressure p of the boundary cell selects the state of the face of a
-#  nozzle 420 (docs/user/boundary-conditions.md): below p_shock, the pressure
+#  nozzle 420 (docs/user-guide/reference/boundary-conditions.md): below p_shock, the pressure
 #  behind a normal shock standing at the exit of the design flow, the
 #  supersonic design exit state of its record, the isentropic state of the
 #  reservoir with the mass flux g, on the tables of the gas; from p_shock up

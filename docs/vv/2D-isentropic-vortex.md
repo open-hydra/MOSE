@@ -85,4 +85,4 @@ aggressive **MC** and **Superbee** do not — which is expected limiter behaviou
 
 At the vortex core, a smooth extremum, the slopes on the two sides have opposite signs and every TVD
 limiter returns $\phi = 0$: all of them drop locally to first order there. The limiter functions are in
-[Flux Limiters](../theory/numerics.md#flux-limiters).
+[Flux Limiters](../theory/numerics/spatial/limiters.md).

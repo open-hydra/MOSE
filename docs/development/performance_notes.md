@@ -42,7 +42,7 @@ and each was wrong for one of these reasons.
    `MOSE_Mod_Timers` is the measurement instrument: it reports the time inside
    the iteration loop, as the maximum over the ranks, separated from set-up and
    from output, plus the exchange and collective waits
-   ([Timing](../user/using.md#timing)). The `Time of operation` that
+   ([Timing](../user-guide/log-messages.md#timing)). The `Time of operation` that
    [Landed §5](#5-kill-the-array-temporaries-inside-the-diffusive-kernels) quotes is
    CPU time on rank 0 divided by the thread count — a figure that measures wall
    clock only when every thread is busy and no rank blocks.
@@ -446,7 +446,7 @@ pattern and shows 1.00x. Would touch 7 call sites for nothing. `-ipo` covers it.
 ## Parallel scaling
 
 The results themselves, and the layout rule that follows from them, are in the
-user guide: [Parallel Execution](../user/parallel.md). This section records only
+user guide: [Parallel Execution](../user-guide/reference/parallel.md). This section records only
 what a developer needs — how those numbers were obtained, what the measurement
 cost to get right, and which of the remaining losses are code and which are
 hardware.
