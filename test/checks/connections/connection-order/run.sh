@@ -13,8 +13,11 @@
 #  must be the same bit for bit. The ghost cells of a connection face are
 #  the first two cells of the block across it: with block 1 one cell thick
 #  across the cut (thin), or two cells thick with two multigrid levels, one
-#  at level 2 (thinmg), the run must stop at set-up with a non-zero exit code
-#  and a message that names the record, the block across and its cells.
+#  at level 2 (thinmg), the second ghost cell repeats the only cell of block
+#  1: the run must go on to the end, with a warning that names the record,
+#  the block across and its cells. With a block one cell thick between two
+#  connections (layer), the sorted and reversed records, on one and on four
+#  threads, must give the same solution bit for bit.
 #  Gas: test/common/Air-viscous.
 #===============================================================================
 set -uo pipefail
@@ -66,46 +69,62 @@ shell-diter = 1000000000
 ini-diter = 1000000000
 EOT
 
-# run <order>: solve the case with the bc.txt records in that order, keep OUTPUT as runs/<order>
+# run <case> [<threads> <label>]: solve the case, keep OUTPUT as runs/<label> (the name of the case by default)
 run() {
+  local label="${3:-$1}"
   python3 -B make_case.py case "$1" > /dev/null || exit 1
-  rm -rf OUTPUT "runs/$1"
+  rm -rf OUTPUT "runs/$label"
   mkdir -p OUTPUT/vtk
-  "$LOCAL" > "runs/$1.log" 2>&1
-  if [[ ! -f OUTPUT/field.vtm ]] || grep -a -qE 'NaN|Integration failed|ERROR' "runs/$1.log"; then
-    echo "  [FAIL] the run $1 did not complete (see runs/$1.log)"
+  OMP_NUM_THREADS="${2:-1}" "$LOCAL" > "runs/$label.log" 2>&1
+  if [[ ! -f OUTPUT/field.vtm ]] || grep -a -qE 'NaN|Integration failed|ERROR' "runs/$label.log"; then
+    echo "  [FAIL] the run $label did not complete (see runs/$label.log)"
     echo "ConnectionOrder: FAILED"
     exit 1
   fi
-  mv OUTPUT "runs/$1"
+  mv OUTPUT "runs/$label"
+}
+
+# same <label-a> <label-b> <blocks>: the block files byte-identical
+same() {
+  local f n=0 bad=0
+  for f in runs/"$1"/vtk/*.vts; do
+    n=$((n + 1))
+    cmp -s "$f" "runs/$2/${f#runs/$1/}" || { echo "  [FAIL] ${f#runs/$1/} differs ($1 vs $2)"; bad=1; }
+  done
+  [[ $n -eq $3 ]] || { echo "  [FAIL] $n block files, $3 expected"; bad=1; }
+  [[ $bad -eq 0 ]] && echo "  [ok  ] $1 = $2 bit for bit ($n block files)"
+  return $bad
 }
 
 run sorted
 run reversed
 echo "-- two blocks with permuted indices, records of bc.txt sorted and reversed --"
-n=0; fail=0
-for f in runs/sorted/vtk/*.vts; do
-  n=$((n + 1))
-  if ! cmp -s "$f" "runs/reversed/${f#runs/sorted/}"; then
-    echo "  [FAIL] ${f#runs/sorted/} differs"; fail=1
-  fi
+fail=0
+same sorted reversed 2 || fail=1
+
+echo "-- a block one cell thick between two connections: order of the records, threads --"
+run layer-sorted
+run layer-reversed
+run layer-sorted 4 layer-sorted-4
+run layer-reversed 4 layer-reversed-4
+for label in layer-reversed layer-sorted-4 layer-reversed-4; do
+  same layer-sorted "$label" 3 || fail=1
 done
-[[ $n -eq 2 ]] || { echo "  [FAIL] $n block files, 2 expected"; fail=1; }
-[[ $fail -eq 0 ]] && echo "  [ok  ] the same solution bit for bit ($n block files)"
 
 # thin <case> <level>: block 1 has one cell across the cut (at the multigrid level), fewer than the two ghost cells of
-# a connection read from it; the run must stop at set-up with a non-zero exit code and the message that names it
+# a connection read from it; the run must complete, with the warning that names it
 thin() {
   python3 -B make_case.py case "$1" > /dev/null || exit 1
   rm -rf OUTPUT
   mkdir -p OUTPUT/vtk
   "$LOCAL" > "runs/$1.log" 2>&1
   local rc=$?
-  local want="block 1 across it has 1 cell across its face 4$2, fewer than the 2 a connection needs"
-  if [[ $rc -ne 0 ]] && grep -a -qF "$want" "runs/$1.log"; then
-    echo "  [ok  ] $1: stopped at set-up, exit code $rc, \"$want\""
+  local want="block 1 across it has 1 cell across its face 4$2, fewer than the 2 ghost cells of a connection"
+  if [[ $rc -eq 0 && -f OUTPUT/field.vtm ]] && grep -a -qF "[WARNING]" "runs/$1.log" && \
+     grep -a -qF "$want" "runs/$1.log" && ! grep -a -qE 'NaN|Integration failed|ERROR' "runs/$1.log"; then
+    echo "  [ok  ] $1: completed, \"$want\""
   else
-    echo "  [FAIL] $1: exit code $rc, the run was not stopped with the message (see runs/$1.log)"
+    echo "  [FAIL] $1: exit code $rc, the run did not complete with the warning (see runs/$1.log)"
     fail=1
   fi
 }

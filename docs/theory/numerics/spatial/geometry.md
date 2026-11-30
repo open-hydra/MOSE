@@ -104,11 +104,12 @@ and the preconditioning, on any number of MPI ranks; between ranks the other
 cell's share travels in one more message per Runge–Kutta stage.
 
 The inviscid flux of a face between blocks is, bit for bit, that of the same
-face in the unsplit mesh when three conditions hold: the index directions of
+face in the unsplit mesh when four conditions hold: the index directions of
 the two blocks agree across the face; the two blocks store the nodes of the
 common face with the same bits (the ghost cell takes its geometry from the
 nodes of the other block, so nodes that differ in the last digits give a
-slightly different face); and $U_r$ is not smoothed.
+slightly different face); the block across the face from the cell that computes
+the flux has at least two cells across it; and $U_r$ is not smoothed.
 
 This is an
 identity of the fluxes, not of the solution: in 2-D and 3-D a cell next to the
@@ -117,6 +118,16 @@ so its sum is taken in another order than in the unsplit mesh and the two
 solutions differ at round-off. Only in 1-D, where a cell sums two face fluxes,
 is the solution of an inviscid run on the split mesh the same bit for bit (the
 viscous flux of a face between blocks has its own stencil, below).
+
+When the block across the face from the cell that computes the flux has one
+cell across it, the second ghost cell repeats the first, in state and in
+metrics. The slope between the two is zero, and so is the limited slope of the
+cell across, with every limiter: its value at the face is first order, while
+that of the cell that computes the flux keeps its order. The flux is still
+computed once, so the face conserves. For a layer one cell thick between two
+connections, with the index directions of its neighbours, this concerns the
+face on its low-index side only, and the error next to the layer depends on the
+direction of the flow.
 
 With smoothing passes of $U_r$ the max-dilation of $U_r$ in a
 cell next to a face between blocks also sees the cell across the face, through
@@ -136,21 +147,20 @@ The ghost cells and the neighbours along the face of those of the faces
 between blocks are filled at every Runge–Kutta stage, before the
 fluxes, from the state of that stage, in an order such that every value the
 fluxes read is that of the stage, with any number of threads and ranks, under
-five conditions:
+four conditions:
 
-1. the source block of every face between blocks has at least two cells across
-   that face;
-2. every block with a face whose ghost values are extrapolated
+1. every block with a face whose ghost values are extrapolated
    ($3u_1 - 3u_2 + u_3$) has at least three cells across it;
-3. every cell face of the boundary has its own boundary record;
-4. there is no chimera face nor face with an assigned state;
-5. the tangential index steps of every block and periodic connection are unit steps
+2. every cell face of the boundary has its own boundary record;
+3. there is no chimera face nor face with an assigned state;
+4. the tangential index steps of every block and periodic connection are unit steps
    along one index.
 
-The first is checked at setup: a connection whose source block has one cell
-across its face stops the run. The others are not checked: where one does not
-hold, a ghost value can be that of the previous stage, or depend on the order
-of the records or of the threads.
+They are not checked: where one does not hold, a ghost value can be that of the
+previous stage, or depend on the order of the records or of the threads. A
+source block with one cell across a face between blocks is not among them: the
+second ghost cell repeats that cell, never a ghost cell of the block, and the
+run prints a warning at set-up.
 
 ## References
 

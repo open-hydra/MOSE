@@ -361,7 +361,8 @@ mose_test(Connections.ConnectionFlux
 mose_test(Connections.ConnectionOrder
     DIR checks/connections/connection-order
     KIND identity  LABELS implementation 2D
-    DESC "sorted and reversed connection records give the same bits")
+    PROCESSORS 4
+    DESC "sorted and reversed connection records give the same bits, also with a block one cell thick")
 mose_test(Connections.SectorRadial
     DIR checks/connections/sector-radial
     KIND invariant  LABELS physics 3D
@@ -659,7 +660,7 @@ mose_test(MPIConnectionOrder
     DIR mpi/connection-order
     KIND identity  LABELS implementation 2D
     REQUIRES MPI
-    DESC "faces between ranks, sorted and reversed records: same bits")
+    DESC "faces between ranks, sorted and reversed records: same bits, also with a block one cell thick")
 mose_test(MPIDecompositionMap
     DIR mpi/decomposition-map
     KIND contract  LABELS implementation 2D

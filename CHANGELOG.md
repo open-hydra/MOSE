@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Wall output: `qdiff`, the diffusive heat flux into the gas, in the group `thermal` of multi-species runs; keyword
+  `species` of `wall-variables`: wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and the wall gas enthalpy
+  `hw` of the walls `504`–`506`. See [Wall variables](docs/user-guide/configure/output.md#wall-variables).
 - Manifold boundary `501`: outlet and inlet faces of a group joined by a lumped plenum, on any ranks; tests
   `BoundaryConditions.Manifold`, `MPIManifold`. See [Boundary Conditions](docs/user-guide/reference/boundary-conditions.md#manifold).
 - SSG/LRR-ω Reynolds-stress model (`turbulence = SSGLRR`, `-SD`, `-w2019`, `-w2019-SD`); tests `RSMDecay`, `FlatPlateTMR`.
@@ -35,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A block one cell thick across a connection: the second ghost cell repeats its cell, so the face is first order on that
+  side, and no longer depends on the order of the records, the threads or the ranks. The warning says so.
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.
 - The soot models (`soot-generation = LL91`, `LIN`) are flagged as under development: a run that selects one prints a
   warning, and the docs say they are not validated. Passive scalars have no input key yet.

@@ -754,17 +754,19 @@ contains
   !> in any order.
   !> The gc ghost cells of a connection face are the first gc cells of the
   !> block across it (Ghost_Connection), and their metrics come from its first
-  !> gc node planes past the face (BC_Connect_Metrics). That block must have at
-  !> least gc cells across its face, at every multigrid level (level): with
-  !> fewer, a ghost cell would be a ghost cell of that block, which another
-  !> record fills at the same time, and a node plane would lie outside the
-  !> block. A record whose block across has fewer cells is an error; the
-  !> directions along the face, and those of blocks with no connection, need
-  !> nothing.
+  !> gc node planes past the face (BC_Connect_Metrics). When that block has
+  !> fewer cells across its face, at a multigrid level (level), the deeper ghost
+  !> cells repeat its last cell, state and metrics: the slope beyond that cell is
+  !> zero, and the flux of the face is first order on its side. They are not the
+  !> ghost cells of that block, which other records fill at the same time, or
+  !> after the MPI buffers are packed. The run goes on with a warning that names
+  !> the first such record and counts them; the directions along the face, and
+  !> those of blocks with no connection, need nothing.
   subroutine Pair_Connections ( domain, level )
     use MOSE_Advanced_Types_m
     use MOSE_Config_Types_m, only: obj_io_bc
     use MOSE_Global_m,       only: gc
+    use MOSE_Mod_MPI,        only: mpi_is_root
     use IR_Precision, only: str
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
@@ -774,8 +776,9 @@ contains
       integer, allocatable :: r(:,:)
     end type face_records_type
     type(face_records_type), allocatable :: rec(:,:)
-    integer :: b, f, i, p, nt(2), t(2), n
+    integer :: b, f, i, p, nt(2), t(2), n, nthin
     character(len=32) :: at_level
+    character(len=:), allocatable :: first_thin
 
     allocate ( rec(domain % nb, 6) )
 
@@ -794,6 +797,7 @@ contains
     end do
 
     ! Partner and owner of each connection record
+    nthin = 0
     do i = 1, domain % nbound
       if ( domain % bc(i) % type /= 101 .and. domain % bc(i) % type /= 201 ) cycle
       b = domain % bc(i) % bs
@@ -824,13 +828,10 @@ contains
       end if
       n = domain % blk(b) % dim((f + 1) / 2)
       if ( n < gc ) then
-        at_level = ''
-        if ( level > 1 ) at_level = ' at multigrid level '//trim(str(.true.,level))
-        obj_io_bc % error_message = '[ERROR] Connection record '//trim(str(.true.,i))//' (block '// &
+        nthin = nthin + 1
+        if ( nthin == 1 ) first_thin = 'Connection record '//trim(str(.true.,i))//' (block '// &
           trim(str(.true.,domain % bc(i) % b))//', face '//trim(str(.true.,domain % bc(i) % f))//'): block '// &
-          trim(str(.true.,b))//' across it has '//trim(str(.true.,n))//' cell across its face '//trim(str(.true.,f))// &
-          trim(at_level)//', fewer than the '//trim(str(.true.,gc))//' a connection needs'
-        exit
+          trim(str(.true.,b))//' across it has '//trim(str(.true.,n))//' cell across its face '//trim(str(.true.,f))
       end if
       domain % bc(i) % partner = p
       if ( mod(domain % bc(i) % f, 2) == 0 .and. mod(domain % bc(p) % f, 2) == 1 ) then
@@ -844,6 +845,14 @@ contains
                                             domain % bc(p) % j, domain % bc(p) % i )
       end if
     end do
+
+    if ( nthin > 0 .and. mpi_is_root ) then
+      at_level = ''
+      if ( level > 1 ) at_level = ' at multigrid level '//trim(str(.true.,level))
+      write(*,'(A)') ' [WARNING] '//first_thin//trim(at_level)//', fewer than the '//trim(str(.true.,gc))// &
+                     ' ghost cells of a connection: first order on its side of the face ('//trim(str(.true.,nthin))// &
+                     ' records'//trim(at_level)//')'
+    end if
 
     contains
 

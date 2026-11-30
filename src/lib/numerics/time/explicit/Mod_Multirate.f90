@@ -3565,7 +3565,7 @@ contains
     type(MOSE_domain_type), intent(inout) :: domain
     integer, intent(in) :: l
 #ifdef USE_MPI
-    integer :: p, q, r, g, n, off, nreq, ierr, ent, b, bs, pos
+    integer :: p, q, r, g, d, n, off, nreq, ierr, ent, b, bs, pos
     real(R8) :: dt
     call timer_xstart_begin()
     ent = gc * nprim + 1
@@ -3588,10 +3588,11 @@ contains
         r = peer(p)%srec( xl(l)%sP(p)%q(q) )
         bs = domain%bc(r)%bs
         do g = 1, gc
+          d = min( g, domain%blk(bs)%dim((domain%bc(r)%fs + 1) / 2) ) - 1   ! as Ghost_Connection
           pos = off + (q-1)*ent + (g-1)*nprim
-          xsbuf(pos+1:pos+nprim) = domain%blk(bs)%P(:, domain%bc(r)%is + guide(domain%bc(r)%fs,1)*(g-1), &
-                                                       domain%bc(r)%js + guide(domain%bc(r)%fs,2)*(g-1), &
-                                                       domain%bc(r)%ks + guide(domain%bc(r)%fs,3)*(g-1))
+          xsbuf(pos+1:pos+nprim) = domain%blk(bs)%P(:, domain%bc(r)%is + guide(domain%bc(r)%fs,1)*d, &
+                                                       domain%bc(r)%js + guide(domain%bc(r)%fs,2)*d, &
+                                                       domain%bc(r)%ks + guide(domain%bc(r)%fs,3)*d)
         enddo
         xsbuf(off + q*ent) = domain%blk(bs)%Ur(domain%bc(r)%is, domain%bc(r)%js, domain%bc(r)%ks)
       enddo

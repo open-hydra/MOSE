@@ -33,7 +33,7 @@ After a run completes, the `OUTPUT/` directory contains:
 |------|-------------|
 | `field.*` | Solution fields ($\rho$, $u$, $v$, $w$, $p$, $T$, …) |
 | `residual-history.dat` | Iteration-by-iteration residual norms |
-| `wall.tec` | Wall quantities (skin friction, heat flux) — viscous cases only |
+| `wall.tec` | Wall quantities ([wall variables](#wall-variables)) — viscous cases only |
 | `diagnostic.*` | Per-cell residuals of $\rho$, $\rho u$, $\rho v$, $\rho w$, $\rho E$, of the soot and RANS variables, local time step `dt`, shock-sensor flag `beta` — steady runs only |
 | `<probe>.txt` | Time-history data at probe locations called <probe>|
 | `field-level<n>.*`, `wall-level<n>.*` | Multigrid runs: solution and wall quantities of coarse level `<n>`, written with every output of that level and when the run moves on to the next finer level |
@@ -64,6 +64,27 @@ By default, MOSE writes primitive variables ($\rho$, $u$, $v$, $w$, $p$, $T$) an
 
 - `thermo` — specific heat ratio $\gamma$, gas constant $R$
 - `transport` — laminar viscosity $\mu_l$ (`mil`), thermal conductivity $k_l$ (`kl`) and, under a RANS model, eddy viscosity $\mu_t$ (`mut`)
+
+### Wall variables
+
+The wall output always starts with `y+`. `wall-variables` adds these groups, in this order whatever the order of the names; the default is `mech thermal`:
+
+| Group | Columns |
+|---|---|
+| `mech` | Traction of the gas on the wall `tauX`, `tauY`, `tauZ` and wall pressure `pw` |
+| `thermal` | Wall temperature `Tw`, heat flux `qw` and, with more than one species, diffusive heat flux `qdiff` |
+| `mass` | Mass flux `mdot` of the walls `503`–`506` |
+| `species` | Wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and wall gas enthalpy `hw` |
+
+`qw`, `qdiff` and `mdot` are positive into the gas. The sign and the definition of the stress, of `qw` and of `mdot` are in the [viscous-wall records](../reference/boundary-conditions.md#viscous-walls).
+
+`qdiff` and the group `species` are computed on the walls `504`–`506`, and are zero on the other walls:
+
+- `qdiff` is the diffusive heat flux into the gas, $\sum_s J_s\,h_s(T_w)$, with $J_s = \omega_s - \dot m\,Y_{w,s}$ the diffusive mass flux of species $s$ into the gas.
+- `omega(k)` is along the face normal of the solver, toward growing index: on a high face it is minus the flux into the gas.
+- `hw` is the enthalpy of the wall gas at the wall temperature, $\sum_s Y_{w,s}\,h_s(T_w)$.
+
+A mass-transfer coefficient follows as `qdiff` $/\,(h_e(T_w) - $ `hw`$)$, with $h_e(T_w)$ the enthalpy of the edge composition at $T_w$.
 
 ## Probes
 

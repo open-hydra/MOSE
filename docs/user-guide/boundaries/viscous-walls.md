@@ -18,4 +18,4 @@ The wall output is written to `OUTPUT/wall.*` when wall output is enabled. The r
 
 For melting, pyrolysis, ablation, or surface chemistry, see [Gas–surface interaction](gas-surface.md). Those are separate boundary types (`503`–`506`) with additional physical-model requirements.
 
-For exact defaults, signs, and output variable definitions, see [Viscous-wall records in the complete reference](../reference/boundary-conditions.md#viscous-walls).
+For exact defaults and signs, see [Viscous-wall records in the complete reference](../reference/boundary-conditions.md#viscous-walls). For the columns of the wall output, see [Wall variables](../configure/output.md#wall-variables).
