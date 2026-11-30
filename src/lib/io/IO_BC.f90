@@ -151,6 +151,7 @@ contains
       !   300 = symmetry | 400 = extrapolation | 409 = forced outlet
       ! IDs with VARIABLE-length property lines:
       !   102 = chimera | 104 = coupled multi-solver chimera
+      ! IDs refused: 105, 106 = cut-overlap (the run stops at set-up, Read_BCfile is not called)
       select case(ti)
       case(101, 103, 201, 301, 302, 401:408, 410, 420, 501:506)
         read( unitfile,*,iostat=ios )
@@ -159,6 +160,11 @@ contains
         do c = 1, ci+cii
           read( unitfile,*,iostat=ios )
         enddo
+      case(105, 106)
+        obj_io_bc%error_message = '[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version'
+        close(unitfile)
+        ios = 1
+        return
       end select
       n_proof = n_proof + 1
     enddo
@@ -318,6 +324,15 @@ contains
             allocate ( bc(i) % ext_flux (nprim) )
             bc(i) % ext_flux = 0.0
           endif
+
+        ! ─────────────────────────────────────────────────────────────────────
+        ! Cut-overlap (105, 106): not read by this version. Check_BC stops the run on them before this reading; the stop
+        ! here keeps their donor lines from being read as records
+        case(105, 106)
+          block
+            use MOSE_Mod_MPI, only: mpi_stop_all
+            call mpi_stop_all ( '[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version' )
+          end block
 
         ! ─────────────────────────────────────────────────────────────────────
         ! Axisymmetry

@@ -430,6 +430,8 @@ contains
       select case (t)
       case (102)
         call Reject('chimera', 'chimera boundaries (type 102) are not supported')
+      case (105, 106)
+        call Reject('cut-overlap', 'boundary code 105/106 (cut-overlap) is not supported by this version')
       case (103)
         call Reject('coupled wall', 'walls coupled to another solver (type 103) are not supported')
       case (502)

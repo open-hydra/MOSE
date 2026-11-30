@@ -15,6 +15,7 @@
 #      time-accurate runs
 #    PrecScope (prec-scope): integration-variables = prec and HLLC-PC, steady
 #      runs only
+#    CutOverlap (cut-overlap): boundary codes 105 and 106, refused at set-up
 #    DecompositionMap (decomposition-map): block-to-rank map of
 #      INPUT/decomposition.map
 #    RuntimeInput (runtime-input): input.ini read again during a run
@@ -24,7 +25,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PARTS=(exit-codes limiter-defaults irs-time-accurate prec-scope decomposition-map runtime-input)
+PARTS=(exit-codes limiter-defaults irs-time-accurate prec-scope cut-overlap decomposition-map runtime-input)
 if [[ $# -gt 0 ]]; then
   PARTS=("$@")
 fi
