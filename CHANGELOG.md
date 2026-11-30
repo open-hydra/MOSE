@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A block one cell thick across a connection: the second ghost cell repeats its cell, so the face is first order on that
+  side, and no longer depends on the order of the records, the threads or the ranks. The warning says so.
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.
 - The soot models (`soot-generation = LL91`, `LIN`) are flagged as under development: a run that selects one prints a
   warning, and the docs say they are not validated. Passive scalars have no input key yet.

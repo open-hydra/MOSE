@@ -100,7 +100,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `BoundaryConditions.SupersonicInlet` | exact | supersonic inlet 405 with the flow direction normal | 1.0 |
 | `Connections.ChimeraFace` | exact | viscous stencil of chimera faces on a linear field | 0.4 |
 | `Connections.ConnectionFlux` | identity | faces between blocks: one block equals two, bit for bit, and conserves | 0.7 |
-| `Connections.ConnectionOrder` | identity | sorted and reversed connection records give the same bits | 0.4 |
+| `Connections.ConnectionOrder` | identity | sorted and reversed connection records give the same bits, also with a block one cell thick | 0.4 |
 | `Connections.SectorRadial` | invariant | 3-D sector with rotational periodicity keeps a radial flow its own mirror image | 0.1 |
 | `Connections.SectorViscous` | exact | viscous flux across the rotational periodicity of a 3-D sector | 1.9 |
 | `InputChecks.LimiterDefaults` | contract | the declared limiter is the one that runs, set-up warnings say so | 0.2 |
@@ -177,7 +177,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `MPIThreadFunnel` | contract, MPI | no MPI call from a thread other than the main one | - |
 | `MPIConnectionFlux` | identity, MPI | faces between ranks give the one-rank bits and conserve | - |
 | `MPIManifold` | identity, MPI | manifold (501) with its two sides on two ranks gives the one-rank bits | - |
-| `MPIConnectionOrder` | identity, MPI | faces between ranks, sorted and reversed records: same bits | - |
+| `MPIConnectionOrder` | identity, MPI | faces between ranks, sorted and reversed records: same bits, also with a block one cell thick | - |
 | `MPIDecompositionMap` | contract, MPI | block-to-rank map: valid maps are used, bad maps are refused | - |
 | `MPIExitCodes` | contract, MPI | an input error found by rank 0 stops every rank with exit code 1 | - |
 | `MPIRuntimeInput` | contract, MPI | input.ini read again during a run on several ranks | - |
