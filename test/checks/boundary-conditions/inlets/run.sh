@@ -4,7 +4,7 @@
 #
 #  1. Far-field inlet with the flow direction "normal". The flow direction of
 #     an inlet record is an angle or the token normal, the face normal
-#     (docs/user/boundary-conditions.md, common fields). A planar duct with an
+#     (docs/user-guide/reference/boundary-conditions.md, common fields). A planar duct with an
 #     ambient boundary (407) where the gas enters at 50 m/s runs 20 steps twice
 #     (farfield_normal.py): with alpha = beta = normal, and with the angles the
 #     token stands for on that face, alpha = beta = 0. The two runs must give

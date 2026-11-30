@@ -5,7 +5,7 @@
 #  With alpha and beta both normal the 405 imposes its Mach number along the
 #  unit normal of the face into the domain; with one of them normal, that
 #  angle is the one of that normal, alpha its azimuth and beta its elevation
-#  (docs/user/boundary-conditions.md). A 1-D tube of air, one forward Euler
+#  (docs/user-guide/reference/boundary-conditions.md). A 1-D tube of air, one forward Euler
 #  step with first-order reconstruction and HLLC: the 405 at Mach 2 at one
 #  end, the gas of the tube moving in through it at 0.1 a, an extrapolation
 #  face (400) at the other end (supersonic_normal.py). The tube along x, its

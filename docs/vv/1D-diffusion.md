@@ -4,7 +4,7 @@ A one-dimensional, multicomponent **diffusion-only** test: a quiescent CH$_4$ /
 air mixture with a sharp temperature and composition front that relaxes purely by
 molecular transport. With no convective forcing, the case isolates the
 **species and thermal diffusion** closure of the [viscous
-fluxes](../theory/governing-equations.md) — diffusion coefficients, mixture
+fluxes](../theory/physics/governing-equations/index.md) — diffusion coefficients, mixture
 conductivity, and the inter-species enthalpy flux — from the rest of the solver.
 
 This page uses a **unity Lewis number** ($Le = 1$) closure, which makes every
@@ -52,7 +52,7 @@ front — the key feature of this case (see below).
 
 The transport closure is set to **unity Lewis number** ($Le = Sc/Pr = 1$) by
 imposing $Sc = 1$ and the laminar override $Pr_l = 1$ (see [diffusive
-fluxes](../theory/governing-equations.md)). This makes every species diffusivity and
+fluxes](../theory/physics/governing-equations/index.md)). This makes every species diffusivity and
 the thermal diffusivity equal to $\mu/\rho$:
 
 $$

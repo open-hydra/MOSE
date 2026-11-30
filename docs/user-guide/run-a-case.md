@@ -14,7 +14,7 @@ Run MOSE from the case directory that contains `input.ini`. The case needs:
 
 The initial-condition file also contains the mesh coordinates. There is no separate mesh file.
 
-The required files inside `INPUT/` depend on the models selected in `input.ini`. For example, finite-rate chemistry needs its mechanism data. See [Initial conditions](initial-conditions.md) and the [full running guide](../user/using.md#case-directory-structure) for the file list.
+The required files inside `INPUT/` depend on the models selected in `input.ini`. For example, finite-rate chemistry needs its mechanism data. See [The case directory](case-directory.md) for the file list, and [Phase and thermodynamic data](phase.md) for the mixture files.
 
 ## 2. Launch MOSE
 
@@ -29,6 +29,8 @@ ulimit -s unlimited
 Run this command from the case directory, replacing the executable path with the location of your MOSE build.
 
 MOSE may need a large stack. On Intel compiler builds, `KMP_STACKSIZE=100M` can be used instead of increasing the shell stack limit.
+
+A small script (for example `MOSE.sh` in the case directory) that sets these variables and launches the executable keeps the launch repeatable.
 
 For MPI + OpenMP, launch one process per MPI rank:
 
@@ -48,7 +50,7 @@ During startup, MOSE reports which input files it loads and prints a summary of 
 
 During the run, the log reports iteration count and residuals for steady simulations, or time and time step for time-accurate simulations. A loading or setup error stops the run; do not treat the presence of an output directory alone as proof that setup succeeded.
 
-A non-zero process exit status indicates that MOSE or the MPI launcher reported an error. The detailed meanings of individual errors and exit codes are collected in the [full running guide](../user/using.md#logging-and-diagnostics).
+A non-zero process exit status indicates that MOSE or the MPI launcher reported an error. The detailed meanings of individual errors and exit codes are collected in [Log messages, stopping criteria and timing](log-messages.md).
 
 ## 4. Find the output
 
@@ -92,4 +94,4 @@ The default values (`sol-diter = 1000000000` and `sol-dtime = 1e30`) do not prov
 
 A run stops when it reaches `iter-threshold` or, for a time-accurate run, `time-threshold`. A steady run can also stop when the density residual falls below `res-threshold` times the density residual of its first iteration. Residual convergence is not a stopping criterion for time-accurate runs.
 
-For a complete description of timing reports, diagnostics, and output cadence, see the [full running guide](../user/using.md).
+For a complete description of timing reports, diagnostics, and output cadence, see [Log messages, stopping criteria and timing](log-messages.md) and [Output and probes](configure/output.md).

@@ -56,7 +56,7 @@ test/2D/euler/prandtl-meyer/
 Shared thermodynamic data (phase table, transport properties) lives in `test/common/Air/` and is symlinked at runtime.
 
 !!! info "Where do input files come from?"
-    The input files (`ic.tec`, `bc.txt`, `phase.txt`, `thermo.dat`) were produced by **ATLAS**, the pre-processor of [Hydra](../index.md#hydra-cfd-suite). ATLAS is distributed separately and is not part of the MOSE package. For this bundled test case all necessary files are already provided. If ATLAS is not available, files can be prepared manually following the formats described in the [User Guide](../user/using.md).
+    The input files (`ic.tec`, `bc.txt`, `phase.txt`, `thermo.dat`) were produced by **ATLAS**, the pre-processor of [Hydra](../index.md#hydra-cfd-suite). ATLAS is distributed separately and is not part of the MOSE package. For this bundled test case all necessary files are already provided. If ATLAS is not available, files can be prepared manually following the formats described in the [User Guide](../user-guide/run-a-case.md).
 
 ### Input Files Description
 
@@ -238,7 +238,7 @@ The lines that start with `400 boundary`, and the line `400 faces with gas enter
 that enters the domain through the lower boundary of the case, face 3, of type `400` (extrapolation): the expansion fan
 reaches the last part of that boundary, and behind the fan the flow draws gas in through it, up to $|w|/a$ of about
 $0.2$. A `400` face lets that gas in with the state of its boundary cell, and the lines change nothing in the run (see
-[Boundary Conditions](../user/boundary-conditions.md#euler-boundaries)). `check.py` compares the Mach number at the
+[Boundary Conditions](../user-guide/reference/boundary-conditions.md#euler-boundaries)). `check.py` compares the Mach number at the
 probe at the exit with the analytic value.
 
 ### Output Files

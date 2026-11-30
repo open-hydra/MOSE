@@ -98,7 +98,7 @@ connections 101, periodic 201 across the periodic ends, records ordered by block
                  0.1 on the steady state, rho (1 + 0.1 s / gamma), u + 0.1 c s / gamma, p (1 + 0.1 s), s = sin(2 pi t / Tp),
                  tabulated every Tp/400 in the Q2D file q2d.dat (Tecplot ASCII read by src/lib/io/IO_BC_Q2D.f90)
   mr1d-401, mr1d-403, mr1d-405, mr1d-408, mr1d-420  the same duct with the inlet of that type on face 1 (data line of
-                 docs/user/boundary-conditions.md, one species of mass fraction 1, flow normal to the face): 401 the
+                 docs/user-guide/reference/boundary-conditions.md, one species of mass fraction 1, flow normal to the face): 401 the
                  total conditions T0, p0 = 1.2e5 Pa; 403 T0 and the mass flux of the steady state; 405 a supersonic
                  inflow at Mach 1.5 with the static temperature and pressure of the steady state; 408 its static
                  temperature and velocity; 420 T0, p0 = 1.2e5 Pa, p_sub = 0.5 and p_sup = 0.25 times the outlet pressure

@@ -16,7 +16,7 @@ module MOSE_IO_BC
   ! Empty fields of a property line. A null value of list-directed input (two commas with only blanks between) leaves
   ! its variable as it was: undefined for a field without a default value. Read_BCfile sets those fields to EMPTY
   ! (IEMPTY for integers, a blank token for a direction) before the read, and Need_R, Need_I and Need_Inlet stop the run
-  ! on a field still EMPTY after it; a field with a default value keeps it (docs/user/boundary-conditions.md). Every
+  ! on a field still EMPTY after it; a field with a default value keeps it (docs/user-guide/reference/boundary-conditions.md). Every
   ! number of a property line, required or with a default value, must be finite (Need_Finite, before the test of EMPTY):
   ! every comparison with a NaN is false, so a NaN passes the test of EMPTY, and with -ffast-math, an option of the
   ! RELEASE build, the compiler can take it for EMPTY.
@@ -665,7 +665,7 @@ contains
 
         ! ─────────────────────────────────────────────────────────────────────
         ! GSI - Pyrolysing ablator: the surface reactions of the char (as 505) and the pyrolysis gas blown through it
-        ! Second line: pyro_id, reac_id, phi, h_v0, radiative flux, emissivity (docs/user/boundary-conditions.md)
+        ! Second line: pyro_id, reac_id, phi, h_v0, radiative flux, emissivity (docs/user-guide/reference/boundary-conditions.md)
         !   pyro_id: the table of INPUT/<prefix>pyrolysis.dat (from 1) of the gas blown, read when phi > 0 (0 with phi = 0);
         !   reac_id: 1, the surface reactions of Bradley; phi = mdot_pg/mdot_ch >= 0; h_v0: the enthalpy of the virgin
         !   material on the datum of the gas tables [J/kg]; eps_wall: read, not applied (as 504). All six are required, and
@@ -902,7 +902,7 @@ contains
   !> the angle of the wedge or of the sector: on a 3-D sector the ghost cell and the flux of the face take the cell
   !> k' = dim(3) - k + 1 of that block, and the record of face 6 computes the face once, for its cell and for that one
   !> (Ghost_Axysimmetry, BC_Rotational_Periodic_Eul and _Visc); on a 2-D wedge, one cell in k, type 200 on faces 5 and
-  !> 6 is what makes the mesh a wedge (docs/user/boundary-conditions.md). The record names no other block. Without
+  !> 6 is what makes the mesh a wedge (docs/user-guide/reference/boundary-conditions.md). The record names no other block. Without
   !> this check a sector cut along k into blocks, a ring of several blocks closed by type 200 between the last block
   !> and the first, type 200 on one k face of a wedge or on a face 1 to 4 run with wrong fluxes, in silence (on a 3-D
   !> mesh a face 1 to 4 stops at the first flux, on the rank of its block alone). Every record of type
@@ -1401,7 +1401,7 @@ contains
     character(len=240) :: msg
 
     write(msg,'(3A,I0,A,I0,A,I0,A)') '[ERROR] ', trim(bc_name), ' line ', nline, ' (record ', n, ', type ', btype, &
-      '): the value of '//trim(what)//' is empty (docs/user/boundary-conditions.md)'
+      '): the value of '//trim(what)//' is empty (docs/user-guide/reference/boundary-conditions.md)'
     call mpi_stop_all ( trim(msg) )
 
   end subroutine Empty_Field
@@ -1409,7 +1409,7 @@ contains
 
   !─────────────────────────────────────────────────────────────────────────────
   ! Check_Ablator: stop the run on the property line nline (line) of record n, of type 506 (rec), whose values are out of
-  !   their range (docs/user/boundary-conditions.md): a seventh value (the property line of type 506 of an ATLAS before
+  !   their range (docs/user-guide/reference/boundary-conditions.md): a seventh value (the property line of type 506 of an ATLAS before
   !   the pyrolysing ablator: the two ids, q_rad, eps_wall and mass fractions), reac_id other than 1 (the surface
   !   reactions of Bradley), phi < 0, pyro_id < 0, or pyro_id < 1 with phi > 0 (the tables of INPUT/<prefix>pyrolysis.dat
   !   count from 1; the last one is checked once the file is read, Load_Pyrolysis_Tables). Every rank reads every record,
@@ -1434,7 +1434,7 @@ contains
     if ( .not. is_iostat_end(ios) ) then
       msg = trim(head)//' the line holds more than the six values pyro_id, reac_id, phi, h_v0, q_rad, eps_wall: a line '// &
             'of type 506 of an older ATLAS, which wrote the ids, q_rad, eps_wall and mass fractions '// &
-            '(docs/user/boundary-conditions.md)'
+            '(docs/user-guide/reference/boundary-conditions.md)'
     else if ( rec % GSI_surf_reac_id /= 1 ) then
       write(msg,'(2A,I0,A)') trim(head), ' reac_id is ', rec % GSI_surf_reac_id, &
         ': the surface reactions of the wall 506 are those of Bradley, reac_id = 1'
@@ -1530,7 +1530,7 @@ contains
       advice = 'give the face an outlet type (406, or 400)'
     case default
       what   = 'a type with no boundary flux'
-      advice = 'give the face a type of the user guide (docs/user/boundary-conditions.md)'
+      advice = 'give the face a type of the user guide (docs/user-guide/reference/boundary-conditions.md)'
     end select
     write(msg,'(3A,I0,A,I0,A,I0,A,I0,4A)') '[ERROR] ', trim(bc_name), ' line ', nline, ' (record ', n, ', type ', btype, &
       '): MOSE does not apply type ', btype, ' (', trim(what), '): the face would get no flux; ', trim(advice)

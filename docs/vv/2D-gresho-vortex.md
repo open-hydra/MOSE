@@ -8,7 +8,7 @@ decreasing Mach numbers turns it into a stringent probe of a Riemann solver's
 **low-Mach accuracy**: standard upwind fluxes carry an acoustic dissipation that
 scales as $\mathcal O(1/M)$ and spin the vortex down, whereas all-speed schemes
 must keep it alive. This case therefore validates the low-Mach treatment of the
-[Riemann solvers](../theory/riemann-solvers.md) and the role of the shared
+[Riemann solvers](../theory/numerics/riemann/index.md) and the role of the shared
 cutoff Mach $M_{co}$.
 
 **Reference**: Gresho & Chan (1990); Mach-scaled formulation of Miczek, Röpke &
@@ -57,7 +57,7 @@ centred at $(0.5, 0.5)$. All four boundaries are **periodic**, so the only error
 sources are the spatial flux and the time integration — there is no boundary
 contamination.
 
-Three Riemann solvers are compared, all first order in space with the low-Mach cutoff $M_{co} = 0.005$ ([theory](../theory/riemann-solvers.md#low-mach-cutoff-mach-m_co)): **HLLC**, the control without low-Mach treatment, and the low-Mach-corrected **LMRoe** and **AUSM+M**.
+Three Riemann solvers are compared, all first order in space with the low-Mach cutoff $M_{co} = 0.005$ ([theory](../theory/numerics/riemann/low-mach-cutoff.md)): **HLLC**, the control without low-Mach treatment, and the low-Mach-corrected **LMRoe** and **AUSM+M**.
 
 ## Results and verification
 

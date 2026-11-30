@@ -1,49 +1,40 @@
 # User Guide
 
-This guide is organized around the jobs most MOSE users need to do: prepare a case, run it, inspect the output, and continue from a saved solution.
+This guide follows the order in which you work: prepare a case, configure it, run it, restart it, and tune it. Each step has its own section in the sidebar.
 
-## Choose a task
-
-| I want to… | Start here |
-|---|---|
-| Prepare the mesh and starting flow field | [Initial conditions](initial-conditions.md) |
-| Set up boundaries | [Boundary conditions](boundary-conditions.md), or [by family](../user/boundaries/index.md) |
-| Understand or edit `input.ini` | [Input file essentials](input-file.md) |
-| Turn on a model or numerical option | [Common switches](switches.md) |
-| Run a prepared case | [Run a case](run-a-case.md) |
-| Use MPI and OpenMP | [Parallel execution](parallel.md) |
-| Find out why a run stopped or looks wrong | [Diagnostics & troubleshooting](../user/diagnostics.md) |
-| Continue a simulation from a saved solution | [Restart a simulation](restart.md) |
-| Use multigrid or multirate stepping | [Multigrid & FAS](../user/multigrid.md), [Multirate](../user/multirate.md) |
+| Step | What you do | Start here |
+|---|---|---|
+| **1. Prepare a case** | Get the mixture, mesh, initial flow field and boundary conditions into `INPUT/` | [The case directory](case-directory.md) |
+| **2. Configure** | Write `input.ini`: models, numerics, output | [Configure](configure/index.md) |
+| **3. Run** | Launch MOSE, read its log, run in parallel | [Run a case](run-a-case.md) |
+| **4. Restart** | Continue from a saved solution | [Restart a simulation](restart.md) |
+| **5. Advanced setup** | Choose values and accelerators: time step, multigrid, multirate, preconditioning | [Advanced setup](advanced/index.md) |
+| **Reference** | Exact file formats and every parameter | [Parameter Registry](reference/registry.md) |
 
 New to MOSE? Start with [Getting Started](../getting-started/index.md), then follow the [Quick Start](../getting-started/quick-start.md).
 
-## The case directory
+## I want to…
 
-Run MOSE from the directory that contains `input.ini`. A typical case looks like this:
+| I want to… | Go to |
+|---|---|
+| Know what a case directory holds | [The case directory](case-directory.md) |
+| Provide the gas mixture and its properties | [Phase and thermodynamic data](phase.md) |
+| Prepare the mesh and starting flow field | [Initial conditions](initial-conditions.md) |
+| Set up boundaries | [Boundary conditions](boundary-conditions.md), or [by family](boundaries/index.md) |
+| Switch on a model or option | [Configure](configure/index.md) |
+| Understand an `input.ini` error | [Validation and runtime changes](configure/input-validation.md) |
+| Run a prepared case | [Run a case](run-a-case.md) |
+| Use MPI and OpenMP | [Parallel execution](parallel.md) |
+| Find out why a run stopped or looks wrong | [Diagnostics and troubleshooting](diagnostics.md) |
+| Continue a simulation from a saved solution | [Restart a simulation](restart.md) |
+| Choose `cfl`, a multigrid cycle, multirate stepping | [Advanced setup](advanced/index.md) |
 
-```text
-my-case/
-├── input.ini
-├── INPUT/
-│   ├── ic.tec
-│   ├── bc.txt
-│   └── thermodynamic and model data
-└── OUTPUT/                 created by MOSE
-```
+## Reference
 
-The initial-condition file contains both the mesh coordinates and the cell-centred flow field. MOSE does not read a separate mesh file.
+Exact formats and values, for looking things up:
 
-ATLAS can generate the input files, but it is not required. You can also create them manually or with your own preprocessing scripts, provided they follow the documented formats.
-
-## Detailed reference
-
-The task pages keep the common workflow short. The original reference pages remain available for complete parameter tables, output diagnostics, file layouts, and boundary-condition records:
-
-- [Full running guide](../user/using.md)
-- [Full input-file guide](../user/input.md)
-- [Parameter registry](../user/registry.md)
-- [Initial-condition file format](../user/initial-conditions.md)
-- [Restart details and limitations](../user/restart.md)
-- [Parallel execution details and benchmarks](../user/parallel.md)
-- [Boundary-condition file reference](../user/boundary-conditions.md)
+- [Parameter Registry](reference/registry.md): every key, default, allowed value, and what a re-read does with it.
+- [Initial-condition file format](reference/initial-conditions.md)
+- [Boundary-condition records](reference/boundary-conditions.md)
+- [Phase and thermo file formats](reference/phase-format.md)
+- [Parallel scaling and benchmarks](reference/parallel.md)

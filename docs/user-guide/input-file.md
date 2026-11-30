@@ -1,4 +1,4 @@
-# Input file essentials
+# Input file basics
 
 MOSE reads its main configuration from `input.ini` in the case directory. The file uses INI sections; parameters not written in the file use their defaults.
 
@@ -15,7 +15,7 @@ time-accurate = false
 space-reconstruction = MUSCL
 ```
 
-The sections group settings by purpose. For the complete list of sections, defaults, allowed values, and whether a parameter can change during a run, use the [Parameter Registry](../user/registry.md).
+The sections group settings by purpose. For the complete list of sections, defaults, allowed values, and whether a parameter can change during a run, use the [Parameter Registry](reference/registry.md).
 
 ## Rules that catch common mistakes
 
@@ -53,6 +53,7 @@ If a runtime read contains an error, `ini-error = warn` (the default) rejects th
 
 ## Where to look next
 
-- [Parameter Registry](../user/registry.md): full parameter list and exact allowed values.
-- [Full input-file guide](../user/input.md): multigrid, multirate, time-step limits, model interactions, and runtime-read details.
+- [Parameter Registry](reference/registry.md): full parameter list and exact allowed values.
+- [Configure](configure/index.md): how to switch each model and option on, with the rules that go with it.
+- [Validation and runtime changes](configure/input-validation.md): the exact rules behind every `input.ini` error message.
 - [Restart a simulation](restart.md): how the startup-only `newrun` setting selects an initial condition or a saved solution.

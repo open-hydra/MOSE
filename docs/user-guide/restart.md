@@ -69,6 +69,6 @@ For a compatible restart, MOSE also removes rows written after the checkpoint fr
 - **No time in the solution:** a VTK solution without `TIME` or a Tecplot ASCII solution without `SOLUTIONTIME` cannot be restarted. Use it as an initial condition instead.
 - **Steady solution used to start a time-accurate run:** this starts a new transient at time zero; it does not continue a transient.
 - **Solution from an older MOSE version:** older solutions do not contain the current run counters. MOSE can restore the field and time/iteration, but output numbering and other counters start as for a new run. Existing history files are not trimmed automatically in this case.
-- **Not every configuration is bitwise restart-identical:** see the detailed [restart limitations](../user/restart.md#limits), especially for multigrid, probe schedules, and some preconditioning options.
+- **Not every configuration is bitwise restart-identical:** see the detailed [restart limitations](restart-details.md#limits), especially for multigrid, probe schedules, and some preconditioning options.
 
 For reliable recovery from a long-running job, configure periodic output before the job starts. See [Save checkpoints](run-a-case.md#5-save-checkpoints-for-long-jobs).

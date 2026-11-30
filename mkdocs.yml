@@ -107,64 +107,137 @@ nav:
   - User Guide:
     - user-guide/index.md
     - Prepare a Case:
+      - Case Directory: user-guide/case-directory.md
+      - Phase & Thermodynamic Data: user-guide/phase.md
       - Initial Conditions: user-guide/initial-conditions.md
       - Boundary Conditions:
         - Overview: user-guide/boundary-conditions.md
-        - By Family: user/boundaries/index.md
-        - Connections: user/boundaries/connections.md
-        - Euler Boundaries: user/boundaries/euler.md
-        - Inlets & Outlets: user/boundaries/inlets-outlets.md
-        - Viscous Walls: user/boundaries/viscous-walls.md
-        - Manifold: user/boundaries/manifold.md
-        - Gas–Surface Interaction: user/boundaries/gas-surface.md
+        - By Family: user-guide/boundaries/index.md
+        - Connections: user-guide/boundaries/connections.md
+        - Euler Boundaries: user-guide/boundaries/euler.md
+        - Inlets & Outlets: user-guide/boundaries/inlets-outlets.md
+        - Viscous Walls: user-guide/boundaries/viscous-walls.md
+        - Manifold: user-guide/boundaries/manifold.md
+        - Gas–Surface Interaction: user-guide/boundaries/gas-surface.md
     - Configure:
-      - Input File Essentials: user-guide/input-file.md
-      - Common Switches: user-guide/switches.md
-      - Validation & Runtime Changes: user/input-validation.md
+      - user-guide/configure/index.md
+      - Input File Basics: user-guide/input-file.md
+      - Run Control: user-guide/configure/run-control.md
+      - Equations: user-guide/configure/equations.md
+      - Turbulence: user-guide/configure/turbulence.md
+      - Chemistry: user-guide/configure/chemistry.md
+      - Rotating Frame: user-guide/configure/rotating-frame.md
+      - Numerics: user-guide/configure/numerics.md
+      - Output & Probes: user-guide/configure/output.md
+      - Validation & Runtime Changes: user-guide/configure/input-validation.md
     - Run:
       - Run a Case: user-guide/run-a-case.md
       - Parallel Execution: user-guide/parallel.md
-      - Diagnostics & Troubleshooting: user/diagnostics.md
-    - Restart a Simulation: user-guide/restart.md
-    - Advanced Topics:
-      - Multigrid & FAS: user/multigrid.md
-      - Multirate Time Stepping: user/multirate.md
+      - Diagnostics & Troubleshooting: user-guide/diagnostics.md
+      - Log Messages & Timing: user-guide/log-messages.md
+    - Restart:
+      - user-guide/restart.md
+      - Details & Limits: user-guide/restart-details.md
+    - Advanced Setup:
+      - user-guide/advanced/index.md
+      - Time Step: user-guide/advanced/time-step.md
+      - Residual Smoothing: user-guide/advanced/residual-smoothing.md
+      - Low-Mach Preconditioning: user-guide/advanced/preconditioning.md
+      - Multigrid & FAS: user-guide/advanced/multigrid.md
+      - Multirate Time Stepping: user-guide/advanced/multirate.md
     - Reference:
-      - Reference Index: user/index.md
-      - Parameter Registry: user/registry.md
-      - Running MOSE (Full): user/using.md
-      - Input File (Full): user/input.md
-      - Initial-Condition File Format: user/initial-conditions.md
-      - Restart Details & Limits: user/restart.md
-      - Parallel Details & Benchmarks: user/parallel.md
-      - Boundary-Condition Records: user/boundary-conditions.md
+      - Parameter Registry: user-guide/reference/registry.md
+      - Initial-Condition Format: user-guide/reference/initial-conditions.md
+      - Boundary-Condition Records: user-guide/reference/boundary-conditions.md
+      - Phase & Thermo Files: user-guide/reference/phase-format.md
+      - Parallel Scaling & Benchmarks: user-guide/reference/parallel.md
 
   - Theoretical Guide:
     - theory/index.md
-    - Governing Equations: theory/governing-equations.md
-    - Spatial Discretization: theory/numerics.md
-    - Riemann Solvers: theory/riemann-solvers.md
-    - Boundary Conditions: theory/boundary-conditions.md
-    - Time Integration:
-      - theory/time-integration.md
-      - Multirate Time Stepping: theory/multirate.md
-    - Turbulence Modelling: theory/turbulence.md
-    - Rotating Frame: theory/rotating-frame.md
-    - Thermodynamic and Transport Properties: theory/thermo.md
-    - Finite-Rate Kinetics: theory/kinetics.md
-    - Chemical Equilibrium: theory/equilibrium.md
-    - Gas-Surface Interaction: theory/gsi.md
-    - Deep Dives:
-      - Mesh Geometry and Block Interfaces: theory/numerics-geometry.md
-      - Face Gradients and Metrics: theory/numerics-gradients.md
-      - Ghost Cells at Walls and Extrapolation Faces: theory/numerics-ghost-cells.md
-      - Axisymmetric Wedge and 3-D Sector: theory/numerics-wedge.md
-      - Local Time Step: theory/local-time-step.md
-      - Multirate Method: theory/multirate-method.md
-      - Multirate Analysis: theory/multirate-analysis.md
-      - Turbulence Model Variants: theory/turbulence-variants.md
-      - Turbulence Numerical Treatment: theory/turbulence-numerics.md
-      - Surface Models in Detail: theory/gsi-models.md
+    - Physics:
+      - theory/physics/index.md
+      - Governing Equations:
+        - The Full System: theory/physics/governing-equations/index.md
+        - State Variables: theory/physics/governing-equations/state-variables.md
+        - Fluxes and Source Terms: theory/physics/governing-equations/fluxes.md
+      - Thermodynamics & Transport:
+        - Thermodynamic Properties: theory/physics/thermo/index.md
+        - Viscosity and Conductivity: theory/physics/thermo/transport.md
+        - Species Diffusion: theory/physics/thermo/diffusion.md
+      - Chemistry:
+        - theory/physics/chemistry/index.md
+        - Finite-Rate Kinetics: theory/physics/chemistry/finite-rate.md
+        - Pressure-Dependent Reactions: theory/physics/chemistry/pressure-dependent.md
+        - Integration of the Kinetics: theory/physics/chemistry/ode-integration.md
+        - Chemical Equilibrium: theory/physics/chemistry/equilibrium.md
+      - Turbulence:
+        - theory/physics/turbulence/index.md
+        - Spalart–Allmaras: theory/physics/turbulence/spalart-allmaras.md
+        - SA Variants: theory/physics/turbulence/sa-variants.md
+        - Menter SST: theory/physics/turbulence/sst.md
+        - SST Variants: theory/physics/turbulence/sst-variants.md
+        - Wilcox 2006: theory/physics/turbulence/wilcox-2006.md
+        - SSG/LRR-ω (RSM): theory/physics/turbulence/ssg-lrr.md
+        - Energy Coupling: theory/physics/turbulence/energy-coupling.md
+        - Freestream Values: theory/physics/turbulence/freestream-values.md
+        - Walls, Gradients, Distance: theory/physics/turbulence/wall-quantities.md
+        - Source-Term Advance: theory/physics/turbulence/source-term-advance.md
+      - Rotating Frame: theory/physics/rotating-frame.md
+      - Gas-Surface Interaction:
+        - theory/physics/gsi/index.md
+        - Surface Models: theory/physics/gsi/models.md
+        - Coupling to the Gas: theory/physics/gsi/coupling.md
+        - Pyrolysis: theory/physics/gsi/pyrolysis.md
+        - Solid Propellant: theory/physics/gsi/solid-propellant.md
+        - Surface Reactions: theory/physics/gsi/surface-reactions.md
+        - Pyrolysing Ablator: theory/physics/gsi/ablator.md
+        - Scope and Verification: theory/physics/gsi/scope.md
+    - Numerics:
+      - theory/numerics/index.md
+      - Spatial Discretization:
+        - theory/numerics/spatial/index.md
+        - MUSCL Reconstruction: theory/numerics/spatial/muscl.md
+        - Flux Limiters: theory/numerics/spatial/limiters.md
+        - Shock Detection: theory/numerics/spatial/shock-detection.md
+        - Mesh Geometry: theory/numerics/spatial/geometry.md
+        - Face Gradients: theory/numerics/spatial/gradients.md
+        - Wedge and Sector: theory/numerics/spatial/wedge.md
+      - Riemann Solvers:
+        - theory/numerics/riemann/index.md
+        - Choosing a Solver: theory/numerics/riemann/selection.md
+        - AUSM Family: theory/numerics/riemann/ausm.md
+        - SLAU Family: theory/numerics/riemann/slau.md
+        - HLL Family: theory/numerics/riemann/hll.md
+        - Roe Family: theory/numerics/riemann/roe.md
+        - Godunov and Lax–Friedrichs: theory/numerics/riemann/godunov-llf.md
+        - Low-Mach Cutoff: theory/numerics/riemann/low-mach-cutoff.md
+      - Boundaries:
+        - theory/numerics/boundaries/index.md
+        - Inlets, Outlets, Nozzle: theory/numerics/boundaries/inlets-outlets.md
+        - Ghost Cells: theory/numerics/boundaries/ghost-cells.md
+      - Time Integration:
+        - theory/numerics/time/index.md
+        - Explicit Runge–Kutta:
+          - theory/numerics/time/runge-kutta.md
+          - Stage Times and Boundary Data: theory/numerics/time/stage-times.md
+        - Time-Step Limits:
+          - theory/numerics/time/time-step.md
+          - Derivation of the Limits: theory/numerics/time/time-step-derivation.md
+        - Operator Splitting: theory/numerics/time/splitting.md
+        - Low-Mach Preconditioning: theory/numerics/time/preconditioning.md
+        - Residual Smoothing: theory/numerics/time/residual-smoothing.md
+        - Multigrid:
+          - theory/numerics/time/multigrid/index.md
+          - Restriction and Prolongation: theory/numerics/time/multigrid/transfer.md
+          - FAS Cycle: theory/numerics/time/multigrid/fas-cycle.md
+        - Multirate:
+          - theory/numerics/time/multirate/index.md
+          - Levels and Macro Step: theory/numerics/time/multirate/levels.md
+          - Non-Local CFL Condition: theory/numerics/time/multirate/nonlocal-cfl.md
+          - Recursive Heun Scheme: theory/numerics/time/multirate/recursive-heun.md
+          - Boundaries, Turbulence, MPI: theory/numerics/time/multirate/implementation.md
+          - Order and Stability (proofs): theory/numerics/time/multirate/order-stability.md
+          - Total Variation (proofs): theory/numerics/time/multirate/total-variation.md
 
   - Verification & Validation:
     - vv/index.md

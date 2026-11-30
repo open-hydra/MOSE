@@ -174,7 +174,7 @@ contains
   !> One line at the end of a run in which the gas entered through 400 faces: the flux evaluations of 400 faces where the gas of
   !> the boundary cell moved into the domain, over every stage, grid level and rank, and the largest -w1/a1 among them: about 1e-9
   !> or less where only round-off moves the gas towards the domain, 0.01 and above where the gas really enters,
-  !> docs/user/boundary-conditions.md. A run in which no gas entered prints no line. Collective: every rank calls it, and both
+  !> docs/user-guide/reference/boundary-conditions.md. A run in which no gas entered prints no line. Collective: every rank calls it, and both
   !> reductions, in every run, with or without 400 faces, so that no rank takes another MPI path; rank 0 writes the line when the
   !> total of the evaluations is not zero (only BC_Extrapolation counts them, for the faces of type 400)
   subroutine Report_400_Entering ()

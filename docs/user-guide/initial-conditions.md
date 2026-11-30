@@ -46,4 +46,4 @@ There are two different operations:
 - **Restart:** set `newrun = false`; MOSE resumes from a saved solution in `OUTPUT/` and continues its time/iteration state. See [Restart a simulation](restart.md).
 - **New run from an old field:** copy the solution into `INPUT/ic.*`, set `ic-format` to match it, and keep `newrun = true`. MOSE uses the field but starts time, iteration, and run counters from zero.
 
-For the complete file layout, legacy variable names, and format-specific details, see the [initial-condition reference](../user/initial-conditions.md).
+For the complete file layout, legacy variable names, and format-specific details, see the [initial-condition reference](reference/initial-conditions.md).

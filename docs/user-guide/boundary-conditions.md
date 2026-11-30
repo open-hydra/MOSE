@@ -7,7 +7,7 @@ ATLAS can generate these files from the mesh and boundary-condition definitions.
 ## Before editing `bc.txt`
 
 - Check that the file belongs to the mesh you are running. A boundary record refers to a particular block and face.
-- Use the face numbering and record format documented in the [complete boundary-condition reference](../user/boundary-conditions.md).
+- Use the face numbering and record format documented in the [complete boundary-condition reference](reference/boundary-conditions.md).
 - Keep the boundary data and mesh consistent. A file made for a different block ordering or mesh split may refer to the wrong face.
 
 ## Two boundary types worth understanding
@@ -18,4 +18,4 @@ ATLAS can generate these files from the mesh and boundary-condition definitions.
 
 ## Full reference
 
-The [boundary-condition reference](../user/boundary-conditions.md) contains the face numbering, record syntax, all boundary types, required parameters, and examples. Use it when writing or diagnosing individual records.
+The [boundary-condition reference](reference/boundary-conditions.md) contains the face numbering, record syntax, all boundary types, required parameters, and examples. Use it when writing or diagnosing individual records.

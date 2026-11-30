@@ -10,9 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Wall output: `qdiff`, the diffusive heat flux into the gas, in the group `thermal` of multi-species runs; keyword
   `species` of `wall-variables`: wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and the wall gas enthalpy
-  `hw` of the walls `504`–`506`. See [Boundary Conditions](docs/user/boundary-conditions.md).
+  `hw` of the walls `504`–`506`. See [Wall variables](docs/user-guide/configure/output.md#wall-variables).
 - Manifold boundary `501`: outlet and inlet faces of a group joined by a lumped plenum, on any ranks; tests
-  `BoundaryConditions.Manifold`, `MPIManifold`. See [Boundary Conditions](docs/user/boundary-conditions.md#manifold).
+  `BoundaryConditions.Manifold`, `MPIManifold`. See [Boundary Conditions](docs/user-guide/reference/boundary-conditions.md#manifold).
 - SSG/LRR-ω Reynolds-stress model (`turbulence = SSGLRR`, `-SD`, `-w2019`, `-w2019-SD`); tests `RSMDecay`, `FlatPlateTMR`.
 - Multirate (local time stepping) integrator for time-accurate runs, `[MOSE-Multirate]`; tests in `test/multirate`.
 - NASA TMR turbulent flat plate as a verification case (SA, SST, Wilcox 2006, SSG/LRR on three grids).

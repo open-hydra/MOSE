@@ -2,7 +2,7 @@
 #===============================================================================
 #  Sign of the wall heat flux and of the wall stress
 #
-#  q_wall of a wall 301 is positive into the fluid (docs/user/boundary-
+#  q_wall of a wall 301 is positive into the fluid (docs/user-guide/reference/boundary-
 #  conditions.md), whatever face the wall is on, and so are the heat flux qw
 #  of OUTPUT/wall.tec and its stress tauX, tauY, tauZ, the traction of the gas
 #  on the wall (tau . n, n the normal into the gas): the same on every face.

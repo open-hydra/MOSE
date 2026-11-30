@@ -1,6 +1,6 @@
 # Rotating Frame Verification
 
-This page collects the rotating-frame verification cases that exercise the Coriolis and centrifugal source terms in isolation. Both tests verify the source-term coupling in [the SRF theory page](../theory/rotating-frame.md).
+This page collects the rotating-frame verification cases that exercise the Coriolis and centrifugal source terms in isolation. Both tests verify the source-term coupling in [the SRF theory page](../theory/physics/rotating-frame.md).
 
 ## Coriolis channel (`test/3D/coriolis-channel`)
 

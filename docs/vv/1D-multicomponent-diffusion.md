@@ -4,7 +4,7 @@ A one-dimensional, multicomponent **diffusion-only** test: a quiescent CH$_4$ /
 air mixture with a sharp temperature and composition front that relaxes purely by
 molecular transport. With no convective forcing, the case isolates the
 **species and thermal diffusion** closure of the [viscous
-fluxes](../theory/governing-equations.md) — the per-species mixture-averaged
+fluxes](../theory/physics/governing-equations/index.md) — the per-species mixture-averaged
 diffusion coefficients, the mixture conductivity, and the inter-species enthalpy
 flux — from the rest of the solver.
 

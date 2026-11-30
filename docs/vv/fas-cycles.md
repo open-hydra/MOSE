@@ -1,7 +1,7 @@
 # Multigrid Cycles (FAS)
 
 The full approximation scheme (FAS) multigrid cycle described in
-[Time Integration](../theory/time-integration.md#multigrid-cycle-fas) accelerates the convergence of steady
+[Time Integration](../theory/numerics/time/multigrid/fas-cycle.md) accelerates the convergence of steady
 computations. With grid sequencing alone, the coarser grid levels only provide the initial field of the finer ones;
 with the cycle, they keep correcting the solution on the finest level until convergence. The cycle changes the path to
 convergence, not the converged solution, which must remain that of the finest grid. It is therefore worthwhile only if
@@ -203,4 +203,4 @@ on the case.
   or brings no gain, also when it is switched on later.
 - **Steady, non-reacting flows only.** The cycle stops the run at set-up with `time-accurate = true` or with
   chemistry; the other settings with which it cannot work stop the run too
-  ([When the run stops](../user/input.md#when-the-run-stops), `TimeIntegration.MultigridChecks`).
+  ([When the run stops](../user-guide/advanced/multigrid.md#when-the-run-stops), `TimeIntegration.MultigridChecks`).

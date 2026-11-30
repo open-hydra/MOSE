@@ -264,7 +264,7 @@ metric of the cell and its image, which depends on the mesh only:
 it in the record (`bc%rM`), and `BC_Fluxes` passes it; the routine chooses by
 `obj_space_scheme%stencil_metric`, so every caller passes `bc%rM`. Chimera faces (`102`)
 keep their own metric with every option. The positions of the ghost cells that
-enter the metric are listed in [Numerics](../theory/numerics.md).
+enter the metric are listed in [Numerics](../theory/numerics/spatial/index.md).
 
 With symmetry (`300`) on the two faces of an index direction that has fewer than two cells (the $k$ faces of a 2-D case,
 the $j$ faces of a 1-D case), the second layer of ghost cells of each face copies the first layer of the other.
@@ -294,7 +294,7 @@ At run time `Assign_Setup` reads `turbulence` from the input file and, in
 ### Wall distance
 
 `Wall_Distance_Blk` (`numerics/space/Lib_Metrics.f90`) gives every cell its distance to the wall surface
-that [Turbulence](../theory/turbulence-numerics.md#wall-distance) defines, with `Bilinear_Face_Distance` for the
+that [Turbulence](../theory/physics/turbulence/wall-quantities.md#wall-distance) defines, with `Bilinear_Face_Distance` for the
 certified minimum and `Wall_Images` for the periodic images; $\mathbf{x}(s,t)$, $\mathbf{a}$, $\mathbf{b}$ and the
 twist $\mathbf{T}$ of a wall face are those of that page. The distance to a wall face is its minimum over the face,
 in one of two ways:
@@ -329,7 +329,7 @@ in one of two ways:
   corner are plane or are treated the same way. The coordinates of the face
   relative to its first corner pass through `VOLATILE` variables, so that the
   compiler cannot rewrite them in terms of the coordinates themselves (as
-  for the [cell volume](../theory/numerics-geometry.md#cell-volume)).
+  for the [cell volume](../theory/numerics/spatial/geometry.md#cell-volume)).
 - A k-d tree over the face centres, with the radius of each face, finds the
   nearest face: the distance is computed only for the faces whose centre lies
   within the best distance found so far plus their radius. When some face takes

@@ -7,7 +7,7 @@ module MOSE_Input_Registry
   integer, parameter :: TYPE_INT=1, TYPE_REAL=2, TYPE_LOG=3, TYPE_STR=4
 
   ! What a reading of input.ini during the run does with a key: the class that every reg%add gives (its argument during_run,
-  ! the column During the run of docs/user/registry.md)
+  ! the column During the run of docs/user-guide/reference/registry.md)
   integer, parameter, public :: KEY_TAKEN = 1      ! Every reading takes the value written
   integer, parameter, public :: KEY_FIXED = 2      ! Fixed for the run: the set-up makes from it a choice that a reading cannot
                                                    ! make again; a value written other than the one the set-up read is an error
@@ -1034,7 +1034,7 @@ contains
   end subroutine generate_markdown
 
 
-  !> The word of the column During the run of docs/user/registry.md for a class of key
+  !> The word of the column During the run of docs/user-guide/reference/registry.md for a class of key
   function During_Run_Word(during_run) result(word)
 
     implicit none

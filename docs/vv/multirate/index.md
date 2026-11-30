@@ -1,6 +1,6 @@
 # Multirate Time Stepping
 
-The multirate integrator lets every cell advance with a time step close to its own stability limit, instead of the smallest step of the mesh. Cells are grouped in levels: level $l$ takes steps $2^l$ times smaller than level 0, and the levels are coupled at the faces between them ([theory](../../theory/multirate.md#multirate-time-stepping)).
+The multirate integrator lets every cell advance with a time step close to its own stability limit, instead of the smallest step of the mesh. Cells are grouped in levels: level $l$ takes steps $2^l$ times smaller than level 0, and the levels are coupled at the faces between them ([theory](../../theory/numerics/time/multirate/index.md)).
 
 The verification answers four questions:
 
@@ -45,6 +45,6 @@ These checks prove that the integrator does exactly what it should, and they are
 | Non-local stability condition of Gnedin et al. | detected and corrected as designed |
 | Configurations the integrator does not support (35 of them) | rejected with a clear message |
 
-The step of every cell is limited with a safety factor of 2: with a factor of 1 a shock that strengthens during a macro step can outrun the step chosen at its start ([theory](../../theory/multirate-method.md#non-local-cfl-condition)).
+The step of every cell is limited with a safety factor of 2: with a factor of 1 a shock that strengthens during a macro step can outrun the step chosen at its start ([theory](../../theory/numerics/time/multirate/nonlocal-cfl.md)).
 
 The cases, the checks and their exact acceptance criteria, and how to run them, are in [`test/multirate/README.md`](https://github.com/open-hydra/MOSE/blob/main/test/multirate/README.md).
