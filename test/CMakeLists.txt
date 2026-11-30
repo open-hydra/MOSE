@@ -387,6 +387,10 @@ mose_test(InputChecks.PrecScope
     DIR checks/input-checks/prec-scope
     KIND contract  LABELS numerics 1D
     DESC "prec refused in time-accurate runs, HLLC-PC refused without prec")
+mose_test(InputChecks.CutOverlap
+    DIR checks/input-checks/cut-overlap
+    KIND contract  LABELS implementation 3D
+    DESC "boundary codes 105 and 106 (cut-overlap) stop the run at set-up with their message")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D

@@ -38,6 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Boundary codes `105` and `106` (cut-overlap) in `bc.txt` stop the run at set-up with
+  `[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version`, instead of a count error; test
+  `InputChecks.CutOverlap`.
 - A block one cell thick across a connection: the second ghost cell repeats its cell, so the face is first order on that
   side, and no longer depends on the order of the records, the threads or the ranks. The warning says so.
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.

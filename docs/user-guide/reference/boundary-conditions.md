@@ -101,6 +101,7 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     | `101` | Block connection | `bs  is  js  ks  fs  d11  d12  d21  d22` |
     | `201` | Periodic connection (a block connection between two faces that differ by a translation) | `bs  is  js  ks  fs  d11  d12  d21  d22` |
     | `102` | Chimera overset | `n1  n2` then `n1+n2` donor lines: `bD iD jD kD  vol_frac` |
+    | `105`, `106` | Cut-overlap: not supported by this version, MOSE stops at set-up with `[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version` | as `102` |
     | `103` | Coupled wall | `bs  is  js  ks  fs  d11  d12  d21  d22` |
 
     `d11, d12, d21, d22` are the $2 \times 2$ index-direction cosine matrix mapping source to target indices.
