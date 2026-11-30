@@ -756,10 +756,12 @@ contains
   !> block across it (Ghost_Connection), and their metrics come from its first
   !> gc node planes past the face (BC_Connect_Metrics). When that block has
   !> fewer cells across its face, at a multigrid level (level), the deeper ghost
-  !> cells are the ghost cells of that block, and their metrics repeat the last
-  !> ghost cell it can give. The run goes on with a warning that names the first
-  !> such record and counts them; the directions along the face, and those of
-  !> blocks with no connection, need nothing.
+  !> cells repeat its last cell, state and metrics: the slope beyond that cell is
+  !> zero, and the flux of the face is first order on its side. They are not the
+  !> ghost cells of that block, which other records fill at the same time, or
+  !> after the MPI buffers are packed. The run goes on with a warning that names
+  !> the first such record and counts them; the directions along the face, and
+  !> those of blocks with no connection, need nothing.
   subroutine Pair_Connections ( domain, level )
     use MOSE_Advanced_Types_m
     use MOSE_Config_Types_m, only: obj_io_bc
@@ -848,7 +850,7 @@ contains
       at_level = ''
       if ( level > 1 ) at_level = ' at multigrid level '//trim(str(.true.,level))
       write(*,'(A)') ' [WARNING] '//first_thin//trim(at_level)//', fewer than the '//trim(str(.true.,gc))// &
-                     ' ghost cells of a connection: the deeper ones are its own ghost cells ('//trim(str(.true.,nthin))// &
+                     ' ghost cells of a connection: first order on its side of the face ('//trim(str(.true.,nthin))// &
                      ' records'//trim(at_level)//')'
     end if
 

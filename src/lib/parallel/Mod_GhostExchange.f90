@@ -1820,7 +1820,7 @@ contains
     type(MOSE_domain_type), intent(in) :: domain
     integer, intent(in) :: fg_start, fg_end
     ! Local
-    integer :: fg, i, g, b, buf_pos
+    integer :: fg, i, g, d, n, b, buf_pos
     integer :: Is, Js, Ks, di, dj, dk
     integer :: entry_size
 
@@ -1831,6 +1831,7 @@ contains
       di = ghost_sched%send_faces(fg)%di
       dj = ghost_sched%send_faces(fg)%dj
       dk = ghost_sched%send_faces(fg)%dk
+      n  = domain%blk(b)%dim((ghost_sched%send_faces(fg)%face + 1) / 2)
       do i = ghost_sched%send_faces(fg)%entry_start, &
              ghost_sched%send_faces(fg)%entry_start + ghost_sched%send_faces(fg)%entry_count - 1
         Is = ghost_sched%send_list(i)%src_i
@@ -1838,8 +1839,9 @@ contains
         Ks = ghost_sched%send_list(i)%src_k
         buf_pos = (i - 1) * entry_size
         do g = 1, gc
+          d = min(g, n) - 1   ! as Ghost_Connection
           ghost_sched%P_send_buf(buf_pos + (g-1)*nprim+1 : buf_pos + g*nprim) = &
-            domain%blk(b)%P(:, Is+di*(g-1), Js+dj*(g-1), Ks+dk*(g-1))
+            domain%blk(b)%P(:, Is+di*d, Js+dj*d, Ks+dk*d)
         end do
       end do
     end do

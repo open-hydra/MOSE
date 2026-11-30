@@ -238,19 +238,21 @@ contains
     type(MOSE_block_type), intent(inout) :: blkm
     real(R8), intent(inout)              :: Pg(nprim,6)
     ! Local
-    integer :: g, Ig, Jg, Kg
+    integer :: g, d, Ig, Jg, Kg
 
     do g = 1, gc
+      ! depth in the block across, at most its last cell: a block thinner than gc repeats it (Pair_Connections)
+      d = min( g, blks % dim((Fs + 1) / 2) ) - 1
       Ig = Im - guide(Fm,1)*(g)
       Jg = Jm - guide(Fm,2)*(g)
       Kg = Km - guide(Fm,3)*(g)
-      blkm % P(:,Ig,Jg,Kg) = blks % P (:, Is + guide(Fs,1)*(g-1), &
-                                          Js + guide(Fs,2)*(g-1), &
-                                          Ks + guide(Fs,3)*(g-1)  )
+      blkm % P(:,Ig,Jg,Kg) = blks % P (:, Is + guide(Fs,1)*d, &
+                                          Js + guide(Fs,2)*d, &
+                                          Ks + guide(Fs,3)*d  )
       ! reference velocity of the preconditioner, read by the connection flux
-      blkm % Ur(Ig,Jg,Kg) = blks % Ur (Is + guide(Fs,1)*(g-1), &
-                                       Js + guide(Fs,2)*(g-1), &
-                                       Ks + guide(Fs,3)*(g-1)  )
+      blkm % Ur(Ig,Jg,Kg) = blks % Ur (Is + guide(Fs,1)*d, &
+                                       Js + guide(Fs,2)*d, &
+                                       Ks + guide(Fs,3)*d  )
       Pg (:,g) = blkm % P (:,Ig,Jg,Kg)
     enddo
 
