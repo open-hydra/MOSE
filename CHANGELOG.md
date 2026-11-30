@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Boundary codes `105` and `106` (cut-overlap) in `bc.txt` stop the run at set-up with
+  `[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version`, instead of a count error; test
+  `InputChecks.CutOverlap`.
+
 ## [1.0.0] - 2026-12-10
 
 The first stable release: from now on, a change that requires editing an input or a build raises the major version.

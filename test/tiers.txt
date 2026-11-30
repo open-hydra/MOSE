@@ -27,6 +27,7 @@ Einfeldt91                   light   2.0
 ExactRiemannFlux             light   -
 GSIAblator                   light   -
 GSIBradley                   light   -
+InputChecks.CutOverlap       light   -
 InputChecks.DecompositionMap light   2.3
 InputChecks.IRSTimeAccurate  light   0.3
 InputChecks.LimiterDefaults  light   0.2
