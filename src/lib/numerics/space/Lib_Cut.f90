@@ -17,8 +17,9 @@
 !> position through the plane of the face; on the k faces of a wedge one cell thick (200), the cell turned by the wedge
 !> angle. Other ghost cells (walls, inflow and outflow, 102, 105, 106) are not in it, nor a point at the position of the
 !> cell. The cells of an owner that hold pieces take theirs, for the viscous flux of the pieces, from least squares over
-!> the cells of the owner around them, no ghost cell: the ghost cells behind a 105 face hold a convex blend of the cut
-!> block, which is not exact for a linear field.
+!> the cells of the owner around them and the same face ghosts (on a wedge one cell thick the turned cells give the third
+!> direction); never a ghost cell behind a 105 face, which holds a convex blend of the cut block, not exact for a linear
+!> field.
 !>
 !> States. The convective flux of a face or piece takes the state of each side at its centroid, reconstructed with a
 !> limited gradient: on the cut block the least-squares gradient limited by Barth and Jespersen (Cut_Limit_Gradient), on the
@@ -195,7 +196,7 @@ contains
       ! a group takes one entry for its two cells
       domain % cut % blk(b) % band = domain % cut % blk(b) % band(1:ne)
       do n = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % band(n), .true. )
+        call Stencil ( b, domain % cut % blk(b) % band(n) )
         if ( len(msg) > 0 ) return
         call Targets ( b, domain % cut % blk(b) % band(n) )
       end do
@@ -229,7 +230,7 @@ contains
         end do
       end do
       do c = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % own(c), .false. )
+        call Stencil ( b, domain % cut % blk(b) % own(c) )
         if ( len(msg) > 0 ) return
       end do
       ! the centroids of the pieces of each cell
@@ -256,11 +257,10 @@ contains
 
   contains
 
-    !> Position, stencil and weights of the entry e of block b; ghosts: the face ghosts may be in it
-    subroutine Stencil ( bb, e, ghosts )
+    !> Position, stencil and weights of the entry e of block b
+    subroutine Stencil ( bb, e )
       integer, intent(in) :: bb
       type(MOSE_cut_band_type), intent(inout) :: e
-      logical, intent(in) :: ghosts
       integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3), nout, keep
       integer  :: cells(3, 26*2)
       real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max
@@ -278,7 +278,6 @@ contains
               if ( nout > 1 ) cycle
               if ( nout == 1 ) then
                 ! a face ghost
-                if ( .not. ghosts ) cycle
                 call Face_Ghost ( bb, q, xg, ok )
                 if ( .not. ok ) cycle
               else

@@ -189,6 +189,10 @@ contains
       if (domain % bc(i) % type /= 501) cycle
       m  = domain % bc(i) % man_idx
       Bm = domain % bc(i) % b ; Im = domain % bc(i) % i ; Jm = domain % bc(i) % j ; Km = domain % bc(i) % k
+      ! cut-overlap mesh: the face of a retired cell is counted by the owner's record on the same boundary
+      if ( allocated ( domain % blk(Bm) % cut_class ) ) then
+        if ( domain % blk(Bm) % cut_class(Im,Jm,Km) == 2 ) cycle
+      end if
       Fm = domain % bc(i) % f
       call Compute_Modfm ( Fm, modfm, modfm1, modfm2, modfm3 )
       call Face_Index ( Fm, dir, Im, Jm, Km, Face_i, Face_j, Face_k )

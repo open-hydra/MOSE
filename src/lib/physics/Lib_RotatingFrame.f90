@@ -718,6 +718,11 @@ contains
       ! Skip blocks not owned by this rank
       if (.not. is_local_block(Bm)) cycle
 
+      ! Cut-overlap mesh: the face of a retired cell is counted by the owner's record on the same wall
+      if ( allocated ( domain%blk(Bm)%cut_class ) ) then
+        if ( domain%blk(Bm)%cut_class(domain%bc(i)%i, domain%bc(i)%j, domain%bc(i)%k) == 2 ) cycle
+      end if
+
       Fm = domain%bc(i)%f
 
       ! Skip faces that are stationary in the lab frame (casing / hub shroud)
