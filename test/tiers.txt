@@ -67,6 +67,10 @@ Toro99                       light   2.4
 ViscousPatch.ViscousOpenPatch light   2.5
 VolatileOrder                light   0.0
 AblatingWall                 medium  11
+Cut.Conservation             medium  -
+Cut.FreeStream               medium  -
+Cut.LinearContact            medium  -
+Cut.SmallCells               medium  -
 FlatPlateTMR.SA              medium  19
 FlatPlateTMR.SSGLRR          medium  26
 FlatPlateTMR.SST             medium  23
@@ -118,6 +122,7 @@ TimeIntegration.TurbulenceSources medium  5.2
 ViscousPatch.ViscousLinearPatch medium  6.2
 ViscousPatch.ViscousWallPatch medium  12
 WedgeAxisStep                medium  79
+Cut.Steady                   heavy   -
 FlatPlateLaminar.FAS         heavy   -
 MMSViscous                   heavy   131
 Multirate.Conservation       heavy   154

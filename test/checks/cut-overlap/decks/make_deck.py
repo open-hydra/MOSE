@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""Cases of the cut-overlap gates on the meshes and files that ATLAS's BCB writes (this folder: README.md).
+
+usage:
+  make_deck.py case <deck> <r> <faces> <state> <case dir>
+        the MOSE case: INPUT/ic.tec (the blocks of the deck, the state at the position each cell stands for), bc.txt and
+        cut.txt (the files of <deck>-r<r>/: bc-<faces>.txt, cut.txt), inflow.dat (the table of the 410 face, read from
+        the case folder) for the faces steady, and regions.txt:
+        "block i j k region|V_upd V_own h x y z" of every cell (V_upd the volume its update divides by: of the group for
+        a member of a group; V_own its own open volume; h the cube root of its volume (2-D: the side in the plane); x
+        the position it stands for). Regions of the cut block: G regular, G band (a cut or grouped cell among its 26
+        neighbours), G cut, G grouped, G retired, with "(side n)" for the cells n = 0, 1, 2 cells from its outer faces;
+        of the owner: H layer 1, H layer 2 (the cells 1 and 2 from its 105 faces), H inner.
+  make_deck.py atlas <deck> <r> <faces> <dir>
+        the BCB deck (mesh.tec, input.ini, phase.txt, inflow.dat for steady) that wrote the files of <deck>-r<r>/
+decks (G the cut block, H the owner; r the level, 12 r cells of G per unit length):
+  A20      G the unit cube, H a box of 0.5 x 0.4 x 0.4 of cells 0.8 h_G rotated by 20, 15 and 10 degrees about x, y, z
+           around (0.5137, 0.4871, 0.5063)
+  Aeq0     equal grids: H the box of N/2 x 0.4N x 0.4N cells of h_G from (0.25, 0.3, 0.3) (its x faces on node planes of
+           G); H is block 1, so that the tie of sizes gives it the overlap
+  A0e1e-6  H of cells about 0.8 h_G whose x-min face lies at the node plane x = 0.25 plus 1e-6 h_G (a layer of cut cells
+           of open fraction 1e-6), its other faces at node planes plus h_G / 2
+  D        wedge of 5 degrees, one cell thick: G x in [0, 1], r in [0.2, 0.7] (20 r x 10 r cells), H x in [0.3, 0.8],
+           r in [0.35, 0.6]
+  B        G the box [0, 0.6] x [0, 1]^2, H from x = 0.3 + 0.2 y + 0.1 z to 1; walls y, z = 0, 1 common to both
+  G1, D1   the cut block alone of A20 and of D (the one block of the references)
+faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, G1: the cube periodic in x, y and z),
+  steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls)
+states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
+  flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
+  centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
+  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start)
+Standard library only.
+"""
+import math
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PI = 4.0 * math.atan(1.0)
+RHO, P = 1.2, 1.0e5
+GAS = 'ideal-gas phase\nAir 28.959999\n'
+
+
+# ---------------------------------------------------------------- geometry (the maps of the decks)
+def rnd(x):
+    if abs(x - math.trunc(x)) == 0.5:
+        return 2 * int(math.floor(x / 2.0 + 0.5))
+    return int(math.floor(x + 0.5))
+
+
+def rotation(ax, ay, az):
+    Rx = [[1.0, 0.0, 0.0], [0.0, math.cos(ax), -math.sin(ax)], [0.0, math.sin(ax), math.cos(ax)]]
+    Ry = [[math.cos(ay), 0.0, math.sin(ay)], [0.0, 1.0, 0.0], [-math.sin(ay), 0.0, math.cos(ay)]]
+    Rz = [[math.cos(az), -math.sin(az), 0.0], [math.sin(az), math.cos(az), 0.0], [0.0, 0.0, 1.0]]
+
+    def mul(A, B):
+        return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    return mul(Rz, mul(Ry, Rx))
+
+
+def nodes(n, f):
+    return [[[f(i / float(n[0]), j / float(n[1]), k / float(n[2])) for i in range(n[0] + 1)]
+             for j in range(n[1] + 1)] for k in range(n[2] + 1)]
+
+
+def box_block(n, o, L, angles=None, centre=None):
+    """angles None: o + s L; else rotated about the centre (also for zero angles)"""
+    c = centre if centre is not None else [o[a] + L[a] / 2.0 for a in range(3)]
+    if angles is None:
+        return nodes(n, lambda s, t, u: (o[0] + s * L[0], o[1] + t * L[1], o[2] + u * L[2]))
+    R = rotation(*[a * (PI / 180.0) for a in angles])
+
+    def f(s, t, u):
+        b = [s * L[0], t * L[1], u * L[2]]
+        b = [(b[a] + o[a]) - c[a] for a in range(3)]
+        return tuple(R[a][0] * b[0] + R[a][1] * b[1] + R[a][2] * b[2] + c[a] for a in range(3))
+    return nodes(n, f)
+
+
+def wedge_block(n, x0, lx, r0, lr, dth):
+    def f(s, t, u):
+        r = r0 + t * lr
+        th = (u - 0.5) * dth
+        return (x0 + s * lx, r * math.cos(th), r * math.sin(th))
+    return nodes(n, f)
+
+
+def sheared_block(n, xl0, L, sh):
+    def f(s, t, u):
+        y = t * L[1]
+        z = u * L[2]
+        xl = xl0 + sh[0] * y + sh[1] * z
+        return (xl + s * (xl0 + L[0] - xl), y, z)
+    return nodes(n, f)
+
+
+def geometry(name, r, faces):
+    """(blocks, the BCB kinds of the faces {block: {face: kind}}, the extra sections of the BCB deck)"""
+    N = 12 * r
+    h = 1.0 / N
+    ext = {f: faces for f in range(1, 7)}
+    per = {}
+    if faces == 'periodic':
+        gb = 2 if name == 'Aeq0' else 1
+        ext = {1: 'perx', 2: 'perx', 3: 'pery', 4: 'pery', 5: 'perz', 6: 'perz'}
+        per = {'per' + a: {'type': 'periodic', 'faces': '%d %d' % (2 * q + 1, 2 * q + 2), 'blocks': '%d %d' % (gb, gb)}
+               for q, a in enumerate('xyz')}
+    if faces == 'steady':
+        flow = {'inflow': {'type': 'inlet', 'time-file': 'inflow.dat'}, 'outflow': {'type': 'outlet', 'p': '100000.0'}}
+        wall = {f: 'symmetry' for f in range(1, 7)}
+        if name == 'G1':
+            f1 = dict(wall)
+            f1[1], f1[2] = 'inflow', 'outflow'
+            return [box_block([N, N, N], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], (0.0, 0.0, 0.0))], {1: f1}, flow
+        if name == 'B':
+            blocks, kinds, _ = geometry('B', r, 'symmetry')
+            kinds[1][1], kinds[2][2] = 'inflow', 'outflow'
+            return blocks, kinds, flow
+        raise SystemExit('faces steady: decks B and G1 only')
+    cut = {f: 'chimera-cut' for f in range(1, 7)}
+    G = box_block([N, N, N], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    if name == 'G1':
+        return [G], {1: ext}, per
+    if name == 'D1':
+        return [wedge_block([20 * r, 10 * r, 1], 0.0, 1.0, 0.2, 0.5, 5.0 * (PI / 180.0))], \
+            {1: {f: faces for f in range(1, 5)}}, {}
+    if name == 'A20':
+        G = box_block([N, N, N], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], (0.0, 0.0, 0.0))
+        c = [0.5137, 0.4871, 0.5063]
+        hH = 0.8 * h
+        nH = [max(2, rnd(L / hH)) for L in (0.5, 0.4, 0.4)]
+        L = [nH[a] * hH for a in range(3)]
+        H = box_block(nH, [c[a] - L[a] / 2.0 for a in range(3)], L, (20.0, 15.0, 10.0), c)
+        return [G, H], {1: ext, 2: cut}, per
+    if name == 'Aeq0':
+        n = [N // 2, max(2, rnd(0.4 * N)), max(2, rnd(0.4 * N))]
+        H = box_block(n, [0.25, 0.3, 0.3], [n[a] * h for a in range(3)])
+        return [H, G], {1: cut, 2: ext}, {}
+    if name.startswith('A0e'):
+        eps = float(name[3:])
+        x0 = 0.25 + eps * h
+        y0 = round(0.3 * N) * h + 0.5 * h
+        Lx = 0.5 + (0.5 - eps) * h
+        Ly = round(0.4 * N) * h
+        n = [max(2, rnd(Lx / (0.8 * h))), max(2, rnd(Ly / (0.8 * h))), max(2, rnd(Ly / (0.8 * h)))]
+        H = box_block(n, [x0, y0, y0], [Lx, Ly, Ly])
+        return [G, H], {1: ext, 2: cut}, {}
+    if name == 'D':
+        dth = 5.0 * (PI / 180.0)
+        G = wedge_block([20 * r, 10 * r, 1], 0.0, 1.0, 0.2, 0.5, dth)
+        H = wedge_block([rnd(12.5 * r), rnd(6.25 * r), 1], 0.3, 0.5, 0.35, 0.25, dth)
+        return [G, H], {1: {f: faces for f in range(1, 5)}, 2: {f: 'chimera-cut' for f in range(1, 5)}}, {}
+    if name == 'B':
+        G = box_block([rnd(0.6 * N), N, N], [0.0, 0.0, 0.0], [0.6, 1.0, 1.0], (0.0, 0.0, 0.0))
+        H = sheared_block([rnd(0.7 * N * 0.8), rnd(N * 0.8), rnd(N * 0.8)], 0.3, [0.7, 1.0, 1.0], [0.2, 0.1])
+        wall = {f: 'symmetry' for f in range(1, 7)}
+        f1, f2 = dict(wall), dict(wall)
+        f1[2], f2[1] = 'chimera-cut', 'chimera-cut'
+        return [G, H], {1: f1, 2: f2}, {}
+    raise SystemExit('unknown deck ' + name)
+
+
+def write_mesh(path, blocks, cellvars=None):
+    """ASCII Tecplot BLOCK file of the nodes; cellvars: (names, [per block: [per variable: values]])"""
+    names = ['x', 'y', 'z'] + (cellvars[0] if cellvars else [])
+    with open(path, 'w') as f:
+        f.write(' VARIABLES =' + ' '.join('"%s"' % v for v in names) + '\n')
+        for b, nd in enumerate(blocks, 1):
+            nk, nj, ni = len(nd), len(nd[0]), len(nd[0][0])
+            loc = 'VARLOCATION=([1-3]=NODAL)' if not cellvars else \
+                'VARLOCATION=([1-3]=NODAL,[4-%d]=CELLCENTERED), SOLUTIONTIME=0.0' % len(names)
+            f.write(' ZONE  T = Block%d, I=%d, J=%d, K=%d, DATAPACKING=BLOCK, %s\n' % (b, ni, nj, nk, loc))
+            for c in range(3):
+                f.write(''.join(' %.17E\n' % nd[k][j][i][c] for k in range(nk) for j in range(nj) for i in range(ni)))
+            if cellvars:
+                for vals in cellvars[1][b - 1]:
+                    f.write(''.join(' %.17E\n' % v for v in vals))
+
+
+def atlas(name, r, faces, d):
+    blocks, kinds, sections = geometry(name, r, faces)
+    if os.path.isdir(d):
+        shutil.rmtree(d)
+    os.makedirs(d)
+    write_mesh(os.path.join(d, 'mesh.tec'), blocks)
+    with open(os.path.join(d, 'input.ini'), 'w') as f:
+        f.write('[ATLAS-Parameters]\nBC-chimera = %s\n' % ('true' if len(blocks) > 1 else 'false'))
+        for b in range(1, len(blocks) + 1):
+            f.write('\n[BCB-Block%d]\n' % b)
+            for face, kind in sorted(kinds[b].items()):
+                f.write('face%d = %s\n' % (face, kind))
+        for sec, keys in sections.items():
+            f.write('\n[%s]\n' % sec)
+            for key, val in keys.items():
+                f.write('%s = %s\n' % (key, val))
+    with open(os.path.join(d, 'phase.txt'), 'w') as f:
+        f.write(GAS)
+    if faces == 'steady':
+        write_inflow(os.path.join(d, 'inflow.dat'), blocks[0])
+    print('%s r=%d: blocks %s' % (name, r, ' '.join('%dx%dx%d' % (len(n[0][0]) - 1, len(n[0]) - 1, len(n) - 1)
+                                                   for n in blocks)))
+
+
+def shear(y, z):
+    """rho, u of the steady shear profile (units 1 kg/m3, sqrt(1e5) m/s)"""
+    rho = 1.0 + 0.25 * math.sin(2 * PI * y) * math.exp(-((y - 0.5) / 0.3) ** 2) + 0.15 * (y - 0.5) ** 2 \
+        + 0.1 * math.cos(PI * z) * (z - 0.5)
+    u = 0.6 + 0.2 * math.cos(PI * y) + 0.1 * math.sin(3 * PI * y) + 0.1 * math.sin(PI * z) * (0.5 - z)
+    return rho, u
+
+
+def write_inflow(path, nd):
+    """the state across face 1 of block 1 (nodes nd), as the 410 face reads it: two zones (times 0 and 1) of the face's
+    nodes (I along j, J along k) and the shear profile at the centres of the face cells"""
+    nk, nj = len(nd) - 1, len(nd[0]) - 1
+    nodes_ = [nd[k][j][0] for k in range(nk + 1) for j in range(nj + 1)]
+    cells = []
+    for k in range(nk):
+        for j in range(nj):
+            c = [sum(nd[k + b][j + a][0][q] for a in (0, 1) for b in (0, 1)) / 4.0 for q in range(3)]
+            rho, u = shear(c[1], c[2])
+            cells.append([rho, u * US, 0.0, 0.0, 1.0e5])
+    out = [' VARIABLES ="x" "y" "z" "rho(1)" "u" "v" "w" "p"\n']
+    for it, t in enumerate((0.0, 1.0), start=1):
+        out.append(' ZONE T="B1_T%d", I=%d, J=%d, K=1, DATAPACKING=BLOCK, VARLOCATION=([1-3]=NODAL,[4-8]=CELLCENTERED), '
+                   'SOLUTIONTIME=%15.8E\n' % (it, nj + 1, nk + 1, t))
+        for q in range(3):
+            out += [' %.17E\n' % n[q] for n in nodes_]
+        for q in range(5):
+            out += [' %.17E\n' % c[q] for c in cells]
+    with open(path, 'w') as f:
+        f.write(''.join(out))
+
+
+# ---------------------------------------------------------------- the files of a deck
+def x24(N):
+    """24-tetrahedron centroid and volume of the hexahedron of nodes N[a][b][c] (corner (i-1+a, j-1+b, k-1+c))"""
+    c = [sum(N[a][b][e][d] for a in (0, 1) for b in (0, 1) for e in (0, 1)) / 8.0 for d in range(3)]
+    faces = [[N[0][0][0], N[0][1][0], N[0][1][1], N[0][0][1]], [N[1][0][0], N[1][0][1], N[1][1][1], N[1][1][0]],
+             [N[0][0][0], N[0][0][1], N[1][0][1], N[1][0][0]], [N[0][1][0], N[1][1][0], N[1][1][1], N[0][1][1]],
+             [N[0][0][0], N[1][0][0], N[1][1][0], N[0][1][0]], [N[0][0][1], N[0][1][1], N[1][1][1], N[1][0][1]]]
+    V = 0.0
+    X = [0.0, 0.0, 0.0]
+    for q in faces:
+        m = [sum(p[d] for p in q) / 4.0 for d in range(3)]
+        for e in range(4):
+            a, b = q[e], q[(e + 1) % 4]
+            u = [m[d] - c[d] for d in range(3)]
+            s = [a[d] - c[d] for d in range(3)]
+            t = [b[d] - c[d] for d in range(3)]
+            v = abs(u[0] * (s[1] * t[2] - s[2] * t[1]) + u[1] * (s[2] * t[0] - s[0] * t[2])
+                    + u[2] * (s[0] * t[1] - s[1] * t[0])) / 6.0
+            V += v
+            for d in range(3):
+                X[d] += v * (c[d] + m[d] + a[d] + b[d]) / 4.0
+    return [X[d] / V for d in range(3)], V
+
+
+def read_cut(path):
+    with open(path) as f:
+        L = f.read().split('\n')
+    out = {}
+    i = 2
+    for sec in ('PAIRS', 'CELLS', 'FACES', 'PIECES'):
+        n = int(L[i].split()[1])
+        out[sec] = [L[i + 1 + q].split() for q in range(n)]
+        i += 1 + n
+    return out
+
+
+def bc_faces(path):
+    """{(block, face): set of codes}"""
+    out = {}
+    with open(path) as f:
+        for l in f:
+            t = l.split()
+            if len(t) == 6 and all(x.lstrip('-').isdigit() for x in t):
+                out.setdefault((int(t[0]), int(t[4])), set()).add(int(t[5]))
+    return out
+
+
+# ---------------------------------------------------------------- states
+def state(name, x):
+    if name == 'oblique':
+        return [RHO, 60.0, 40.0, 20.0, P]
+    if name == 'contact':
+        return [1.3 + 1.1 * x[0] - 0.7 * x[1] + 0.5 * x[2], 60.0, 30.0, 15.0, P]
+    if name == 'contact-x':
+        return [0.3 + 1.1 * x[0], 60.0, 0.0, 0.0, P]
+    if name in ('bump', 'bumpw'):
+        c = (0.5, 0.5, 0.5) if name == 'bump' else (0.55, 0.45, 0.0)
+        f = 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
+        return [RHO * (1.0 + f), 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
+    if name == 'vortex':
+        return vortex(x, 0.0)
+    if name == 'shear0':
+        return [1.0, 0.6 * US, 0.0, 0.0, 1.0e5]
+    if name == 'vortexo':
+        return vortex(x, 0.0, 0.5, 0.5, True)
+    if name == 'uniform':
+        return [RHO, 0.0, 0.0, 0.0, P]
+    raise SystemExit('unknown state ' + name)
+
+
+# the isentropic vortex tube along z (beta 5, R 0.08, free stream (1, 0.5, 0.25), rho = p = 1), in units of rho_ref =
+# 1 kg/m3, p_ref = 1e5 Pa (velocity unit sqrt(p_ref / rho_ref)); GAMMA = cp / (cp - R) of test/common/Air
+VX0, VY0, VBETA, VR = 0.2, 0.45, 5.0, 0.08
+VINF = (1.0, 0.5, 0.25)
+GAMMA = 1004.5 / (1004.5 - 8314.46261815324 / 28.970418)
+US = math.sqrt(1.0e5)
+
+
+def vortex(x, t, x0=VX0, y0=VY0, periodic=False):
+    """the state at x and time t (s) of the vortex started at (x0, y0); periodic: in the unit cube periodic in x, y"""
+    xc, yc = x0 + VINF[0] * US * t, y0 + VINF[1] * US * t
+    if periodic:
+        X = ((x[0] - xc + 0.5) % 1.0 - 0.5) / VR
+        Y = ((x[1] - yc + 0.5) % 1.0 - 0.5) / VR
+    else:
+        X = (x[0] - xc) / VR
+        Y = (x[1] - yc) / VR
+    ex = math.exp(0.5 * (1.0 - X * X - Y * Y))
+    u = VINF[0] - VBETA / (2 * PI) * Y * ex
+    v = VINF[1] + VBETA / (2 * PI) * X * ex
+    Tt = 1.0 - (GAMMA - 1.0) * VBETA ** 2 / (8.0 * GAMMA * PI ** 2) * ex * ex
+    rho = Tt ** (1.0 / (GAMMA - 1.0))
+    return [rho, u * US, v * US, VINF[2] * US, rho * Tt * 1.0e5]
+
+
+# ---------------------------------------------------------------- the MOSE case
+def case(name, r, faces, sname, cdir):
+    blocks, _, _ = geometry(name, r, faces)
+    src = os.path.join(HERE, '%s-r%d' % (name, r))
+    bcfile, cutfile = os.path.join(src, 'bc-%s.txt' % faces), os.path.join(src, 'cut.txt')
+    one = not os.path.exists(cutfile)
+    cut = {'PAIRS': [['0', '1']], 'CELLS': [], 'FACES': [], 'PIECES': []} if one else read_cut(cutfile)
+    bcf = bc_faces(bcfile)
+    Hb, Gb = int(cut['PAIRS'][0][0]), int(cut['PAIRS'][0][1])
+    cls, grp, vo, xc = {}, {}, {}, {}
+    for t in cut['CELLS']:
+        key = (int(t[0]), int(t[1]), int(t[2]), int(t[3]))
+        cls[key], grp[key], vo[key] = int(t[4]), int(t[5]), float(t[6])
+        xc[key] = [float(t[7]), float(t[8]), float(t[9])]
+    members = {}
+    for key, g in grp.items():
+        if g:
+            members.setdefault(g, []).append(key)
+    gx, gv = {}, {}
+    for g, mem in members.items():
+        gv[g] = sum(vo[m] for m in mem)
+        gx[g] = [sum(vo[m] * xc[m][d] for m in mem) / gv[g] for d in range(3)]
+    special = {k for k in cls if cls[k] != 0 or grp[k]}
+    rows, svals = [], []
+    for b, nd in enumerate(blocks, 1):
+        nk, nj, ni = len(nd) - 1, len(nd[0]) - 1, len(nd[0][0]) - 1
+        two_d = nk == 1
+        cutf = [f for f in range(1, 7) if bcf.get((b, f), set()) & {105, 106}]
+        vals = [[] for _ in range(5)]
+        for k in range(1, nk + 1):
+            for j in range(1, nj + 1):
+                for i in range(1, ni + 1):
+                    N = [[[nd[k - 1 + c][j - 1 + bb][i - 1 + a] for c in (0, 1)] for bb in (0, 1)] for a in (0, 1)]
+                    x, V = x24(N)
+                    h = (V ** (1.0 / 3.0)) if not two_d else math.sqrt(V / max(1e-300, (
+                        abs(N[0][0][1][2] - N[0][0][0][2]) + abs(N[1][0][1][2] - N[1][0][0][2])
+                        + abs(N[0][1][1][2] - N[0][1][0][2]) + abs(N[1][1][1][2] - N[1][1][0][2])) / 4.0))
+                    key = (b, i, j, k)
+                    side = min(i - 1, ni - i, j - 1, nj - j) if two_d else min(i - 1, ni - i, j - 1, nj - j, k - 1,
+                                                                                nk - k)
+                    vu = vown = V
+                    if b == Gb:
+                        c, g = cls.get(key, 0), grp.get(key, 0)
+                        if c == 2:
+                            reg = 'G retired'
+                            vu = vown = 0.0
+                        elif g:
+                            reg = 'G grouped'
+                            x, vu, vown = gx[g], gv[g], vo[key]
+                        elif c == 1:
+                            reg = 'G cut'
+                            x, vu, vown = xc[key], vo[key], vo[key]
+                        else:
+                            near = any((b, i + a1, j + a2, k + a3) in special
+                                       for a1 in (-1, 0, 1) for a2 in (-1, 0, 1) for a3 in (-1, 0, 1))
+                            reg = 'G band' if near else 'G regular'
+                        reg += ' (side %d)' % side if side < 3 else ''
+                    else:
+                        lay = 99
+                        for f in cutf:
+                            lay = min(lay, [i - 1, ni - i, j - 1, nj - j, k - 1, nk - k][f - 1])
+                        reg = 'H layer %d' % (lay + 1) if lay < 2 else 'H inner'
+                        if b != Hb:
+                            reg = 'other'
+                    s = state(sname, x)
+                    for q in range(5):
+                        vals[q].append(s[q])
+                    rows.append('%d %d %d %d %s|%.17e %.17e %.17e %.17e %.17e %.17e\n'
+                                % (b, i, j, k, reg, vu, vown, h, x[0], x[1], x[2]))
+        svals.append(vals)
+    os.makedirs(os.path.join(cdir, 'INPUT'), exist_ok=True)
+    write_mesh(os.path.join(cdir, 'INPUT', 'ic.tec'), blocks, (['rho1', 'u', 'v', 'w', 'p'], svals))
+    shutil.copyfile(bcfile, os.path.join(cdir, 'INPUT', 'bc.txt'))
+    if not one:
+        shutil.copyfile(cutfile, os.path.join(cdir, 'INPUT', 'cut.txt'))
+    if faces == 'steady':
+        write_inflow(os.path.join(cdir, 'inflow.dat'), blocks[0])
+    with open(os.path.join(cdir, 'regions.txt'), 'w') as f:
+        f.write('# H %d G %d state %s\n' % (Hb, Gb, sname))
+        f.write(''.join(rows))
+    n1 = sum(1 for k in cls if cls[k] == 1)
+    n2 = sum(1 for k in cls if cls[k] == 2)
+    print('%s r=%d %s %s: H %d G %d: %d cut, %d retired, %d groups, %d pieces, %d faces' % (
+        name, r, faces, sname, Hb, Gb, n1, n2, len(members), len(cut['PIECES']), len(cut['FACES'])))
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if len(a) == 6 and a[0] == 'case':
+        case(a[1], int(a[2]), a[3], a[4], a[5])
+    elif len(a) == 5 and a[0] == 'atlas':
+        atlas(a[1], int(a[2]), a[3], a[4])
+    else:
+        raise SystemExit(__doc__)
