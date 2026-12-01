@@ -17,10 +17,14 @@
 #  of one location by different threads.
 #
 #  Cut-overlap: the pairs A20 (the owner rotated in the cube) and D (the wedge)
-#  of test/checks/cut-overlap/decks at level 1 in a box closed by slip walls, a
-#  bump at rest, 10 RK3 steps, with OMP_NUM_THREADS=1 and =4: the two solution
-#  files must be bit-for-bit identical (the band faces and pieces summed in an
-#  order that does not depend on the threads).
+#  of test/checks/cut-overlap/decks at level 1 in a box closed by slip walls,
+#  and B (the box with walls: the cut block's 106 faces, retired cells on the
+#  walls) with its walls and its faces x = 0, 1 extrapolated (400), a bump at
+#  rest, 10 RK3 steps, with OMP_NUM_THREADS=1 and =4: the two solution files
+#  must be bit-for-bit identical (the band faces and pieces summed in an order
+#  that does not depend on the threads; on B the limiter's bounds from the 106
+#  ghost cells and the boundary records whose ghost cells read a retired cell,
+#  filled after the retired cells, in their parallel loops too).
 #===============================================================================
 set -uo pipefail
 
@@ -119,10 +123,10 @@ else
 fi
 
 # --- cut-overlap: the pairs A20 and D of test/checks/cut-overlap/decks --------
-for c in A20:bump D:bumpw; do
-  deck=${c%%:*}
+for c in A20:bump:symmetry D:bumpw:symmetry B:bump:extrapolation; do
+  IFS=: read -r deck st faces <<< "$c"
   ( DECKS=$HERE/../cut-overlap/decks; COMMON=$HERE/$COMMON; source "$DECKS/cases.sh"
-    mkcase "$HERE/OUTPUT/cut-$deck" $deck 1 symmetry ${c#*:} rk3:10 ) || { status=1; continue; }
+    mkcase "$HERE/OUTPUT/cut-$deck" $deck 1 $faces $st rk3:10 ) || { status=1; continue; }
   for n in 1 4; do
     ( cd "OUTPUT/cut-$deck" && OMP_NUM_THREADS=$n "$HERE/$LOCAL" > "solve_omp$n.log" 2>&1 )
     if [[ ! -f "OUTPUT/cut-$deck/OUTPUT/field.tec" ]]; then
