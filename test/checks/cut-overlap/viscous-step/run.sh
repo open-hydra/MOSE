@@ -22,6 +22,21 @@
 #  gives 0.59, the whole cell's metric 0.94 (the 2000 steps above hold with it
 #  too up to vnn 0.5: the half-open layer is less stiff than its sum of
 #  |grad xi_d|^2 says).
+#  The stability of the step of the groups and of the smallest cut cells: the
+#  deck A0e1e-6 at level 1 (a layer of cut cells open by 1e-6, grouped, and
+#  cut cells in no group), slip walls, the shear u = cos(2 pi y) m/s at rest
+#  density and pressure (make_deck.py shearv), a viscosity of 1000 Pa s (cell
+#  Reynolds number 1e-4: the viscous rate is 0.97 of each cell's rate), 300
+#  steady RK2 steps of each cell's own step (Heun) at vnn 0.49, its limit
+#  being 0.5, so that every cell, group and cut cell runs at its own limit;
+#  the solution every 50 steps. The largest |u| of the mesh and of each region
+#  never grows from one solution to the next (check_cut.py stable): measured,
+#  it falls by 0.67 or more every 50 steps. Without the viscous rate in the
+#  step of the groups the run stops at its first step (p < 0 in a group). The
+#  maxima over the members of a group do not act on this deck: its members
+#  share one state, the step's diffusivity is the state's, the maxima act
+#  through the wedge term and the turbulence model's stiffness only; without
+#  them the figures are the same.
 #===============================================================================
 set -uo pipefail
 
@@ -83,6 +98,30 @@ else
   fail=1
 fi
 python3 -B "$DECKS/check_cut.py" finite run || fail=1
+
+# the stability leg
+source "$DECKS/cases.sh"
+rm -rf stable
+mkdir -p stable
+TRANSPORT=$HERE/stable/transport-1000.dat
+python3 -B - "$TRANSPORT" <<'EOP'
+import sys
+mu, cp, pr = 1000.0, 1004.5, 0.72
+with open(sys.argv[1], 'w') as f:
+    f.write('TITLE = "Transport Properties"\nVARIABLES = "Temperature", "Viscosity", "Conductivity"\n'
+            'ZONE T="Air"\nI=10000, F=POINT\n')
+    for t in range(1, 10001):
+        f.write('%.1f %.10f %.6f\n' % (t, mu, mu * cp / pr))
+EOP
+if mkcase stable/A0e1e-6-shearv A0e1e-6 1 symmetry shearv loc:300 \
+     "Y:equations = navier-stokes;time-scheme = RK2;cfl = 0.5;vnn = 0.49"; then
+  printf '\n[MOSE-IO]\nsol-diter = 50\nsol-overwrite = false\n' >> stable/A0e1e-6-shearv/input.ini
+  runcase stable/A0e1e-6-shearv 1 || fail=1
+  python3 -B "$DECKS/check_cut.py" stable stable/A0e1e-6-shearv || fail=1
+else
+  fail=1
+fi
+unset TRANSPORT
 
 rm -rf step
 vcase step uniform 1 false euler
