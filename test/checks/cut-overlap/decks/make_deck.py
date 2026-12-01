@@ -16,7 +16,7 @@ usage:
   make_deck.py periodic-k <case dir>
         B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
         (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
-        face (a connection takes whole faces), 400 elsewhere; INPUT/bc.txt rewritten
+        face (the set-up refuses a connection on a listed face), 400 elsewhere; INPUT/bc.txt rewritten
   make_deck.py transport-linear <file>
         the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
         LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
