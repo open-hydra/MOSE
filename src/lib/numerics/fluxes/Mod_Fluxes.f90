@@ -281,8 +281,8 @@ contains
     !> the stencil, the metrics per group of quantities (absent, a disassociated pointer, elsewhere)
     real(R8), target :: Mf(3,3)
     real(R8), pointer, contiguous :: Mfp(:,:), Mg(:,:,:)
-    !> A block of a cut-overlap mesh with faces whose convective flux MOSE_Mod_Cut computes (Cut_Band_Fluxes): the
-    !> face loops leave them out
+    !> A block of a cut-overlap mesh with faces whose convective and viscous fluxes MOSE_Mod_Cut computes
+    !> (Cut_Band_Fluxes): the face loops leave them out
     logical :: cut_faces
 
     n = blk % dim
@@ -334,6 +334,9 @@ contains
       do k = 1, n(3)
       do j = 1, n(2)
       do i = 1, n(1) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(1) % f(i,j,k) ) cycle
+      end if
       nullify ( Mg )
       if ( metric == METRIC_STENCIL ) then
         Mfp => blk % dir(1) % Mf(i,j,k) % c
@@ -393,6 +396,9 @@ contains
       do k = 1, n(3)
       do i = 1, n(1)
       do j = 1, n(2) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(2) % f(i,j,k) ) cycle
+      end if
       nullify ( Mg )
       if ( metric == METRIC_STENCIL ) then
         Mfp => blk % dir(2) % Mf(i,j,k) % c
@@ -452,6 +458,9 @@ contains
       do j = 1, n(2)
       do i = 1, n(1)
       do k = 1, n(3) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(3) % f(i,j,k) ) cycle
+      end if
       nullify ( Mg )
       if ( metric == METRIC_STENCIL ) then
         Mfp => blk % dir(3) % Mf(i,j,k) % c
