@@ -52,8 +52,8 @@ Species diffusion, chemistry and gas–surface interaction.
 
 | Case | What it verifies | Reference |
 |---|---|---|
-| [Unity-Lewis Diffusion](1D-diffusion.md) | Species and thermal diffusion with $Le = 1$ | Cantera |
-| [Multicomponent Diffusion](1D-multicomponent-diffusion.md) | Mixture-averaged diffusion | Cantera |
+| [Unity-Lewis Diffusion](1D-diffusion.md) | Species and thermal diffusion with $Le = 1$, second order | Converged spectral low-Mach solution |
+| [Multicomponent Diffusion](1D-multicomponent-diffusion.md) | Mixture-averaged diffusion: species and energy fluxes, second order | Converged spectral low-Mach solution |
 | [Premixed Laminar Flame](1D-premixed-flame.md) | Flame structure with finite-rate chemistry | Cantera |
 | [Reactive Shock Tube](1D-fer14.md) | Shock-induced H$_2$/O$_2$ chemistry | Ferrer et al. (2014) |
 | [Rocket Nozzle](2D-nozzle.md) | Frozen, equilibrium and finite-rate expansion | NASA CEA |

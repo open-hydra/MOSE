@@ -90,6 +90,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
+  do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
+- The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
+  with Cantera that held the pressure of the closed box fixed; new test `UnityLewisDiffusion`.
 - Soot (under development): the thermophoretic flux of the model without the species `C(gr)` read out of bounds and now
   acts on its own variables; it takes the molecular viscosity only. A run whose species lack `C2H2` or `O2` stops at the start.
 - `prec`: the update no longer clamps Ur at 1e-3 a; runs with Ur below it (small `eps-min`) diverged.

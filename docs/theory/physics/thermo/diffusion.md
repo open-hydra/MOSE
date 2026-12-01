@@ -63,12 +63,13 @@ one species. With a single species there is no species diffusion (the mass
 fraction is 1 everywhere and the multicomponent closure returns $D_s = 0$), so
 a single-species run needs no table.
 
-!!! note "Mixture rule: $(1-X_s)$ vs $(1-Y_s)$"
-    MOSE uses the mole-fraction numerator $(1 - X_s)$ — the original
-    Curtiss–Hirschfelder form. The Chemkin/Kee convention (and Cantera's
-    `mix_diff_coeffs`) instead use the mass-fraction numerator $(1 - Y_s)$, with the
-    same denominator and binary data. The two differ by $\sim\!10\text{–}20\%$ per
-    species in mixtures of light and heavy molecules.
+!!! note "Mixture rule: $(1-X_s)$ with $\nabla Y_s$"
+    The numerator of the mixture rule goes with the gradient that drives the flux. MOSE takes
+    $(1 - X_s)$ with $\nabla Y_s$, which is exact for two species:
+    $D_1 = D_2 = \mathcal{D}_{12}$. The $(1 - Y_s)$ of Chemkin and of Cantera's
+    `mix_diff_coeffs` goes with the gradient of the **mole** fraction,
+    $\mathbf{j}_s = -\rho\,(W_s/W)\,D_s\nabla X_s$. With $\nabla Y_s$ it is wrong
+    even for two species: a change of the numerator alone does not give the Chemkin model.
 
 ## References
 

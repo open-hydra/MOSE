@@ -167,7 +167,7 @@ contains
     ! Local
     integer :: s, T_i, Tint(2)
     real(R8) :: rho, Rgas, T, Tdiff, cp, mil, kl, mie, kappa
-    real(R8) :: Dm(nsc), stress(3), DiffHFlux, DmGradYi
+    real(R8) :: Dm(nsc), stress(3), DiffHFlux
     !> Contiguous copy of the velocity-gradient rows, shared by the three
     !> consumers below.  Passing `Gradient(nu:nw,:)` directly is a strided
     !> section, so each consumer would build its own temporary instead.
@@ -215,25 +215,29 @@ contains
     Stress = stress_vector ( VelGrad, normal, mil, mie, prim(nt:) ) ! Stress tensor in cartesian components
 
     ! Fluxes computation
-    DiffHFlux = 0.0d0
     Flux = 0.0d0
 
     ! Diffusive mass fluxes
     do s = 1, nsc
-      DmGradYi  = Dm(s) * dot_product ( Gradient(s,:), normal )     ! Dm * dyi/dn
-      Flux(s) = rho * area * DmGradYi                               ! rho * Dm *dyi/dn * Area
-      DiffHFlux = DiffHFlux + DmGradYi * f_tabT_expr ( s, h_tab, Tint, Tdiff )
+      Flux(s) = rho * area * Dm(s) * dot_product ( Gradient(s,:), normal )   ! rho * Dm * dyi/dn * Area
     enddo
 
-    ! Correcting the mass flux for possible errors (sum must be zero)
+    ! Correction of the mass fluxes: with a different Dm for each species their sum is not zero
     Flux(1:nsc) = Flux(1:nsc) - sum(Flux(1:nsc))*Prim(1:nsc)/rho
+
+    ! Enthalpy carried by the corrected mass fluxes, those of the species equations (area included): with the
+    ! uncorrected ones the energy flux would depend on the reference state of the enthalpies
+    DiffHFlux = 0.0d0
+    do s = 1, nsc
+      DiffHFlux = DiffHFlux + Flux(s) * f_tabT_expr ( s, h_tab, Tint, Tdiff )
+    enddo
 
     ! Momentum flux
     Flux(nu:nw) = area * Stress
 
     ! Diffusive enthalpy flux
     Flux(np) = area * ( dot_product ( Stress, Prim(nu:nw) ) + &
-                kappa * dot_product ( Gradient(np,:), normal ) + DiffHFlux * rho )
+                kappa * dot_product ( Gradient(np,:), normal ) ) + DiffHFlux
 
     ! Turbulence variables diffusive flux
     if (model==2) then

@@ -166,6 +166,14 @@ mose_test(ShuOsherConvergence
     KIND order  LABELS numerics 1D
     LOCK Shu-Osher
     DESC "Shu-Osher on N=200, 400, 800: monotone convergence")
+mose_test(UnityLewisDiffusion
+    DIR 1D/diff1  RUN "./run.sh"
+    KIND order  LABELS physics 1D
+    DESC "diffusion with Sc = Pr = 1 in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box")
+mose_test(MulticomponentDiffusion
+    DIR 1D/diff2  RUN "./run.sh"
+    KIND order  LABELS physics 1D
+    DESC "mixture-averaged diffusion in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box")
 mose_test(PrandtlMeyer
     DIR 2D/euler/prandtl-meyer  RUN "./MOSE.sh solve && python3 -B check.py"
     KIND exact  LABELS numerics 2D
@@ -449,6 +457,7 @@ add_fortran_executable(muscl_face_bounds_check unit/muscl_face_bounds_check.f90)
 add_fortran_executable(prec_transform_check unit/prec_transform_check.f90)
 add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
+add_fortran_executable(diffusive_flux_check unit/diffusive_flux_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -490,6 +499,10 @@ mose_test(GSIAblator
     COMMAND gsi_ablator_check ${CMAKE_CURRENT_SOURCE_DIR}/unit/gsi_ablator_table.dat
     KIND unit  LABELS physics unit
     DESC "pyrolysing ablator (506): pyrolysis gas of the table, element balance, heat with h_v0")
+mose_test(DiffusiveFlux
+    COMMAND diffusive_flux_check
+    KIND unit  LABELS physics unit
+    DESC "species and energy fluxes of a face: same mass fluxes in both, no effect of the enthalpy reference, exact binary law")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy
