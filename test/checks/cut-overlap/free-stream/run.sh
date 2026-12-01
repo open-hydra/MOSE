@@ -31,6 +31,20 @@
 #  cells two or more from the outer faces, in units of the flux through a face
 #  of area h^2 (check_cut.py turbulence): at most 5e-11, 0.25 in the first
 #  layer of H.
+#  The viscous closure with a viscosity and a conductivity proportional to
+#  the temperature (make_deck.py transport-linear): on A20, Aeq0 and A0e1e-6
+#  at level 1, one residual of a linear temperature at uniform density, at
+#  rest (lintemp) and with the linear velocity (linvelt), with Navier-Stokes
+#  and with the Euler equations; the viscous part of the energy at rest and of
+#  the momentum with the velocity against its closed form per cell,
+#  (dk/dT) |grad T|^2 and (dmu/dT) S0 . grad T (check_cut.py viscous-t): at
+#  most 5e-11 at rest, 5e-10 with the velocity (the momentum's viscous flux
+#  next to the cut carries the round-off of the least-squares velocity
+#  gradients, 6e-11 measured on Aeq0); 0.25 in the first layer of H, the cut
+#  cells and the groups, the bound of the convex fills of the 105 ghost cells
+#  (the owner's state at the pieces, from slopes through them, sets mu and k
+#  there). Each face takes mu and k at the state of its centroid, where the
+#  flux of a linear field is exact.
 #===============================================================================
 set -uo pipefail
 
@@ -89,6 +103,23 @@ for c in A20:extrapolation Aeq0:extrapolation A0e1e-6:extrapolation G1:periodic;
     fail=1
 done
 python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "${sa[@]}" || fail=1
+
+# the viscous closure, mu and k proportional to the temperature
+TRANSPORT=$HERE/OUTPUT/transport-linear.dat
+python3 -B "$DECKS/make_deck.py" transport-linear "$TRANSPORT" || fail=1
+tpairs=()
+vpairs=()
+for deck in A20 Aeq0 A0e1e-6; do
+  for st in lintemp linvelt; do
+    ns=OUTPUT/$deck-r1-$st-ns
+    eu=OUTPUT/$deck-r1-$st-euler
+    mkcase $ns $deck 1 extrapolation $st res "Y:equations = navier-stokes" && runcase $ns 1 && \
+      mkcase $eu $deck 1 extrapolation $st res && runcase $eu 1 || { fail=1; continue; }
+    if [[ $st == lintemp ]]; then tpairs+=($ns $eu); else vpairs+=($ns $eu); fi
+  done
+done
+python3 -B "$DECKS/check_cut.py" viscous-t 5e-11 0.25 "H layer 1,G cut,G grouped" "${tpairs[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" viscous-t 5e-10 0.25 "H layer 1,G cut,G grouped" "${vpairs[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutFreeStream: all checks passed"
 else

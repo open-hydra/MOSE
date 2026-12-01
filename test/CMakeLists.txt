@@ -522,7 +522,7 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress, Spalart-Allmaras closure of a linear nu~")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D

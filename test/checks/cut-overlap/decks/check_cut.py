@@ -43,6 +43,22 @@ usage: check_cut.py <mode> <case>... [options]
                            <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
                            ghost cells of the 105 faces, convex blends, not exact for a linear field), <exact> in every
                            other region (the pieces and the open faces of the cut cells and groups among them).
+  viscous-t <exact> <fill> <fill regions> <ns case> <euler case> [<ns case> <euler case>...]
+                           one residual of the states lintemp and linvelt (make_deck.py: a linear temperature at
+                           uniform density, at rest or with the velocity of linvel) with Navier-Stokes and with the
+                           Euler equations, under make_deck.py's transport-linear table: viscosity mu and conductivity
+                           k proportional to the temperature T, so linear in space with constant gradients. The
+                           difference of the two residuals is the viscous part, of which a cell's closed form follows
+                           from the divergence theorem: at rest the energy rate div(k grad T) = (dk/dT) |grad T|^2; with
+                           the velocity the momentum rate div(mu S0) = (dmu/dT) S0 . grad T (S0 = grad u + grad u^T -
+                           2/3 div u I, constant). Each face and piece carries mu or k at the temperature of its state,
+                           and the flux of a linear field through a plane face is its value at the centroid times the
+                           area: exact when the state of the face is taken at its centroid. Per region, max over the
+                           cells two or more from the outer faces of G of the miss in units of the flux through a face
+                           of area h^2 (k |grad T| h^2, mu |S0| h^2, at the cell's temperature). Bound <fill> in the
+                           regions of the comma-separated list <fill regions> (H layer 1: the faces between two of its
+                           cells take a tangential gradient from the ghost cells of the 105 faces, convex blends),
+                           <exact> in every other region.
   turbulence <exact> <band> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
                            uniform density and pressure, no wall: the wall distance 1e8) with Navier-Stokes. The
                            convective fluxes vanish (no mass flux at rest), so the rate of rho nu~ is the model's
@@ -441,6 +457,56 @@ def viscous(exact, band, pairs):
                     % (name, p, e, r, kk, bound))
 
 
+def viscous_t(exact, fill, fill_regions, pairs):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    A, g, T0 = make_deck.LINVEL_GRAD, make_deck.LINT_G, make_deck.LINT_T0
+    mu_t, k_t = make_deck.LINT_MU0 / T0, make_deck.LINT_K0 / T0
+    gn = math.sqrt(sum(v * v for v in g))
+    div = A[0][0] + A[1][1] + A[2][2]
+    S0 = [[A[i][j] + A[j][i] - (2.0 / 3.0 * div if i == j else 0.0) for j in range(3)] for i in range(3)]
+    s0n = math.sqrt(sum(S0[i][j] ** 2 for i in range(3) for j in range(3)))
+    for ns, eu in pairs:
+        name = os.path.basename(os.path.normpath(ns))
+        reg, geo, st = regions(ns)
+        if st not in ('lintemp', 'linvelt'):
+            verdict(False, '%s: state %s, lintemp or linvelt expected' % (name, st))
+            continue
+        cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
+        ce, _ = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))
+        cons = [n for n in names if n not in ('dt', 'beta')]
+        rn = rho_name(cons)
+        en = [n for n in cons if n.lower() in ('rhoe', 'rho_e', 'e')]
+        mom = [n for n in cons if n != rn and n not in en]
+        if len(en) != 1 or len(mom) != 3:
+            verdict(False, '%s: energy and three momentum components not found in %s' % (name, cons))
+            continue
+        worst = {}
+        for kk, vn in cn.items():
+            r = reg[kk]
+            if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
+                continue
+            ve, x, h = ce[kk], geo[kk]['x'], geo[kk]['h']
+            T = T0 + sum(g[d] * x[d] for d in range(3))
+            if st == 'lintemp':
+                rate = vn[en[0]] / vn['dt'] - ve[en[0]] / ve['dt']
+                e = abs(rate - k_t * gn * gn) * geo[kk]['vu'] / (k_t * T * gn * h * h)
+            else:
+                e = max(abs(vn[mom[i]] / vn['dt'] - ve[mom[i]] / ve['dt'] - mu_t * sum(S0[i][j] * g[j] for j in range(3)))
+                        for i in range(3)) * geo[kk]['vu'] / (mu_t * T * s0n * h * h)
+            key = r.split(' (side')[0]
+            if key not in worst or e > worst[key][0]:
+                worst[key] = (e, kk)
+        print('  %s: %s, the rate %s' % (name, st, 'of energy, (dk/dT) |grad T|^2 = %.6e W/m3' % (k_t * gn * gn)
+              if st == 'lintemp' else 'of momentum, (dmu/dT) S0 . grad T = (%s) N/m3'
+              % ', '.join('%.6e' % (mu_t * sum(S0[i][j] * g[j] for j in range(3))) for i in range(3))))
+        for key in sorted(worst):
+            e, kk = worst[key]
+            bound = fill if key in fill_regions else exact
+            verdict(e <= bound, '%s: %s max |R_v - exact| V / (F h^2) = %.2e at %s (bound %g)'
+                    % (name, key, e, kk, bound))
+
+
 SA_CB1, SA_CB2, SA_SIGMA, SA_K = 0.1355, 0.622, 2.0 / 3.0, 0.41      # MOSE_Lib_Spalart
 SA_CW2, SA_CW3, SA_CV1 = 0.3, 2.0, 7.1
 SA_CW1 = SA_CB1 / SA_K ** 2 + (1.0 + SA_CB2) / SA_SIGMA
@@ -588,6 +654,8 @@ if __name__ == '__main__':
         rsum(float(a[1]), a[2:])
     elif mode == 'viscous':
         viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
+    elif mode == 'viscous-t':
+        viscous_t(float(a[1]), float(a[2]), a[3].split(','), list(zip(a[4::2], a[5::2])))
     elif mode == 'turbulence':
         turbulence(float(a[1]), float(a[2]), a[3:])
     elif mode == 'order':
