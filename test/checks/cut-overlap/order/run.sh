@@ -12,9 +12,12 @@
 #  the pair's G regular cells against the one block's same cells; its band, cut
 #  and grouped cells and the owner's cells against the one block's cells inside
 #  the owner. With minmod at level 4 every ratio at most 1.2; the other levels
-#  and van Leer are printed (point values against cell averages: the error of
-#  the comparison itself, h^2 / 24 of the Laplacian of rho, is of the size of
-#  van Leer's errors at level 4).
+#  and van Leer are printed. Each level is printed also against the cell
+#  averages of the exact vortex (cell_average.py: over each hexahedron, the
+#  open part of each cut cell, each group), beside the point values: the
+#  scheme's value is a cell average to second order, and the difference of
+#  the two, h^2 / 24 of the Laplacian of rho, is of the size of van Leer's
+#  errors at level 4. The verdict stays on the point values.
 #===============================================================================
 set -uo pipefail
 
@@ -51,6 +54,7 @@ for lim in minmod vanleer; do
     else
       python3 -B "$DECKS/check_cut.py" order OUTPUT/$lim-A20-r$r OUTPUT/$lim-G1-r$r $r
     fi
+    python3 -B "$DECKS/cell_average.py" OUTPUT/$lim-A20-r$r OUTPUT/$lim-G1-r$r $r
   done
 done
 if [[ $fail -eq 0 ]]; then
