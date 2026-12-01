@@ -74,44 +74,14 @@ contains
 
     ! Process LOCAL BC entries while MPI communication is in flight
     ! Uses pre-filtered local_bc_idx to avoid scanning all nbound entries
-    !$omp do schedule (dynamic, 64) private(ii, i, Bm, Im, Jm, Km, Fm, Bs, Is, Js, Ks, Fs)
+    ! (the records of the retired cells of a cut-overlap mesh: after the retired cells, below)
+    !$omp do schedule (dynamic, 64) private(ii, i)
     do ii = 1, domain % n_local_bc
       i  = domain % local_bc_idx(ii)
-      Bm = domain % bc(i) % b
-      Im = domain % bc(i) % i
-      Jm = domain % bc(i) % j
-      Km = domain % bc(i) % k
-      Fm = domain % bc(i) % f
-      select case ( domain % bc(i) % type)
-        case(101,201) ! block connection
-          Bs = domain % bc(i) % bs
-          if (.not. is_local_block(Bs)) cycle  ! inter-rank handled after MPI completes
-          Is = domain % bc(i) % is
-          Js = domain % bc(i) % js
-          Ks = domain % bc(i) % ks
-          Fs = domain % bc(i) % fs
-          call Ghost_Connection ( Im, Jm, Km, Fm, domain % blk(Bm), &
-                                  Is, Js, Ks, Fs, domain % blk(Bs), &
-                                  domain % bc(i) % Pg )
-        case(200)
-          call Ghost_Axysimmetry ( Im, Jm, Km, Fm, domain % blk(Bm) )
-        case(300)
-          call Ghost_Symmetry ( Im, Jm, Km, Fm, domain % blk(Bm) )
-        case(410)
-          call Ghost_Q2D_Mapped ( domain % bc(i), domain % blk(Bm), domain % time )
-        case(0,401:407,420) ! inlet/outlet/extrapolation: zero-gradient
-          call Ghost_ZG_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
-        case(103,104,301,302,400,503:506) ! walls (103, 104: coupled to another solver) and extrapolation faces
-          call Ghost_Wall ( domain % bc(i), domain % blk(Bm) )
-        case(502) ! SRM grain: extrapolation; in a RANS run the turbulence variables from the wall values of the grain
-          call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
-          if ( model == 2 ) call Ghost_SRM_Turbulence ( domain % bc(i), domain % blk(Bm) )
-        case(102, 105, 106)
-          ! Chimera and cut-overlap: processed after the donor-cell MPI exchange completes (below)
-          continue
-        case default
-          call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
-      end select
+      if ( domain % cut % active ) then
+        if ( Retired_Record ( domain, i ) ) cycle
+      end if
+      call Ghost_Local_Record ( domain, i )
     enddo
 
     ! Compute Pg for Q2D (410) connections where Bm is local. Two 410 faces of
@@ -197,6 +167,13 @@ contains
       !$omp do schedule (dynamic, 64) private(i)
       do i = 1, size ( domain % cut % ret )
         call Fill_Retired ( domain % nb, domain % blk, domain % cut % ret(i) )
+      enddo
+      ! The ghost cells of the boundary faces of the retired cells (a wall, a wedge or an extrapolated face of the cut
+      ! block), from the cells just filled
+      !$omp do schedule (dynamic, 64) private(ii, i)
+      do ii = 1, domain % n_local_bc
+        i  = domain % local_bc_idx(ii)
+        if ( Retired_Record ( domain, i ) ) call Ghost_Local_Record ( domain, i )
       enddo
     end if
 
@@ -447,8 +424,73 @@ contains
   end subroutine Ghost_ZG_Extrapolate
 
 
+  !> Boundary record i lies on a retired cell of a cut-overlap mesh and its ghost cells take the state of that cell
+  !> (every type but the mapped inlet 410, whose ghost cells come from its table)
+  logical function Retired_Record ( domain, i )
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: i
+
+    associate ( r => domain % bc(i) )
+      Retired_Record = domain % blk(r % b) % cut_class(r % i, r % j, r % k) == 2 .and. r % type /= 410
+    end associate
+
+  end function Retired_Record
+
+
+  !> The ghost cells of boundary record i that take no chimera or cut-overlap donor and no other rank: connections within
+  !> the rank, the axis, symmetry, the mapped inlet, extrapolation, walls, the grain
+  subroutine Ghost_Local_Record ( domain, i )
+    use MOSE_Mod_MPI, only: is_local_block
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in)                   :: i
+    ! Local
+    integer :: Bm, Im, Jm, Km, Fm, Bs, Is, Js, Ks, Fs
+
+    Bm = domain % bc(i) % b
+    Im = domain % bc(i) % i
+    Jm = domain % bc(i) % j
+    Km = domain % bc(i) % k
+    Fm = domain % bc(i) % f
+    select case ( domain % bc(i) % type)
+      case(101,201) ! block connection
+        Bs = domain % bc(i) % bs
+        if (.not. is_local_block(Bs)) return  ! inter-rank handled after MPI completes
+        Is = domain % bc(i) % is
+        Js = domain % bc(i) % js
+        Ks = domain % bc(i) % ks
+        Fs = domain % bc(i) % fs
+        call Ghost_Connection ( Im, Jm, Km, Fm, domain % blk(Bm), &
+                                Is, Js, Ks, Fs, domain % blk(Bs), &
+                                domain % bc(i) % Pg )
+      case(200)
+        call Ghost_Axysimmetry ( Im, Jm, Km, Fm, domain % blk(Bm) )
+      case(300)
+        call Ghost_Symmetry ( Im, Jm, Km, Fm, domain % blk(Bm) )
+      case(410)
+        call Ghost_Q2D_Mapped ( domain % bc(i), domain % blk(Bm), domain % time )
+      case(0,401:407,420) ! inlet/outlet/extrapolation: zero-gradient
+        call Ghost_ZG_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
+      case(103,104,301,302,400,503:506) ! walls (103, 104: coupled to another solver) and extrapolation faces
+        call Ghost_Wall ( domain % bc(i), domain % blk(Bm) )
+      case(502) ! SRM grain: extrapolation; in a RANS run the turbulence variables from the wall values of the grain
+        call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
+        if ( model == 2 ) call Ghost_SRM_Turbulence ( domain % bc(i), domain % blk(Bm) )
+      case(102, 105, 106)
+        ! Chimera and cut-overlap: processed after the donor-cell MPI exchange completes (Fill_Ghost_Cell)
+        continue
+      case default
+        call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
+    end select
+
+  end subroutine Ghost_Local_Record
+
+
   !> A retired cell of a cut block (cut-overlap mesh) from its donors, cells of the owner: the conservative blend of
-  !> Ghost_Chimera with the weights of the cut file
+  !> Ghost_Chimera with the weights of the cut file. The temperature that starts the iteration of cons2prim is that of
+  !> the donor of the largest weight: the fill is a function of the donors alone (the cell's own state is its previous
+  !> fill, which a restart reads back and fills once more at set-up)
   subroutine Fill_Retired ( nb, Blk, ret )
     use FLINT_Lib_Thermodynamic
     implicit none
@@ -463,8 +505,13 @@ contains
     Im = ret % c(2)
     Jm = ret % c(3)
     Km = ret % c(4)
-    call co_rotot_Rtot ( blk(Bm) % P (1:nsc,Im,Jm,Km), rho, Rgas )
-    temperature = EOS( blk(Bm) % P (np,Im,Jm,Km), rho, Rgas)
+    c = maxloc ( ret % w(1:ret % nd), dim = 1 )
+    Bs = ret % donor(c,1)
+    Is = ret % donor(c,2)
+    Js = ret % donor(c,3)
+    Ks = ret % donor(c,4)
+    call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
+    temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
     consg = 0.d0
     do c = 1, ret % nd
       Bs = ret % donor(c,1)
