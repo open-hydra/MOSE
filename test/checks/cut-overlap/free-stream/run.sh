@@ -22,6 +22,15 @@
 #  at most 5e-11 (the cut cells and groups, their pieces, the cells of H next to
 #  them), 0.25 in the first layer of H (its faces between two of its cells take
 #  a tangential gradient from the ghost cells of the 105 faces, convex blends).
+#  With Navier-Stokes the energy of the same residual: the work of the stress,
+#  tau : grad u per cell (u linear), against its closed form, in units of
+#  |tau| |u| h^2 (u at the cell): at most 6e-11 in the regular cells. Each face
+#  takes the velocity of the two reconstructed states of its convective flux,
+#  not exact for a linear field next to the cut: MEASURED bounds with the
+#  convex fills, about 3 times the largest of the three decks: 4.5e-5 in the
+#  band of G, 1.6e-4 in the cut cells and the groups, 0.4 in the first layer of
+#  H (measured 1.4e-5, 5.4e-5, 5.2e-5, 0.13). The work of the band faces at the
+#  two cells' states instead of the face's: 1.8e-4 in the band of A20.
 #  The turbulence closure: on A20, Aeq0 and A0e1e-6 at level 1 and on the one
 #  block G1 (periodic), one residual of Spalart-Allmaras at rest, uniform
 #  density and pressure, nu~ linear (make_deck.py's state linnut), no wall
@@ -29,11 +38,14 @@
 #  model's diffusion as MOSE codes it, (1 + cb2) / sigma rho |grad nu~|^2 plus
 #  the production and destruction at that distance (round-off); per region,
 #  cells two or more from the outer faces, in units of the flux through a face
-#  of area h^2 (check_cut.py turbulence): at most 5e-11; 0.25 in the first
-#  layer of H, the cut cells and the groups, the bound of the convex fills of
-#  the 105 ghost cells (first order), through which the first layer's
-#  stencils and the owner's state at the pieces pass. The source takes its
-#  gradients in the least-squares cells from their least-squares gradients.
+#  of area h^2 (check_cut.py turbulence): at most 5e-11; in the first layer of
+#  H, the cut cells and the groups (the convex fills of the 105 ghost cells,
+#  first order, through which the first layer's stencils and the owner's state
+#  at the pieces pass) MEASURED bounds with the convex fills, about 3 times the
+#  largest of the three decks: 2e-3, 1e-3, 1.5e-3 (measured 6.9e-4, 3.4e-4,
+#  4.8e-4). The source takes its gradients in the least-squares cells from
+#  their least-squares gradients; with central differences instead in the
+#  owner's cells that hold pieces, or in the groups: 4.7e-3, 1.4e-2.
 #  The viscous closure with a viscosity and a conductivity proportional to
 #  the temperature (make_deck.py transport-linear): on A20, Aeq0 and A0e1e-6
 #  at level 1, one residual of a linear temperature at uniform density, at
@@ -44,11 +56,16 @@
 #  most 5e-11 at rest. With the velocity at most 5e-10, a MEASURED bound, not
 #  a derived one: 6.0e-11 measured in the band of G on Aeq0, the same with
 #  the viscosity x 10 and with the mean velocity removed; attributed to the
-#  conditioning of the least-squares solve, not proven. In both legs 0.25 in
-#  the first layer of H, the cut cells and the groups, the bound of the convex
-#  fills of the 105 ghost cells (the owner's state at the pieces, from slopes
-#  through them, sets mu and k there). Each face takes mu and k at the state
-#  of its centroid, where the flux of a linear field is exact.
+#  conditioning of the least-squares solve, not proven. In the first layer of
+#  H, the cut cells and the groups (the convex fills of the 105 ghost cells:
+#  the owner's state at the pieces, from slopes through them, sets mu and k
+#  there) MEASURED bounds with the convex fills, about 3 times the largest of
+#  the three decks: at rest 8e-4, 5e-4, 6e-4 (measured 2.8e-4, 1.6e-4,
+#  2.1e-4); with the velocity 0.25 in the first layer (its tangential gradient
+#  through the ghost cells, 0.15 measured), 3.5e-4 and 4e-4 in the cut cells
+#  and the groups (1.1e-4, 1.4e-4). Each face takes mu and k at the state of
+#  its centroid, where the flux of a linear field is exact; the pieces with mu
+#  and k at the two cells' states: 2e-3 in the cut cells at rest.
 #===============================================================================
 set -uo pipefail
 
@@ -96,7 +113,8 @@ for deck in A20 Aeq0 A0e1e-6; do
   mkcase $ns $deck 1 extrapolation linvel res "Y:equations = navier-stokes" && runcase $ns 1 && \
     mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
 done
-python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 "${pairs[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 \
+  "H layer 1,G band=4.5e-5,G cut=1.6e-4,G grouped=1.6e-4" "${pairs[@]}" || fail=1
 
 # the turbulence closure
 sa=()
@@ -106,7 +124,8 @@ for c in A20:extrapolation Aeq0:extrapolation A0e1e-6:extrapolation G1:periodic;
   mkcase $d $deck 1 ${c#*:} linnut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && sa+=($d) || \
     fail=1
 done
-python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "H layer 1,G cut,G grouped" "${sa[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "H layer 1=2e-3,G cut=1e-3,G grouped=1.5e-3" "${sa[@]}" || \
+  fail=1
 
 # the viscous closure, mu and k proportional to the temperature
 TRANSPORT=$HERE/OUTPUT/transport-linear.dat
@@ -122,8 +141,9 @@ for deck in A20 Aeq0 A0e1e-6; do
     if [[ $st == lintemp ]]; then tpairs+=($ns $eu); else vpairs+=($ns $eu); fi
   done
 done
-python3 -B "$DECKS/check_cut.py" viscous-t 5e-11 0.25 "H layer 1,G cut,G grouped" "${tpairs[@]}" || fail=1
-python3 -B "$DECKS/check_cut.py" viscous-t 5e-10 0.25 "H layer 1,G cut,G grouped" "${vpairs[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" viscous-t 5e-11 0.25 "H layer 1=8e-4,G cut=5e-4,G grouped=6e-4" "${tpairs[@]}" || \
+  fail=1
+python3 -B "$DECKS/check_cut.py" viscous-t 5e-10 0.25 "H layer 1,G cut=3.5e-4,G grouped=4e-4" "${vpairs[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutFreeStream: all checks passed"
 else
