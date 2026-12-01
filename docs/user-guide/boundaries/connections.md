@@ -54,7 +54,8 @@ group or a cut cell takes the time step of its open faces and pieces; with visco
 the width of the whole cell, and the largest diffusivity of its members. At the end of the run MOSE writes the line
 `Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`. The solution files end with `cut_class`,
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
-file of a steady run both members of a group show the residual of the group.
+file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
+the retired cells, which carry no flux.
 
 This version runs a cut-overlap mesh with the Euler or the Navier-Stokes equations, one grid level and one MPI process
 (OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed) and without a rotating frame
