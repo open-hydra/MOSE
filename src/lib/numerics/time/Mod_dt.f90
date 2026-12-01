@@ -27,6 +27,7 @@ contains
     integer  :: i, j, k, b
     integer  :: ncut, ecut                  ! cut-overlap mesh: a cell of the step of the cut, its entry in band
     integer  :: mcut(3,2), mm               ! its members
+    integer  :: ci, cj, ck                  ! a member
     logical  :: cut_dt                      ! a block of a cut-overlap mesh
     real(R8) :: rate_vc                     ! its viscous rate of the open geometry (Cut_Cell_dt)
     real(R8) :: diff(2), diff_c(2), stiff_c ! D_max and s_h of a member (compute), the largest of the members, and the
@@ -97,8 +98,8 @@ contains
       ! members, and the largest of their wedge terms and stiffness bounds (compute on each member, its own metric)
       if ( cut_dt ) then
         if ( allocated ( domain % cut % blk(b) % dtc ) ) then
-          !$omp do private ( ncut, ecut, mcut, dtcell, mm, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er, dtmember ), &
-          !$omp& reduction ( min : dtglobal )
+          !$omp do private ( ncut, ecut, mcut, dtcell, mm, ci, cj, ck, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er ), &
+          !$omp& private ( dtmember ) reduction ( min : dtglobal )
           do ncut = 1, size(domain % cut % blk(b) % dtc)
             ecut = domain % cut % blk(b) % dtc(ncut)
             mcut = domain % cut % blk(b) % band(ecut) % m
@@ -107,26 +108,27 @@ contains
               diff_c = 0d0
               stiff_c = 0d0
               do mm = 1, domain % cut % blk(b) % band(ecut) % nm
-                associate ( ci => mcut(1,mm), cj => mcut(2,mm), ck => mcut(3,mm) )
-                  dstiff = 0d0
-                  if ( explicit_sources ) dstiff = RANS_Stiffness_Bound ( domain%blk(b)%P(nt:nt+nRANS-1,ci,cj,ck), &
-                                                                          sum ( domain%blk(b)%P(1:nsc,ci,cj,ck) ), &
-                                                                          domain%blk(b)%yn(ci,cj,ck), &
-                                                                          domain%blk(b)%k_rough(ci,cj,ck) )
-                  call wedge_axis ( b, ci, cj, ck, rc, er )
-                  call compute ( rhoi = domain%blk(b)%p(1:nsc,ci,cj,ck), &
-                                 Ur = domain%blk(b)%Ur(ci,cj,ck), &
-                                 vel = domain%blk(b)%p(nu:nw,ci,cj,ck), &
-                                 p = domain%blk(b)%p(np,ci,cj,ck), &
-                                 rans_ = domain%blk(b)%P(nt:nprim,ci,cj,ck), &
-                                 met = domain%blk(b)%m(ci,cj,ck)%c, &
-                                 rc = rc, er = er, &
-                                 stiff = dstiff, &
-                                 dtmin = dtmember, &
-                                 cfl = cfl, &
-                                 vnn = vnn, &
-                                 diff = diff )
-                end associate
+                ci = mcut(1,mm)
+                cj = mcut(2,mm)
+                ck = mcut(3,mm)
+                dstiff = 0d0
+                if ( explicit_sources ) dstiff = RANS_Stiffness_Bound ( domain%blk(b)%P(nt:nt+nRANS-1,ci,cj,ck), &
+                                                                        sum ( domain%blk(b)%P(1:nsc,ci,cj,ck) ), &
+                                                                        domain%blk(b)%yn(ci,cj,ck), &
+                                                                        domain%blk(b)%k_rough(ci,cj,ck) )
+                call wedge_axis ( b, ci, cj, ck, rc, er )
+                call compute ( rhoi = domain%blk(b)%p(1:nsc,ci,cj,ck), &
+                               Ur = domain%blk(b)%Ur(ci,cj,ck), &
+                               vel = domain%blk(b)%p(nu:nw,ci,cj,ck), &
+                               p = domain%blk(b)%p(np,ci,cj,ck), &
+                               rans_ = domain%blk(b)%P(nt:nprim,ci,cj,ck), &
+                               met = domain%blk(b)%m(ci,cj,ck)%c, &
+                               rc = rc, er = er, &
+                               stiff = dstiff, &
+                               dtmin = dtmember, &
+                               cfl = cfl, &
+                               vnn = vnn, &
+                               diff = diff )
                 diff_c = max ( diff_c, diff )
                 stiff_c = max ( stiff_c, dstiff )
               end do
