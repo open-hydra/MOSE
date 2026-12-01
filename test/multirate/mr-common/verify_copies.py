@@ -2,7 +2,9 @@
 """Per-record and per-cell copies of the multirate integrator (src/lib/numerics/time/explicit/Mod_Multirate.f90) against
 the routines of the single-rate stage they copy, statement by statement (with one level the stage
 calls the block routines themselves, so the one-level identity test does not cover the copies; this test does):
-  SA_Source_Cell   = body of the cell loop of SA_Source_Blk (Lib_Spalart.f90) and the constants of that module;
+  SA_Source_Cell   = body of the cell loop of SA_Source_Blk (Lib_Spalart.f90) without the statement that takes the
+                     gradients of the least-squares cells of a cut-overlap mesh (rejected by the multirate), and the
+                     constants of that module;
   SST_Source_Cell  = body of the cell loop of SST_Blk (Lib_SST.f90) and the constants of that module;
   Ghost_Record      = the select of Ghost_Local_Record (Lib_Ghost.f90, the local records of Fill_Ghost_Cell): the same
                       case labels calling the same ghost routines (Ghost_Wall at the walls and the 400 faces: one set of
@@ -90,7 +92,8 @@ def main():
             ('SA_Source_Cell', 'lib/physics/turbulence/Lib_Spalart.f90', 'SA_Source_Blk', r'tolerance = 1.d-2',
              'call Co_rotot_Rtot'),
             ('SST_Source_Cell', 'lib/physics/turbulence/Lib_SST.f90', 'SST_Blk', r'cr3 = 1.d0', 'call Co_rotot_Rtot')):
-        o = loop_body(os.path.join(src, orig), blk)
+        o = [x for x in loop_body(os.path.join(src, orig), blk)
+             if not x.startswith('if ( present ( cut ) )')]    # the least-squares cells of a cut-overlap mesh
         decl, c = copy_body(mr, routine, first)
         same = o == c
         print('  %s: %d statements, body of the cell loop of %s: %s' % (routine, len(c), blk,

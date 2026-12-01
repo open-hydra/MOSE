@@ -70,35 +70,58 @@ contains
       if (.not. is_local_block(b)) cycle
 
       call Source_Metrics ( domain % blk(b), Mi, Mc, Mt=Mt )
-      call SA_Source_Blk ( domain % blk(b) % P,            &
-                           domain % blk(b) % r,            &
-                           Mi, Mc, Mt,                     &
-                           domain % blk(b) % yn,           &
-                           domain % blk(b) % k_rough,      &
-                           domain % blk(b) % vol,          &
-                           domain % blk(b) % vel_gradient, &
-                           domain % blk(b) % rc_term1,     &
-                           domain % blk(b) % rc_term2,     &
-                           domain % blk(b) % dtlocal,      &
-                           domain % blk(b) % dim,          &
-                           SpalartShur, SAR, SAcomp,       &
-                           point_implicit                  )
+      if ( allocated ( domain % cut % blk ) ) then
+        call SA_Source_Blk ( domain % blk(b) % P,            &
+                             domain % blk(b) % r,            &
+                             Mi, Mc, Mt,                     &
+                             domain % blk(b) % yn,           &
+                             domain % blk(b) % k_rough,      &
+                             domain % blk(b) % vol,          &
+                             domain % blk(b) % vel_gradient, &
+                             domain % blk(b) % rc_term1,     &
+                             domain % blk(b) % rc_term2,     &
+                             domain % blk(b) % dtlocal,      &
+                             domain % blk(b) % dim,          &
+                             SpalartShur, SAR, SAcomp,       &
+                             point_implicit,                 &
+                             domain % cut % blk(b)           )
+      else
+        call SA_Source_Blk ( domain % blk(b) % P,            &
+                             domain % blk(b) % r,            &
+                             Mi, Mc, Mt,                     &
+                             domain % blk(b) % yn,           &
+                             domain % blk(b) % k_rough,      &
+                             domain % blk(b) % vol,          &
+                             domain % blk(b) % vel_gradient, &
+                             domain % blk(b) % rc_term1,     &
+                             domain % blk(b) % rc_term2,     &
+                             domain % blk(b) % dtlocal,      &
+                             domain % blk(b) % dim,          &
+                             SpalartShur, SAR, SAcomp,       &
+                             point_implicit                  )
+      end if
     
     end do
 
   end subroutine Spalart_Source_Terms
 
 
+  !> The source of the block, cell by cell: velocity, nu~ and density gradients by central differences through the cell
+  !> metrics, or, on a cut-overlap mesh (cut: the cut-overlap data of the block), from the least-squares gradients in its
+  !> least-squares cells
   subroutine SA_Source_Blk ( Prim, Res, M, Mc, Mt, yn, k_rough, vol, gradv, rc1, rc2, dt, n, SpalartShur, SAR, SAcomp, &
-                             point_implicit )
+                             point_implicit, cut )
     use MOSE_Base_Types_m
     use MOSE_Global_m
     use FLINT_Lib_Thermodynamic
     use MOSE_Lib_Fluid
     use MOSE_Lib_RotatingFrame, only: obj_rot
+    use MOSE_Advanced_Types_m,  only: MOSE_cut_block_type
+    use MOSE_Lib_Cut,           only: Cut_Source_Gradients
     implicit none
     integer, intent(in) :: n(3)
     logical, intent(in) :: SpalartShur, SAR, SAcomp, point_implicit
+    type(MOSE_cut_block_type), intent(in), optional :: cut
     real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: Prim
     real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(inout) :: Res
     real(R8), dimension(1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: yn
@@ -148,6 +171,26 @@ contains
         Gradvel = Matmul ( Gradvel, M(i,j,k) % c )
       end if
 
+      ! finite differences for ni-tilde in computational reference frame
+      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
+                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
+                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
+                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+
+      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
+
+      ! Density gradient, same differences
+      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
+
+      ! A least-squares cell of a cut-overlap mesh (a cell of a cut block next to the cut, a cell of an owner that holds
+      ! pieces) takes the three from the least-squares gradients of the stage (MOSE_Lib_Cut: Cut_Source_Gradients)
+      if ( present ( cut ) ) call Cut_Source_Gradients ( cut, [ i, j, k ], Gradvel, Gradnit, Gradrho )
+
       omega = Vorticity_Vector ( Gradvel )    ! vorticity vector (relative frame)
       ! Use absolute vorticity for SA: omega_abs = omega_rel + 2*Omega_frame.
       ! This ensures Om, Stilde, and D2 (SA-RC denominator) are physically correct.
@@ -186,23 +229,7 @@ contains
         
       end if
 
-      ! finite differences for ni-tilde in computational reference frame
-      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
-                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
-                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
-                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-
-      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
-
       Gradnit2 = Sum ( Gradnit**2 )              ! ni-tilde gradient squared
-
-      ! Density gradient, same differences
-      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
 
       ! Diffusion terms outside the flux div((mu + rho nu~) grad nu~)/sigma: the cb2 term and, with variable density,
       ! -(nu + nu~) grad rho . grad nu~ / sigma, which makes this conservation form equal to the original equation
