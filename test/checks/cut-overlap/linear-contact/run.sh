@@ -14,10 +14,15 @@
 #  ghost cells of the owner's 105 faces being convex blends of the cells of G.
 #  B (the box with walls; the cut block's sheared face lies inside the owner:
 #  its 106 faces) at level 1, the walls and the faces x = 0, 1 extrapolated
-#  (400), rho = 0.3 + 1.1 x along x: the boundary records filled after the
-#  retired cells, as MOSE counts them at the end of the run, against the count
-#  from the files (check_cut.py late; the walls' second cells, retired beside
-#  cut cells, are among them).
+#  (400), rho = 0.3 + 1.1 x along x, over every cell (the band next to the 106
+#  face lies on the cut block's outer faces), the regions of the cut only
+#  (check_cut.py contact106): G band and H layer 2 at most 6e-11; G cut, G
+#  grouped and H layer 1 at most 0.25 with the fills ATLAS writes, and at most
+#  6e-11 with fills exact for the field (contact-x-exact: two cells of G per
+#  ghost layer, bracketing the ghost along x, linear weights). The same run:
+#  the boundary records filled after the retired cells, as MOSE counts them at
+#  the end of the run, against the count from the files (check_cut.py late;
+#  the walls' second cells, retired beside cut cells, are among them).
 #===============================================================================
 set -uo pipefail
 
@@ -52,7 +57,11 @@ done
 
 python3 -B "$DECKS/check_cut.py" contact "${list[@]}" || fail=1
 
-mkcase OUTPUT/B-r1-contact-x B 1 extrapolation contact-x res && runcase OUTPUT/B-r1-contact-x 1 || fail=1
+for st in contact-x contact-x-exact; do
+  mkcase OUTPUT/B-r1-$st B 1 extrapolation $st res && runcase OUTPUT/B-r1-$st 1 || fail=1
+done
+python3 -B "$DECKS/check_cut.py" contact106 0.25 OUTPUT/B-r1-contact-x || fail=1
+python3 -B "$DECKS/check_cut.py" contact106 6e-11 OUTPUT/B-r1-contact-x-exact || fail=1
 python3 -B "$DECKS/check_cut.py" late OUTPUT/B-r1-contact-x || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutLinearContact: all checks passed"

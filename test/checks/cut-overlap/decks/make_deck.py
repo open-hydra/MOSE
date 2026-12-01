@@ -32,7 +32,11 @@ faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20
 states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
-  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start)
+  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start);
+  contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
+  layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
+  the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
+  the regular scheme along the index line, 2 x1 - x2 and 3 x1 - 2 x2 from the owner's cells 1 and 2
 Standard library only.
 """
 import math
@@ -333,7 +337,51 @@ def vortex(x, t, x0=VX0, y0=VY0, periodic=False):
 
 
 # ---------------------------------------------------------------- the MOSE case
+def exact_fills_x(src, dst, Hb, Gb, hpos, gpos):
+    """bc.txt src -> dst with the donors of every 105 record (of the owner Hb) replaced so that each ghost layer takes
+    the value of a field linear in x at the ghost's position: hpos {(b, i, j, k): x of the owner's cells}, gpos {(b, i, j,
+    k): x of the eligible cells of G (the value each stands for)}"""
+    guide = {1: (1, 0, 0), 2: (-1, 0, 0), 3: (0, 1, 0), 4: (0, -1, 0), 5: (0, 0, 1), 6: (0, 0, -1)}
+    cand = sorted((x, key) for key, x in gpos.items())
+    xs = [c[0] for c in cand]
+
+    def donors(t):
+        import bisect
+        q = bisect.bisect_left(xs, t)
+        if q < len(xs) and xs[q] == t:
+            return [(cand[q][1], 1.0)]
+        if q == 0 or q == len(xs):
+            raise SystemExit('exact fills: no cells of G on both sides of x = %.6f' % t)
+        (xa, ka), (xb, kb) = cand[q - 1], cand[q]
+        return [(ka, (xb - t) / (xb - xa)), (kb, (t - xa) / (xb - xa))]
+
+    L = open(src).read().split('\n')
+    out, n = [], 0
+    while n < len(L):
+        t = L[n].split()
+        if len(t) == 6 and all(v.lstrip('-').isdigit() for v in t) and int(t[5]) == 105 and int(t[0]) == Hb:
+            b, i, j, k, f = (int(v) for v in t[:5])
+            g = guide[f]
+            x1 = hpos[(b, i, j, k)]
+            x2 = hpos[(b, i + g[0], j + g[1], k + g[2])]
+            lay = [donors(2.0 * x1 - x2), donors(3.0 * x1 - 2.0 * x2)]
+            out.append(L[n])
+            cnt = [int(v) for v in L[n + 1].split()]
+            out.append('%8d%8d' % (len(lay[0]), len(lay[1])))
+            for d in lay:
+                for key, w in d:
+                    out.append('%8d%8d%8d%8d%24.16E' % (key + (w,)))
+            n += 2 + sum(cnt)
+            continue
+        out.append(L[n])
+        n += 1
+    open(dst, 'w').write('\n'.join(out))
+
+
 def case(name, r, faces, sname, cdir):
+    exact = sname.endswith('-exact')
+    if exact:
+        sname = sname[:-len('-exact')]
     blocks, _, _ = geometry(name, r, faces)
     src = os.path.join(HERE, '%s-r%d' % (name, r))
     bcfile, cutfile = os.path.join(src, 'bc-%s.txt' % faces), os.path.join(src, 'cut.txt')
@@ -356,6 +404,7 @@ def case(name, r, faces, sname, cdir):
         gx[g] = [sum(vo[m] * xc[m][d] for m in mem) / gv[g] for d in range(3)]
     special = {k for k in cls if cls[k] != 0 or grp[k]}
     rows, svals = [], []
+    hpos, gpos = {}, {}
     for b, nd in enumerate(blocks, 1):
         nk, nj, ni = len(nd) - 1, len(nd[0]) - 1, len(nd[0][0]) - 1
         two_d = nk == 1
@@ -396,6 +445,11 @@ def case(name, r, faces, sname, cdir):
                         reg = 'H layer %d' % (lay + 1) if lay < 2 else 'H inner'
                         if b != Hb:
                             reg = 'other'
+                    if b == Hb:
+                        hpos[key] = x[0]
+                    elif b == Gb and cls.get(key, 0) != 2:
+                        if not grp.get(key, 0) or min(members[grp[key]], key=lambda m: (m[0], m[3], m[2], m[1])) == key:
+                            gpos[key] = x[0]
                     s = state(sname, x)
                     for q in range(5):
                         vals[q].append(s[q])
@@ -404,7 +458,12 @@ def case(name, r, faces, sname, cdir):
         svals.append(vals)
     os.makedirs(os.path.join(cdir, 'INPUT'), exist_ok=True)
     write_mesh(os.path.join(cdir, 'INPUT', 'ic.tec'), blocks, (['rho1', 'u', 'v', 'w', 'p'], svals))
-    shutil.copyfile(bcfile, os.path.join(cdir, 'INPUT', 'bc.txt'))
+    if exact:
+        if sname != 'contact-x':
+            raise SystemExit('exact fills: the state contact-x only')
+        exact_fills_x(bcfile, os.path.join(cdir, 'INPUT', 'bc.txt'), Hb, Gb, hpos, gpos)
+    else:
+        shutil.copyfile(bcfile, os.path.join(cdir, 'INPUT', 'bc.txt'))
     if not one:
         shutil.copyfile(cutfile, os.path.join(cdir, 'INPUT', 'cut.txt'))
     if faces == 'steady':

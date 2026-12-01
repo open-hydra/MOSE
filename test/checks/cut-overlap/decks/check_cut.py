@@ -14,6 +14,13 @@ usage: check_cut.py <mode> <case>... [options]
                            part (G regular, G band, H inner) bound 6e-11; band part (G cut, G grouped, H layers 1-2)
                            bound 0.25: the fills of the 105 ghosts are convex blends, first order where a donor is
                            dropped.
+  contact106 <bound> <case>...   the contact of contact-x on B, whose cut block has 106 faces: per region over every
+                           cell, the outer faces of the cut block included (the band next to its 106 face lies on
+                           them), but only the regions of the cut: G band and H layer 2 at most 6e-11; G cut, G grouped
+                           and H layer 1 at most <bound> (0.25 with the fills ATLAS writes; with the exact fills of
+                           the state contact-x-exact, 6e-11). G regular and H inner are printed, not gated: next to the
+                           faces x = 0 of the owner and x = 1 of the cut block, normal to the flow, the regular
+                           scheme's one-sided stencils are not exact for a linear field.
   late <case>...           the boundary records whose ghost cells are filled after the retired cells (the summary line
                            of run.log, on a retired cell and beside one) against the count from INPUT/bc.txt and
                            INPUT/cut.txt by the rule of Mark_Late_Records: on a retired cell (not 102, 105, 106, 410);
@@ -214,6 +221,26 @@ def contact(folders):
             verdict(e <= bound, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, bound))
 
 
+def contact106(bound, folders):
+    for folder in folders:
+        worst, _, state, _ = one_residual(folder, True)
+        name = os.path.basename(os.path.normpath(folder))
+        part = {'exact': [], 'band': [], 'shown': []}
+        for (r, _), (e, kk) in worst.items():
+            base = r.split(' (')[0]
+            if base in ('G band', 'H layer 2'):
+                part['exact'].append((e, kk, r))
+            elif base in ('G cut', 'G grouped', 'H layer 1'):
+                part['band'].append((e, kk, r))
+            else:
+                part['shown'].append((e, kk, r))
+        for p, b in (('exact', 6e-11), ('band', bound)):
+            e, kk, r = max(part[p])
+            verdict(e <= b, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, b))
+        for e, kk, r in sorted(part['shown'], key=lambda t: t[2]):
+            print('         not gated: %-22s max %.2e at %s' % (r, e, kk))
+
+
 def late(folders):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
@@ -411,6 +438,8 @@ if __name__ == '__main__':
         freestream(a[1:])
     elif mode == 'contact':
         contact(a[1:])
+    elif mode == 'contact106':
+        contact106(float(a[1]), a[2:])
     elif mode == 'late':
         late(a[1:])
     elif mode == 'drift':
