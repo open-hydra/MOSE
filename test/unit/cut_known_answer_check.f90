@@ -1,16 +1,21 @@
 !> Known-answer check of the fluxes of a cut-overlap mesh (boundary codes 105 and 106; MOSE_IO_Cut, MOSE_Lib_Cut).
 !>
-!> Usage: cut_known_answer_check <directory> [read], the directory holding ic.tec (the blocks), cut.txt (the cut) and
-!> positions.txt (optional) of a cut-overlap pair, as test/checks/cut-overlap/known-answer/make_case.py writes them. With
-!> read, the program stops once the cut file is read and checked, and says whether it is accepted (exit status 0) or
-!> refused (the [ERROR] line, exit status not 0); the open fractions of the cut cells in no group are printed in both
-!> modes. Otherwise the cut file is read and checked (Read_Cut_File) twice, the second reading giving the same, the
-!> least-squares cells are set up (Setup_Cut_Band), and every cell takes the exact value of a field at the position it
-!> stands for: the closed form of positions.txt (Cut_Cell_Position where the file is absent); the ghost cells of the owner
-!> across one face at the position extrapolated from the two cells next to them. The gas: one species of constant cp,
-!> viscosity and conductivity growing with the temperature (tables of one kelvin, linear between them). Then, on every
-!> piece and on every face of the cut cells and of the groups (the faces between two members of one group left out, the
-!> closed ones carry nothing):
+!> Usage: cut_known_answer_check <directory> [read | publics], the directory holding ic.tec (the blocks), cut.txt (the
+!> cut) and positions.txt (optional) of a cut-overlap pair, as test/checks/cut-overlap/known-answer/make_case.py writes
+!> them. With read, the program stops once the cut file is read and checked, and says whether it is accepted (exit
+!> status 0) or refused (the [ERROR] line, exit status not 0); the open fractions of the cut cells in no group are
+!> printed in every mode. With publics, it checks what MOSE_Lib_Cut gives a coupling, cell by cell over every block,
+!> and stops (exit status 0 when every cell agrees): before the cut file is read, Cut_Holder gives the cell itself and
+!> Cut_Group_Volume the cell's volume; once it is read, against the lines of CELLS read again by the program itself:
+!> 0 for a retired cell, the member of lowest (k, j, i) for both members of a group, the cell itself otherwise;
+!> the sum of the two members' volumes of CELLS for a member of a group, the open volume of CELLS for a cut cell in no
+!> group, the cell's volume otherwise (both exact). Otherwise the cut file is read and checked (Read_Cut_File) twice,
+!> the second reading giving the same, the least-squares cells are set up (Setup_Cut_Band), and every cell takes the
+!> exact value of a field at the position it stands for: the closed form of positions.txt (Cut_Cell_Position where
+!> the file is absent); the ghost cells of the owner across one face at the position extrapolated from the two cells
+!> next to them. The gas: one species of constant cp, viscosity and conductivity growing with the temperature (tables
+!> of one kelvin, linear between them). Then, on every piece and on every face of the cut cells and of the groups (the
+!> faces between two members of one group left out, the closed ones carry nothing):
 !>   1. viscous flux of a linear velocity at uniform temperature, against tau . S (a constant stress tensor), within 1e-10
 !>      of |tau| |S| (the energy component: (tau . S) . u at the point where the flux takes its state, within 1e-10 of
 !>      |tau| |S| |u|);
@@ -62,7 +67,7 @@ program cut_known_answer_check
   type(MOSE_domain_type) :: domain
   character(len=1024)    :: dir
   character(len=16)      :: arg
-  logical                :: read_only
+  logical                :: read_only, publics
   character(len=:), allocatable :: msg
   integer  :: err, nfail, nact, field, n1st(5)
   real(R8) :: worst(10), wctl(2)
@@ -71,13 +76,15 @@ program cut_known_answer_check
   logical  :: have_pos
 
   read_only = .false.
+  publics = .false.
   if ( command_argument_count() == 2 ) then
     call get_command_argument ( 2, arg )
     read_only = trim(arg) == 'read'
+    publics = trim(arg) == 'publics'
   end if
   if ( command_argument_count() < 1 .or. command_argument_count() > 2 .or. &
-       ( command_argument_count() == 2 .and. .not. read_only ) ) then
-    write(*,'(A)') 'usage: cut_known_answer_check <directory with ic.tec and cut.txt> [read]'
+       ( command_argument_count() == 2 .and. .not. ( read_only .or. publics ) ) ) then
+    write(*,'(A)') 'usage: cut_known_answer_check <directory with ic.tec and cut.txt> [read | publics]'
     error stop 2
   end if
   call get_command_argument ( 1, dir )
@@ -99,6 +106,8 @@ program cut_known_answer_check
   call Setup_Data_Fields ( domain, IOfield )
   call Metrics ( )
 
+  if ( publics ) nfail = Publics_Leg ( .false. )
+
   ! ---- the cut
   call Read_Cut_File ( domain, trim(dir)//'/cut.txt', msg )
   if ( len(msg) > 0 ) then
@@ -107,6 +116,15 @@ program cut_known_answer_check
     error stop 1
   end if
   call Fractions ( )
+  if ( publics ) then
+    nfail = nfail + Publics_Leg ( .true. )
+    if ( nfail > 0 ) then
+      write(*,'(A,I0,A)') 'CutPublics: FAILED (', nfail, ' cells)'
+      error stop 1
+    end if
+    write(*,'(A)') 'CutPublics: all checks passed'
+    stop
+  end if
   if ( read_only ) then
     write(*,'(A)') 'CutKnownAnswer: the cut file is accepted'
     stop
@@ -305,6 +323,92 @@ contains
     write(*,'(A,I0,A,ES23.16,A,I0)') ' cut cells in no group: ', nfree, ', lowest open fraction ', wmin, &
       ', open fraction exactly 0.5: ', nhalf
   end subroutine Fractions
+
+  !> Cut_Holder and Cut_Group_Volume on every cell of every block, against the cell itself and its volume (cut: the cut
+  !> file not read) or against the lines of CELLS read again here (cut: read); the number of cells that disagree, the
+  !> first three printed
+  integer function Publics_Leg ( cut ) result ( nbad )
+    logical, intent(in) :: cut
+    integer, allocatable :: cb(:,:), cg(:), gid(:)
+    real(R8), allocatable :: cv(:)
+    integer  :: u, n, q, b, i, j, k, h(4), e(4), m, mm, nchk
+    real(R8) :: v, ve
+    character(len=512) :: line
+
+    nbad = 0
+    nchk = 0
+    if ( cut ) then
+      open ( newunit = u, file = trim(dir)//'/cut.txt', status = 'old', action = 'read' )
+      do
+        read ( u, '(A)' ) line
+        if ( line(1:5) == 'CELLS' ) exit
+      end do
+      read ( line(6:), * ) n
+      allocate ( cb(5, n), cg(n), cv(n) )
+      do q = 1, n
+        read ( u, * ) cb(:, q), cg(q), cv(q)
+      end do
+      close ( u )
+      allocate ( gid(0) )
+      do q = 1, n
+        if ( cg(q) > 0 .and. .not. any ( gid == cg(q) ) ) gid = [ gid, cg(q) ]
+      end do
+      write(*,'(A,I0,A,I0,A)') ' publics: ', n, ' lines of CELLS, ', size(gid), ' groups'
+    end if
+    do b = 1, domain % nb
+      do k = 1, domain % blk(b) % dim(3)
+        do j = 1, domain % blk(b) % dim(2)
+          do i = 1, domain % blk(b) % dim(1)
+            e = [ b, i, j, k ]
+            ve = domain % blk(b) % vol(i, j, k)
+            if ( cut ) then
+              m = 0
+              do q = 1, n
+                if ( all ( cb(1:4, q) == e ) ) m = q
+              end do
+              if ( m > 0 ) then
+                if ( cb(5, m) == 2 ) then
+                  e = 0
+                else if ( cg(m) > 0 ) then
+                  ! the other member, and the one of the two of lowest (k, j, i)
+                  do q = 1, n
+                    if ( q /= m .and. cg(q) == cg(m) ) mm = q
+                  end do
+                  ve = cv(m) + cv(mm)
+                  if ( Lower ( cb(1:4, mm), cb(1:4, m) ) ) e = cb(1:4, mm)
+                else if ( cb(5, m) == 1 ) then
+                  ve = cv(m)
+                end if
+              end if
+            end if
+            call Cut_Holder ( domain, b, i, j, k, h(1), h(2), h(3), h(4) )
+            v = Cut_Group_Volume ( domain, b, i, j, k )
+            nchk = nchk + 1
+            if ( any ( h /= e ) .or. v /= ve ) then
+              nbad = nbad + 1
+              if ( nbad <= 3 ) write(*,'(A,4(1X,I0),A,4(1X,I0),A,4(1X,I0),2(A,ES23.16))') '   cell', b, i, j, k, &
+                ': holder', h, ' (expected', e, '), volume ', v, ' (expected ', ve
+            end if
+          end do
+        end do
+      end do
+    end do
+    write(*,'(A,A,I0,A,I0,A)') ' publics ', merge ( 'with the cut file:   ', 'without the cut file:', cut ), nchk, &
+      ' cells, ', nbad, ' disagree'
+  end function Publics_Leg
+
+  !> (k, j, i) of the cell a below that of the cell b (block, i, j, k)
+  logical function Lower ( a, b )
+    integer, intent(in) :: a(4), b(4)
+    integer :: q
+    Lower = .false.
+    do q = 4, 2, -1
+      if ( a(q) /= b(q) ) then
+        Lower = a(q) < b(q)
+        return
+      end if
+    end do
+  end function Lower
 
   !> The sizes of what the cut file filled: lines of CELLS, FACES, PIECES and RETIRED, groups
   function Cut_Sizes ( ) result ( s )
