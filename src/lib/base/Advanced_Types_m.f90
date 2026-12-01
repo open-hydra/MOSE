@@ -229,6 +229,8 @@ module MOSE_Advanced_Types_m
     real(R8), allocatable :: g(:,:)          ! the limited gradient of the current stage, (nprim, 3)
     real(R8), allocatable :: gv(:,:)         ! viscous runs: the gradient of the viscous variables, unlimited, (nprim, 3)
     real(R8) :: gr(3) = 0.0_R8               ! turbulence-model runs: the gradient of the density, unlimited
+    real(R8) :: rt(2) = 0.0_R8               ! turbulence-model runs: the first turbulence row of the residual of each
+                                             ! member before its source
   end type MOSE_cut_band_type
 
   type :: MOSE_cut_map_type

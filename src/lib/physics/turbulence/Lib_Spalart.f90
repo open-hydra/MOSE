@@ -52,6 +52,7 @@ contains
     ! Local
     integer :: b
     logical :: SpalartShur, SAR, SAcomp, point_implicit
+    logical :: ls   ! a block with least-squares cells of a cut-overlap mesh
     type(MOSE_tensor_3D_type), pointer :: Mi(:,:,:), Mc(:,:,:), Mt(:,:,:)   ! cell metrics of the sources (Source_Metrics)
 
     SpalartShur = obj_rans%SpalartShur
@@ -70,58 +71,53 @@ contains
       if (.not. is_local_block(b)) cycle
 
       call Source_Metrics ( domain % blk(b), Mi, Mc, Mt=Mt )
-      if ( allocated ( domain % cut % blk ) ) then
-        call SA_Source_Blk ( domain % blk(b) % P,            &
-                             domain % blk(b) % r,            &
-                             Mi, Mc, Mt,                     &
-                             domain % blk(b) % yn,           &
-                             domain % blk(b) % k_rough,      &
-                             domain % blk(b) % vol,          &
-                             domain % blk(b) % vel_gradient, &
-                             domain % blk(b) % rc_term1,     &
-                             domain % blk(b) % rc_term2,     &
-                             domain % blk(b) % dtlocal,      &
-                             domain % blk(b) % dim,          &
-                             SpalartShur, SAR, SAcomp,       &
-                             point_implicit,                 &
-                             domain % cut % blk(b)           )
-      else
-        call SA_Source_Blk ( domain % blk(b) % P,            &
-                             domain % blk(b) % r,            &
-                             Mi, Mc, Mt,                     &
-                             domain % blk(b) % yn,           &
-                             domain % blk(b) % k_rough,      &
-                             domain % blk(b) % vol,          &
-                             domain % blk(b) % vel_gradient, &
-                             domain % blk(b) % rc_term1,     &
-                             domain % blk(b) % rc_term2,     &
-                             domain % blk(b) % dtlocal,      &
-                             domain % blk(b) % dim,          &
-                             SpalartShur, SAR, SAcomp,       &
-                             point_implicit                  )
-      end if
+      ! A cut-overlap mesh: the least-squares cells of the block take their source again from their least-squares
+      ! gradients (SA_Source_Cut), from the row of the residual that SA_Cut_Save keeps before SA_Source_Blk
+      ls = .false.
+      if ( allocated ( domain % cut % blk ) ) ls = allocated ( domain % cut % blk(b) % band_at ) .or. &
+                                                   allocated ( domain % cut % blk(b) % own_at )
+      if ( ls ) call SA_Cut_Save ( domain % blk(b) % r, domain % blk(b) % dim, domain % cut % blk(b) )
+      call SA_Source_Blk ( domain % blk(b) % P,            &
+                           domain % blk(b) % r,            &
+                           Mi, Mc, Mt,                     &
+                           domain % blk(b) % yn,           &
+                           domain % blk(b) % k_rough,      &
+                           domain % blk(b) % vol,          &
+                           domain % blk(b) % vel_gradient, &
+                           domain % blk(b) % rc_term1,     &
+                           domain % blk(b) % rc_term2,     &
+                           domain % blk(b) % dtlocal,      &
+                           domain % blk(b) % dim,          &
+                           SpalartShur, SAR, SAcomp,       &
+                           point_implicit                  )
+      if ( ls ) call SA_Source_Cut ( domain % blk(b) % P,        &
+                                     domain % blk(b) % r,        &
+                                     domain % blk(b) % yn,       &
+                                     domain % blk(b) % k_rough,  &
+                                     domain % blk(b) % vol,      &
+                                     domain % blk(b) % rc_term1, &
+                                     domain % blk(b) % rc_term2, &
+                                     domain % blk(b) % dtlocal,  &
+                                     domain % blk(b) % dim,      &
+                                     SpalartShur, SAR, SAcomp,   &
+                                     point_implicit,             &
+                                     domain % cut % blk(b)       )
     
     end do
 
   end subroutine Spalart_Source_Terms
 
 
-  !> The source of the block, cell by cell: velocity, nu~ and density gradients by central differences through the cell
-  !> metrics, or, on a cut-overlap mesh (cut: the cut-overlap data of the block), from the least-squares gradients in its
-  !> least-squares cells
   subroutine SA_Source_Blk ( Prim, Res, M, Mc, Mt, yn, k_rough, vol, gradv, rc1, rc2, dt, n, SpalartShur, SAR, SAcomp, &
-                             point_implicit, cut )
+                             point_implicit )
     use MOSE_Base_Types_m
     use MOSE_Global_m
     use FLINT_Lib_Thermodynamic
     use MOSE_Lib_Fluid
     use MOSE_Lib_RotatingFrame, only: obj_rot
-    use MOSE_Advanced_Types_m,  only: MOSE_cut_block_type
-    use MOSE_Lib_Cut,           only: Cut_Source_Gradients
     implicit none
     integer, intent(in) :: n(3)
     logical, intent(in) :: SpalartShur, SAR, SAcomp, point_implicit
-    type(MOSE_cut_block_type), intent(in), optional :: cut
     real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: Prim
     real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(inout) :: Res
     real(R8), dimension(1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: yn
@@ -171,26 +167,6 @@ contains
         Gradvel = Matmul ( Gradvel, M(i,j,k) % c )
       end if
 
-      ! finite differences for ni-tilde in computational reference frame
-      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
-                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
-                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
-                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-
-      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
-
-      ! Density gradient, same differences
-      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
-
-      ! A least-squares cell of a cut-overlap mesh (a cell of a cut block next to the cut, a cell of an owner that holds
-      ! pieces) takes the three from the least-squares gradients of the stage (MOSE_Lib_Cut: Cut_Source_Gradients)
-      if ( present ( cut ) ) call Cut_Source_Gradients ( cut, [ i, j, k ], Gradvel, Gradnit, Gradrho )
-
       omega = Vorticity_Vector ( Gradvel )    ! vorticity vector (relative frame)
       ! Use absolute vorticity for SA: omega_abs = omega_rel + 2*Omega_frame.
       ! This ensures Om, Stilde, and D2 (SA-RC denominator) are physically correct.
@@ -229,7 +205,23 @@ contains
         
       end if
 
+      ! finite differences for ni-tilde in computational reference frame
+      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
+                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
+                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
+                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+
+      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
+
       Gradnit2 = Sum ( Gradnit**2 )              ! ni-tilde gradient squared
+
+      ! Density gradient, same differences
+      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
 
       ! Diffusion terms outside the flux div((mu + rho nu~) grad nu~)/sigma: the cb2 term and, with variable density,
       ! -(nu + nu~) grad rho . grad nu~ / sigma, which makes this conservation form equal to the original equation
@@ -265,6 +257,195 @@ contains
     enddo ; enddo ; enddo ! (i, j, k) loop
 
   end subroutine SA_Source_Blk
+
+
+  !> The place of the cell (i, j, k) of the block of cut among its least-squares cells: s = [1, entry, member] in band (a
+  !> cell of the cut block next to the cut; the two cells of a group share the entry, members 1 and 2), [2, entry, 1] in
+  !> own (a cell of the owner that holds pieces), 0 for any other cell. A cell in both takes its band entry.
+  pure function SA_Cut_Slot ( cut, i, j, k ) result ( s )
+    use MOSE_Advanced_Types_m, only: MOSE_cut_block_type
+    implicit none
+    type(MOSE_cut_block_type), intent(in) :: cut
+    integer, intent(in) :: i, j, k
+    integer :: s(3)
+
+    s = 0
+    if ( allocated ( cut % band_at ) ) then
+      if ( cut % band_at(i,j,k) > 0 ) then
+        s = [ 1, cut % band_at(i,j,k), 1 ]
+        if ( cut % band(s(2)) % nm == 2 ) then
+          if ( all ( cut % band(s(2)) % m(:,2) == [ i, j, k ] ) ) s(3) = 2
+        end if
+        return
+      end if
+    end if
+    if ( allocated ( cut % own_at ) ) then
+      if ( cut % own_at(i,j,k) > 0 ) s = [ 2, cut % own_at(i,j,k), 1 ]
+    end if
+
+  end function SA_Cut_Slot
+
+
+  !> A cut-overlap mesh: the first turbulence row of the residual of the least-squares cells of the block (SA_Cut_Slot)
+  !> before the source, the fluxes of the stage, kept in their entries for SA_Source_Cut
+  subroutine SA_Cut_Save ( Res, n, cut )
+    use MOSE_Global_m,         only: nprim, nt, gc
+    use MOSE_Advanced_Types_m, only: MOSE_cut_block_type
+    implicit none
+    integer, intent(in) :: n(3)
+    real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: Res
+    type(MOSE_cut_block_type), intent(inout) :: cut
+    ! Local
+    integer :: i, j, k, s(3)
+
+    !$omp do collapse (3) private ( s, i, j, k )
+    do k = 1, n(3)
+    do j = 1, n(2)
+    do i = 1, n(1)
+      s = SA_Cut_Slot ( cut, i, j, k )
+      if ( s(1) == 1 ) cut % band(s(2)) % rt(s(3)) = Res(nt,i,j,k)
+      if ( s(1) == 2 ) cut % own(s(2)) % rt(s(3)) = Res(nt,i,j,k)
+    enddo ; enddo ; enddo
+
+  end subroutine SA_Cut_Save
+
+
+  !> A cut-overlap mesh: the source of the least-squares cells of the block (SA_Cut_Slot) again, after SA_Source_Blk,
+  !> which took central differences there through neighbours at their own positions or filled. The row of the residual
+  !> before the source comes back (SA_Cut_Save); the velocity, nu~ per unit mass and density gradients are the
+  !> least-squares gradients of the stage on the cell's stencil, unlimited (Cut_Band_Fluxes, Cut_Piece_Fluxes). The
+  !> statements after those reads are those of the cell loop of SA_Source_Blk without its central differences
+  !> (test/multirate/mr-common/verify_copies.py). The set-up refuses SA-RC, SA-R and SAcomp on a cut-overlap mesh.
+  subroutine SA_Source_Cut ( Prim, Res, yn, k_rough, vol, rc1, rc2, dt, n, SpalartShur, SAR, SAcomp, point_implicit, &
+                             cut )
+    use MOSE_Base_Types_m
+    use MOSE_Global_m
+    use FLINT_Lib_Thermodynamic
+    use MOSE_Lib_Fluid
+    use MOSE_Lib_RotatingFrame, only: obj_rot
+    use MOSE_Advanced_Types_m,  only: MOSE_cut_block_type
+    implicit none
+    integer, intent(in) :: n(3)
+    logical, intent(in) :: SpalartShur, SAR, SAcomp, point_implicit
+    real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: Prim
+    real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(inout) :: Res
+    real(R8), dimension(1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: yn
+    real(R8), dimension(1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: k_rough
+    real(R8), dimension(1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: vol
+    real(R8), dimension(n(1), n(2), n(3)), intent(in) :: rc1, rc2
+    real(R8), dimension(n(1), n(2), n(3)), intent(in) :: dt
+    type(MOSE_cut_block_type), intent(in) :: cut
+    ! Local
+    integer :: i, j, k, s(3)
+    real(R8) :: rho, Rgas, nit, mil, Gradvel(3,3), Gradnit(3), omega(3), Om, abs_Eij, Wij(3,3)
+    real(R8) :: Eij(3,3), chi, Stilde, Sbar, fw, Gradnit2, r_Fun, g_Fun, fr1, D2, rtilde
+    real(R8) :: Production, Diffusion, Destruction, Source, fnu, d, fv2_, Gradrho(3)
+
+    !$omp do collapse (3) private ( rho, Rgas, nit, mil, Gradvel, Gradnit, omega, Om, abs_Eij, Wij, Gradrho ), &
+    !$omp private ( Eij, chi, Stilde, Sbar, fw, Gradnit2, r_Fun, g_Fun, fr1, D2, rtilde ), &
+    !$omp private ( Production, Diffusion, Destruction, Source, fnu, d, fv2_, s, i, j, k)
+
+    do k = 1, n(3)
+    do j = 1, n(2)
+    do i = 1, n(1)
+
+      s = SA_Cut_Slot ( cut, i, j, k )
+      if ( s(1) == 0 ) cycle
+      if ( s(1) == 1 ) then
+        Res(nt,i,j,k) = cut % band(s(2)) % rt(s(3))
+        Gradvel = cut % band(s(2)) % gv(nu:nw,:)
+        Gradnit = cut % band(s(2)) % gv(nt,:)
+        Gradrho = cut % band(s(2)) % gr
+      else
+        Res(nt,i,j,k) = cut % own(s(2)) % rt(s(3))
+        Gradvel = cut % own(s(2)) % gv(nu:nw,:)
+        Gradnit = cut % own(s(2)) % gv(nt,:)
+        Gradrho = cut % own(s(2)) % gr
+      end if
+
+      call Co_rotot_Rtot ( Prim(1:nsc,i,j,k), rho, Rgas )
+      mil = f_laminarViscosity ( Prim(1:nsc,i,j,k), Prim(np,i,j,k), rho, Rgas )
+      nit = Prim (nt,i,j,k) / rho  ! note: its ni-tilde
+      chi = Prim (nt,i,j,k) / mil  ! Spalart X variable
+
+      ! Wall distance, displaced below a rough wall (SA-rough)
+      d = yn(i,j,k)
+      if ( k_rough(i,j,k) > 0d0 ) then
+        d    = d + C_rough_d0 * k_rough(i,j,k)
+        chi  = chi + C_rough1 * k_rough(i,j,k) / d
+        fv2_ = 1d0 - nit / ( mil / rho + nit * fv1(chi) )
+      else
+        fv2_ = fv2 (chi)
+      end if
+
+      omega = Vorticity_Vector ( Gradvel )    ! vorticity vector (relative frame)
+      ! Use absolute vorticity for SA: omega_abs = omega_rel + 2*Omega_frame.
+      ! This ensures Om, Stilde, and D2 (SA-RC denominator) are physically correct.
+      if (obj_rot%enabled) omega = omega + 2.0_R8 * obj_rot%Omega_vec
+      Om    = Sqrt ( sum ( omega**2 ) )     ! vorticity module
+
+      ! Production term computation
+      Sbar = nit / ( cK**2 * d**2 ) * fv2_
+      if ( Sbar >= (-c2*Om) ) then
+        Stilde = Om + Sbar
+      else
+        Stilde = Om + Om * (c2**2*Om + c3*Sbar) / ((c3 - 2*c2)*Om - Sbar)
+      endif
+      if ( Stilde == 0d0 ) Stilde = 1d-40 ! Just to avoid division by zero
+
+      Eij     = Strain_Tensor ( Gradvel ) ! Strain rate tensor
+      abs_Eij = sqrt ( 2*sum (Eij**2) )
+
+      if ( SpalartShur ) then
+
+        Wij = Vorticity_Tensor ( omega )
+        ! rc1 is 2 r*/(1 + r*) (Compute_RC_Terms); where strain and vorticity both vanish rc2 is zero, and so is rtilde
+        D2 = 0.5d0*(abs_Eij**2 + Om**2)
+        rtilde = 0d0
+        if ( D2 > 0d0 ) rtilde = rc2(i,j,k) / D2**2
+        fr1 = (1.d0 + cr1)*rc1(i,j,k)*(1.d0 - cr3*datan(cr2*rtilde)) - cr1
+        Production = fr1 * cb1 * Stilde * nit
+
+      elseif ( SAR ) then
+
+        Production = cb1 * ( Stilde + Crot * Min(0d0, abs_Eij - Om) ) * nit
+
+      else
+
+        Production = cb1 * Stilde * nit
+
+      end if
+
+      Gradnit2 = Sum ( Gradnit**2 )              ! ni-tilde gradient squared
+
+      ! Diffusion terms outside the flux, as in SA_Source_Blk
+      Diffusion = cb2 / sigma * Gradnit2 &
+                - ( mil / rho + nit ) * Dot_Product ( Gradrho, Gradnit ) / ( sigma * rho )
+
+      ! Destruction term computation
+      r_Fun = nit / ( Stilde * cK**2 * d**2 )
+      r_Fun = Min ( r_Fun, 10d0 )
+      g_Fun = r_Fun + cw2 * ( r_Fun**6 - r_Fun )
+      fw = g_Fun * ( ( 1d0 + cw3**6 ) / ( g_Fun**6 + cw3**6 ) )**(1.d0/6.d0)
+      Destruction = cw1 * fw * ( nit / d )**2
+
+      if ( SAcomp ) call Compressibility_Correction &
+      ( nit, rho, chi, Prim(1:nsc,i,j,k), Prim(np,i,j,k), Rgas, Om, Production )
+
+      ! Point-implicit factor of steady runs, as in SA_Source_Blk: on the whole increment of the row
+      fnu = 1d0
+      if ( point_implicit ) then
+        fnu = 1d0 / ( 1d0 + dt(i,j,k) * 2d0 * cw1 * fw * nit / d**2 )
+        Res(nt,i,j,k) = Res(nt,i,j,k) * fnu
+      end if
+
+      ! Source multiplied by rho since the SA equation is integrated in conservative form
+      Source = rho * ( Production + Diffusion - Destruction ) * vol(i,j,k) * fnu
+      Res(nt,i,j,k) = Res(nt,i,j,k) - Source
+
+    enddo ; enddo ; enddo ! (i, j, k) loop
+
+  end subroutine SA_Source_Cut
 
 
   function func (yy,rr) result (result)

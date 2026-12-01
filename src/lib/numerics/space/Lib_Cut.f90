@@ -33,7 +33,7 @@ module MOSE_Lib_Cut
 
   integer, parameter :: I1 = selected_int_kind(2)   ! the kind of the class arrays of the blocks
   public :: Cell_Centroid24, Cut_Cell_Position, Cut_Face, Setup_Cut_Band, Cut_LS_Gradient, Cut_Limit_Gradient
-  public :: Cut_Owner_Gradient, Cut_Reconstruct, Cut_Source_Gradients
+  public :: Cut_Owner_Gradient, Cut_Reconstruct
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
   public :: Cut_Holder, Cut_Group_Volume
 
@@ -528,39 +528,6 @@ contains
     end do
 
   end subroutine Cut_LS_Gradient
-
-
-  !> The gradients that the sources of a turbulence model take in the cell c = (i, j, k) of the block of cb when it is a
-  !> least-squares cell (a cell of a cut block next to the cut, a group by its holder; a cell of an owner that holds
-  !> pieces): those of the stage, unlimited, on its least-squares stencil (Cut_Band_Fluxes, Cut_Piece_Fluxes), gu of the
-  !> velocity (du_a/dx_b at (a, b)), gt of the first turbulence variable per unit mass, gr of the density. Any other cell:
-  !> unchanged.
-  pure subroutine Cut_Source_Gradients ( cb, c, gu, gt, gr )
-    use MOSE_Advanced_Types_m, only: MOSE_cut_block_type
-    use MOSE_Global_m, only: nu, nw, nt
-    implicit none
-    type(MOSE_cut_block_type), intent(in) :: cb
-    integer, intent(in)                   :: c(3)
-    real(R8), intent(inout)               :: gu(3,3), gt(3), gr(3)
-    ! Local
-    integer :: e
-
-    e = 0
-    if ( allocated ( cb % band_at ) ) e = cb % band_at(c(1), c(2), c(3))
-    if ( e > 0 ) then
-      gu = cb % band(e) % gv(nu:nw, :)
-      gt = cb % band(e) % gv(nt, :)
-      gr = cb % band(e) % gr
-      return
-    end if
-    if ( allocated ( cb % own_at ) ) e = cb % own_at(c(1), c(2), c(3))
-    if ( e > 0 ) then
-      gu = cb % own(e) % gv(nu:nw, :)
-      gt = cb % own(e) % gv(nt, :)
-      gr = cb % own(e) % gr
-    end if
-
-  end subroutine Cut_Source_Gradients
 
 
   !> Limits the least-squares gradient g of the primitive variables P in the cell e for the convective flux (Barth and
