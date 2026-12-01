@@ -41,13 +41,14 @@
 #  and with the Euler equations; the viscous part of the energy at rest and of
 #  the momentum with the velocity against its closed form per cell,
 #  (dk/dT) |grad T|^2 and (dmu/dT) S0 . grad T (check_cut.py viscous-t): at
-#  most 5e-11 at rest, 5e-10 with the velocity (the momentum's viscous flux
-#  next to the cut carries the round-off of the least-squares velocity
-#  gradients, 6e-11 measured on Aeq0); 0.25 in the first layer of H, the cut
-#  cells and the groups, the bound of the convex fills of the 105 ghost cells
-#  (the owner's state at the pieces, from slopes through them, sets mu and k
-#  there). Each face takes mu and k at the state of its centroid, where the
-#  flux of a linear field is exact.
+#  most 5e-11 at rest. With the velocity at most 5e-10, a MEASURED bound, not
+#  a derived one: 6.0e-11 measured in the band of G on Aeq0, the same with
+#  the viscosity x 10 and with the mean velocity removed; attributed to the
+#  conditioning of the least-squares solve, not proven. In both legs 0.25 in
+#  the first layer of H, the cut cells and the groups, the bound of the convex
+#  fills of the 105 ghost cells (the owner's state at the pieces, from slopes
+#  through them, sets mu and k there). Each face takes mu and k at the state
+#  of its centroid, where the flux of a linear field is exact.
 #===============================================================================
 set -uo pipefail
 
