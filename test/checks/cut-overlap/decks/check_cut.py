@@ -110,6 +110,14 @@ usage: check_cut.py <mode> <case>... [options]
                            pressure (rho times the turbulence variable), over the sum of their magnitudes: bound
                            <tol> (the set-up's merge takes the volume-weighted mean of the conserved variables).
   positive <case>...       the solution finite, at the run's time-threshold, rho and p positive in every cell.
+  fronts <factor> <convex case> <linear case> [...]   a front of make_deck.py (FRONTS: contacts cn, co, shocks sn, so,
+                           ss) crossing the cut, the same run with the two fills of the 105 ghosts: over the cells
+                           next to the cut (G band, cut and grouped, all of H) three or more from the outer faces of G,
+                           the overshoot of rho and of p, (largest - the exact upper bound of the problem) / the jump
+                           (for p at a contact / p), and the undershoot, (the lower bound - least) / the jump, printed.
+                           Contacts: where the convex fill does not overshoot (at most 1e-12), the linear fill does not
+                           either. Shocks: the linear fill's overshoot at most <factor> times the convex fill's, plus
+                           1e-12. Undershoots are printed only.
   rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
                            <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
   viscous <exact> <band> [-e <exact> <fill> <fill regions> [-l <linear regions>]] <ns case> <euler case> [...]
@@ -1035,6 +1043,62 @@ def positive(folders):
                 % (name, vr[rn], reg[kr], kr, vp['p'], reg[kp], kp))
 
 
+def front_bounds(st):
+    """the exact bounds (lower, upper) of rho and of p of the front st of make_deck.py"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck as md
+    if st in ('cn', 'co'):
+        return (1.2, 2.4), (md.P, md.P)
+    if st == 'rp':
+        return (1.2, 12.0), (1.0e4, 1.0e6)
+    r2, _, p2 = md.shock(md.MACH[st])
+    return (md.RHO, r2), (md.P, p2)
+
+
+def front_extremes(folder):
+    """{'rho over', 'rho under', 'p over', 'p under': (fraction of the jump, cell)} next to the cut, or None"""
+    reg, _, st = regions(folder)
+    fi, names, fin = finite_field(folder)
+    if not fin:
+        return None, st
+    rn = rho_name(names)
+    near = [(k, v) for k, v in fi.items() if '(side' not in reg[k] and reg[k] in
+            ('G band', 'G cut', 'G grouped', 'H layer 1', 'H layer 2', 'H inner')]
+    out = {}
+    for q, n, (lo, hi) in zip(('rho', 'p'), (rn, 'p'), front_bounds(st)):
+        d = hi - lo if hi > lo else lo
+        kx, vx = max(near, key=lambda c: c[1][n])
+        kn, vn = min(near, key=lambda c: c[1][n])
+        out[q + ' over'] = ((vx[n] - hi) / d, kx)
+        out[q + ' under'] = ((lo - vn[n]) / d, kn)
+    return out, st
+
+
+def fronts(factor, pairs):
+    for conv, lin in pairs:
+        name = os.path.basename(os.path.normpath(lin))
+        ec, st = front_extremes(conv)
+        el, _ = front_extremes(lin)
+        verdict(ec is not None and el is not None, '%s: both fills finite' % name)
+        if ec is None or el is None:
+            continue
+        for lab, e in (('convex', ec), ('linear', el)):
+            print('         %-7s rho +%.2e / -%.2e  p +%.2e / -%.2e  (largest rho at %s)' % (
+                lab, e['rho over'][0], e['rho under'][0], e['p over'][0], e['p under'][0], e['rho over'][1]))
+        for q in ('rho', 'p'):
+            oc, ol = max(0.0, ec[q + ' over'][0]), max(0.0, el[q + ' over'][0])
+            if st in ('cn', 'co'):
+                if oc <= 1e-12:
+                    verdict(ol <= 1e-12, '%s: overshoot of %s %.2e with the linear fill, none with the convex one: '
+                            'none (1e-12)' % (name, q, ol))
+                else:
+                    print('  [    ] %s: overshoot of %s %.2e linear, %.2e convex: the convex fill overshoots, no rule'
+                          % (name, q, ol, oc))
+            else:
+                verdict(ol <= factor * oc + 1e-12, '%s: overshoot of %s %.2e with the linear fill, %.2e with the '
+                        'convex one (bound %g x)' % (name, q, ol, oc, factor))
+
+
 def rsum(tol, folders, mtol=None):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
@@ -1390,6 +1454,8 @@ if __name__ == '__main__':
         chemistry(float(a[1]), float(a[2]), a[3], a[4])
     elif mode == 'positive':
         positive(a[1:])
+    elif mode == 'fronts':
+        fronts(float(a[1]), list(zip(a[2::2], a[3::2])))
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))
