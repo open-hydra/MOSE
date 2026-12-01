@@ -21,6 +21,12 @@
 #  of every cell the scheme advances, fills once and at once again: the second
 #  fill must change no ghost cell, no retired cell and no tangential array of
 #  a connection (counts 0); the first must change ghost and retired cells.
+#  No deck that the set-up accepts makes the order of the tangential arrays
+#  matter (a connection on a face that the cut file lists is refused): their
+#  count shows that a second fill leaves them alone, not that they are filled
+#  after the retired cells; moving that copy before the retired cells leaves
+#  this check green on both decks (measured: it turns red only on a periodic
+#  box with connections on listed faces, which the set-up refuses).
 #===============================================================================
 set -uo pipefail
 
