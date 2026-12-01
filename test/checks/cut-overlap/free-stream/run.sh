@@ -29,8 +29,11 @@
 #  model's diffusion as MOSE codes it, (1 + cb2) / sigma rho |grad nu~|^2 plus
 #  the production and destruction at that distance (round-off); per region,
 #  cells two or more from the outer faces, in units of the flux through a face
-#  of area h^2 (check_cut.py turbulence): at most 5e-11, 0.25 in the first
-#  layer of H.
+#  of area h^2 (check_cut.py turbulence): at most 5e-11; 0.25 in the first
+#  layer of H, the cut cells and the groups, the bound of the convex fills of
+#  the 105 ghost cells (first order), through which the first layer's
+#  stencils and the owner's state at the pieces pass. The source takes its
+#  gradients in the least-squares cells from their least-squares gradients.
 #  The viscous closure with a viscosity and a conductivity proportional to
 #  the temperature (make_deck.py transport-linear): on A20, Aeq0 and A0e1e-6
 #  at level 1, one residual of a linear temperature at uniform density, at
@@ -102,7 +105,7 @@ for c in A20:extrapolation Aeq0:extrapolation A0e1e-6:extrapolation G1:periodic;
   mkcase $d $deck 1 ${c#*:} linnut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && sa+=($d) || \
     fail=1
 done
-python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "${sa[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "H layer 1,G cut,G grouped" "${sa[@]}" || fail=1
 
 # the viscous closure, mu and k proportional to the temperature
 TRANSPORT=$HERE/OUTPUT/transport-linear.dat

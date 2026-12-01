@@ -2977,6 +2977,22 @@ contains
         Gradvel = Matmul ( Gradvel, M(i,j,k) % c )
       end if
 
+      ! finite differences for ni-tilde in computational reference frame
+      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
+                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
+                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
+                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+
+      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
+
+      ! Density gradient, same differences
+      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
+      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
+      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
+      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
+
       omega = Vorticity_Vector ( Gradvel )    ! vorticity vector (relative frame)
       ! Use absolute vorticity for SA: omega_abs = omega_rel + 2*Omega_frame.
       ! This ensures Om, Stilde, and D2 (SA-RC denominator) are physically correct.
@@ -3015,23 +3031,7 @@ contains
         
       end if
 
-      ! finite differences for ni-tilde in computational reference frame
-      Gradnit(1) = ( Prim(nt,i+1,j,k) / sum( Prim(1:nsc,i+1,j,k) ) - &
-                     Prim(nt,i-1,j,k) / sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradnit(2) = ( Prim(nt,i,j+1,k) / sum( Prim(1:nsc,i,j+1,k) ) - &
-                     Prim(nt,i,j-1,k) / sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradnit(3) = ( Prim(nt,i,j,k+1) / sum( Prim(1:nsc,i,j,k+1) ) - &
-                     Prim(nt,i,j,k-1) / sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-
-      Gradnit = Matmul ( Gradnit, Mt(i,j,k) % c ) ! ni-tilde gradient
-
       Gradnit2 = Sum ( Gradnit**2 )              ! ni-tilde gradient squared
-
-      ! Density gradient, same differences
-      Gradrho(1) = ( sum( Prim(1:nsc,i+1,j,k) ) - sum( Prim(1:nsc,i-1,j,k) ) ) * 0.5d0
-      Gradrho(2) = ( sum( Prim(1:nsc,i,j+1,k) ) - sum( Prim(1:nsc,i,j-1,k) ) ) * 0.5d0
-      Gradrho(3) = ( sum( Prim(1:nsc,i,j,k+1) ) - sum( Prim(1:nsc,i,j,k-1) ) ) * 0.5d0
-      Gradrho = Matmul ( Gradrho, Mc(i,j,k) % c )   ! behind a wall the density follows the temperature (Ghost_Wall)
 
       ! Diffusion terms outside the flux div((mu + rho nu~) grad nu~)/sigma: the cb2 term and, with variable density,
       ! -(nu + nu~) grad rho . grad nu~ / sigma, which makes this conservation form equal to the original equation

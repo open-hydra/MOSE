@@ -38,7 +38,8 @@ MOSE then advances:
   flux (and the diffusion of species, turbulence variables and soot) from the unlimited least-squares gradients of its
   two cells, their mean corrected along the line between the two cells to the difference of their values (central
   differences on a cell beyond the cells next to the cut), the viscosity and conductivity at the mean of the two states
-  of the convective flux there;
+  of the convective flux there; the sources of Spalart-Allmaras take the velocity, `nu~` and density gradients of these
+  cells and of the owner's cells that hold pieces from the same least-squares stencils;
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as blends with the weights of the files, at the start of each stage; then, from the retired cells, the
   ghost cells of every boundary face whose fill takes one: the faces of the retired cells (a wall or a wedge face of G)

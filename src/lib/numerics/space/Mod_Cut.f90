@@ -764,7 +764,7 @@ contains
 
   subroutine Band_Fluxes_Blk ( b, blk, cb )
     use MOSE_Advanced_Types_m
-    use MOSE_Global_m,            only: nprim, model
+    use MOSE_Global_m,            only: nprim, model, nsc
     use MOSE_Config_Types_m,      only: obj_rans, obj_soot, obj_sim_param
     use MOSE_Base_Types_m,        only: MOSE_tensor_3D_type
     use MOSE_Lib_Cut,             only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux, &
@@ -794,6 +794,7 @@ contains
     do n = 1, size(cb % band)
       m = cb % band(n) % m(:,1)
       call Cut_LS_Gradient ( cb % band(n), blk % P, lo, gl )
+      if ( model == 2 ) cb % band(n) % gr = sum ( gl(1:nsc,:), dim = 1 )   ! the density's, unlimited, for the sources
       nact = 0
       call Cut_Limit_Gradient ( cb % band(n), blk % P, lo, blk % beta(m(1), m(2), m(3)), gl, nact )
       limiter_count = limiter_count + nact
@@ -944,20 +945,21 @@ contains
   !> from these two states and the viscous variables and gradients of the two cells at their positions
   subroutine Cut_Piece_Fluxes ( domain )
     use MOSE_Advanced_Types_m
-    use MOSE_Global_m,       only: nprim, model
+    use MOSE_Global_m,       only: nprim, model, nsc
     use MOSE_Config_Types_m, only: obj_rans, obj_soot, obj_sim_param
     use MOSE_Lib_Cut,        only: Cut_Owner_Gradient, Cut_Reconstruct, Cut_Interface_Flux, Cut_LS_Gradient, &
                                    Cut_Viscous_Flux
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: b, n, p, h(5), g(4), eo, eg, m(3), ev(2), lov(3)
+    integer  :: b, n, p, h(5), g(4), eo, eg, m(3), ev(2), lov(3), lo(3)
     real(R8) :: gl(nprim,3), PH(nprim), PG(nprim), F(nprim), Fv(nprim)
 
     do b = 1, domain % nb
       if ( .not. allocated ( domain % cut % blk(b) % own ) ) cycle
       if ( model > 0 ) lov = [ lbound(domain % blk(b) % Visc, 2), lbound(domain % blk(b) % Visc, 3), &
                                lbound(domain % blk(b) % Visc, 4) ]
+      lo = [ lbound(domain % blk(b) % P, 2), lbound(domain % blk(b) % P, 3), lbound(domain % blk(b) % P, 4) ]
       !$omp do schedule(static) private ( n, m, gl )
       do n = 1, size(domain % cut % blk(b) % own)
         m = domain % cut % blk(b) % own(n) % m(:,1)
@@ -967,6 +969,10 @@ contains
         if ( model > 0 ) then
           call Cut_LS_Gradient ( domain % cut % blk(b) % own(n), domain % blk(b) % Visc, lov, gl )
           domain % cut % blk(b) % own(n) % gv = gl
+        end if
+        if ( model == 2 ) then   ! the density's, unlimited, on the same stencil, for the sources
+          call Cut_LS_Gradient ( domain % cut % blk(b) % own(n), domain % blk(b) % P, lo, gl )
+          domain % cut % blk(b) % own(n) % gr = sum ( gl(1:nsc,:), dim = 1 )
         end if
       end do
     end do

@@ -59,7 +59,7 @@ usage: check_cut.py <mode> <case>... [options]
                            regions of the comma-separated list <fill regions> (H layer 1: the faces between two of its
                            cells take a tangential gradient from the ghost cells of the 105 faces, convex blends),
                            <exact> in every other region.
-  turbulence <exact> <band> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
+  turbulence <exact> <fill> <fill regions> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
                            uniform density and pressure, no wall: the wall distance 1e8) with Navier-Stokes. The
                            convective fluxes vanish (no mass flux at rest), so the rate of rho nu~ is the model's
                            diffusion as MOSE codes it, div((mu + rho nu~) grad nu~) / sigma through the faces and pieces
@@ -68,8 +68,12 @@ usage: check_cut.py <mode> <case>... [options]
                            (1 + cb2) / sigma rho |g|^2 + rho (P - D), P and D (round-off at that distance) from the
                            coded formulas at the cell's nu~. Per region, max over the cells two or more from the outer
                            faces of G of |rate - exact| V_upd / (F h^2), F = (mu + rho nu~) |g| / sigma the flux through
-                           a face of area h^2. Bound <band> in H layer 1 (the 105 ghost cells in its stencils, convex
-                           blends), <exact> in every other region.
+                           a face of area h^2. The cell source takes the gradients of nu~ and of the density by central
+                           differences, and in the least-squares cells of the cut (the cut block's cells next to the
+                           cut, the owner's cells that hold pieces) from their least-squares gradients. Bound <fill> in
+                           the regions of the comma-separated list <fill regions> (H layer 1: the 105 ghost cells in its
+                           stencils, convex blends; G cut and G grouped: their pieces take the owner's state from slopes
+                           through those ghost cells), <exact> in every other region.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -529,7 +533,7 @@ def sa_source(rho, mu, nut, d):
     return SA_CB1 * st * nut - SA_CW1 * fw * (nut / d) ** 2, 2.0 * SA_CW1 * fw * nut / d ** 2
 
 
-def turbulence(exact, band, folders):
+def turbulence(exact, fill, fill_regions, folders):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
     g = make_deck.LINNUT_G
@@ -565,7 +569,7 @@ def turbulence(exact, band, folders):
         print('  %s: |P - D| / ((1 + cb2) / sigma |g|^2) at most %.1e (no wall)' % (name, src))
         for key in sorted(worst):
             e, kk = worst[key]
-            bound = band if key == 'H layer 1' else exact
+            bound = fill if key in fill_regions else exact
             verdict(e <= bound, '%s: %s max |rate - exact| V / (F h^2) = %.2e at %s (bound %g)'
                     % (name, key, e, kk, bound))
 
@@ -657,7 +661,7 @@ if __name__ == '__main__':
     elif mode == 'viscous-t':
         viscous_t(float(a[1]), float(a[2]), a[3].split(','), list(zip(a[4::2], a[5::2])))
     elif mode == 'turbulence':
-        turbulence(float(a[1]), float(a[2]), a[3:])
+        turbulence(float(a[1]), float(a[2]), a[3].split(','), a[4:])
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:
