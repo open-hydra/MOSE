@@ -1301,13 +1301,9 @@ def inside_H(x, r):
     """x inside the rotated box H of A20 at level r"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck as md
-    h = 1.0 / (12 * r)
-    c = [0.5137, 0.4871, 0.5063]
-    nH = [max(2, md.rnd(L / (0.8 * h))) for L in (0.5, 0.4, 0.4)]
-    L = [nH[a] * 0.8 * h for a in range(3)]
-    R = md.rotation(*[a * (md.PI / 180.0) for a in (20.0, 15.0, 10.0)])
+    c, L, ax = md.a20_owner(r)
     d = [x[a] - c[a] for a in range(3)]
-    loc = [sum(R[b][a] * d[b] for b in range(3)) for a in range(3)]
+    loc = [sum(ax[a][b] * d[b] for b in range(3)) for a in range(3)]
     return all(abs(loc[a]) <= L[a] / 2.0 for a in range(3))
 
 
