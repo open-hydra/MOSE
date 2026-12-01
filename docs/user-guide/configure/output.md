@@ -65,6 +65,8 @@ By default, MOSE writes primitive variables ($\rho$, $u$, $v$, $w$, $p$, $T$) an
 - `thermo` — specific heat ratio $\gamma$, gas constant $R$
 - `transport` — laminar viscosity $\mu_l$ (`mil`), thermal conductivity $k_l$ (`kl`) and, under a RANS model, eddy viscosity $\mu_t$ (`mut`)
 
+On a cut-overlap mesh ([Cut-overlap](../boundaries/connections.md#cut-overlap-105-106)) the solution files end with `cut_class`, the class of each cell as the cut file gives it: 1 a cut cell, 2 a retired cell, 0 any other cell (the partner of a group among them). A retired cell holds the values of its fill from the owner. A restart reads the primitive variables and leaves `cut_class` aside.
+
 ### Wall variables
 
 The wall output always starts with `y+`. `wall-variables` adds these groups, in this order whatever the order of the names; the default is `mech thermal`:
