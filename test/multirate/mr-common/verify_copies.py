@@ -14,7 +14,8 @@ calls the block routines themselves, so the one-level identity test does not cov
                       non-rotating form (the rotating frame is rejected), a block if of one statement written on one line;
                       and every type that Check_Domain accepts has its branch (0: no flux, as in BC_Fluxes);
   Dtcap_Cell        = the statements of the internal procedure compute of Compute_dt (Mod_dt.f90) without the branch of
-                      the preconditioning (rejected by the multirate), and the wedge lines (rc, er) and the bound of the
+                      the preconditioning (rejected by the multirate) and the statement that returns diff (the step of
+                      a cut-overlap mesh, rejected too), and the wedge lines (rc, er) and the bound of the
                       stiffness of the explicit turbulence sources (dstiff, its flag explicit_sources written out) of
                       the cell loop of Compute_dt, with the arrays of the cell for the arguments
                       (rans_ = blk%P(nt:nprim,i,j,k));
@@ -257,6 +258,8 @@ def Dtcap_Copy(src, mr):
             skip = 0
             continue
         if skip == 1:
+            continue
+        if x.startswith('if ( present ( diff ) )'):    # the step of a cut-overlap mesh, which the multirate rejects
             continue
         o.append(x)
     hc, ec = block(D, r'^\s*subroutine\s+Compute_dt\b', r'^\s*end subroutine\s+Compute_dt')

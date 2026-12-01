@@ -1059,8 +1059,11 @@ contains
   !> cfl 2 V / sum_f lambda_f |S_f| over its open faces (the face between the two members of a group left out) and its
   !> pieces, V its update volume, lambda_f = |u . n_f| + c at its state (with the preconditioning, the rule of Compute_dt).
   !> On a mesh of two directions (ndir = 2) the faces across the third, along which no wave limits the step, are left
-  !> out, as Compute_dt sums over the ndir directions only
-  function Cut_Cell_dt ( domain, b, e, cfl ) result ( dt )
+  !> out, as Compute_dt sums over the ndir directions only. rate_v: the squared inverse width of the open cell for the
+  !> viscous part of the step, (sum_f |S_f|)^2 / (4 ndir V^2) over the same faces and pieces, in the place of
+  !> sum_d |grad xi_d|^2 of Compute_dt: equal on a square or cubic cell; on a cube open by one half across one direction
+  !> 5.33 / h^2 against 6 / h^2
+  function Cut_Cell_dt ( domain, b, e, cfl, rate_v ) result ( dt )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m,           only: nsc, nu, nw, np, ndir
     use MOSE_Config_Types_m,     only: obj_prec
@@ -1070,10 +1073,11 @@ contains
     type(MOSE_domain_type), intent(in) :: domain
     integer, intent(in)                :: b, e
     real(R8), intent(in)               :: cfl
+    real(R8), intent(out), optional    :: rate_v
     real(R8)                           :: dt
     ! Local
     integer  :: mm, d, side, fi(3), nb(3), cc, q
-    real(R8) :: rho, Rgas, sound, alpha, beta, Ur, vel(3), S(3), xf(3), a, rate
+    real(R8) :: rho, Rgas, sound, alpha, beta, Ur, vel(3), S(3), xf(3), a, rate, sum_s, vol
     integer  :: m(3,2), nm
 
     nm = domain % cut % blk(b) % band(e) % nm
@@ -1088,6 +1092,7 @@ contains
       alpha = 0.5_R8 * ( 1.0_R8 - beta * Ur**2 )
     end if
     rate = 0.0_R8
+    sum_s = 0.0_R8
     do mm = 1, nm
       do d = 1, ndir
         do side = 0, 1
@@ -1101,6 +1106,7 @@ contains
           fi(d) = fi(d) - 1 + side
           call Cut_Face ( domain, b, d, fi, S, xf )
           rate = rate + Lambda ( S )
+          sum_s = sum_s + norm2 ( S )
         end do
       end do
       cc = 0
@@ -1108,10 +1114,13 @@ contains
       if ( cc == 0 ) cycle
       do q = domain % cut % pc_cell_first(cc), domain % cut % pc_cell_first(cc) + domain % cut % pc_cell_count(cc) - 1
         rate = rate + Lambda ( domain % cut % pc(domain % cut % pc_cell(q)) % S )
+        sum_s = sum_s + norm2 ( domain % cut % pc(domain % cut % pc_cell(q)) % S )
       end do
     end do
+    vol = domain % blk(b) % cut_uvol(m(1,1), m(2,1), m(3,1))
     dt = huge ( 1.0_R8 )
-    if ( rate > 0.0_R8 ) dt = cfl * 2.0_R8 * domain % blk(b) % cut_uvol(m(1,1), m(2,1), m(3,1)) / rate
+    if ( rate > 0.0_R8 ) dt = cfl * 2.0_R8 * vol / rate
+    if ( present ( rate_v ) ) rate_v = sum_s**2 / ( 4.0_R8 * ndir * vol**2 )
 
   contains
 
