@@ -212,12 +212,14 @@ module MOSE_Advanced_Types_m
   !> block next to the cut (a group as one cell), or a cell of an owner that holds pieces. nm members (2 for a group,
   !> the holder first) at m(:,1:nm); xc: the position of the cell; the n cells of its stencil at nb(:,1:n) (a group by its
   !> holder) with the weights w(:,1:n): gradient = sum over n of w(:,n) (q_n - q_c); xt(:,1:nt): the points where the
-  !> fluxes take the state of the cell (centroids of its open faces and of its pieces), which bound the limiter
+  !> fluxes take the state of the cell (centroids of its open faces and of its pieces), which bound the limiter; gb(:,1:ng):
+  !> the ghost cells of the first layer across the 106 faces of its members, whose values bound the limiter too
   type :: MOSE_cut_band_type
     integer  :: nm = 0
     integer  :: m(3,2) = 0
     real(R8) :: xc(3) = 0.0_R8
     integer,  allocatable :: nb(:,:)
+    integer,  allocatable :: gb(:,:)
     real(R8), allocatable :: w(:,:)
     real(R8), allocatable :: xt(:,:)
     real(R8), allocatable :: g(:,:)          ! the limited gradient of the current stage, (nprim, 3)

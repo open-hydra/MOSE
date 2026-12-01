@@ -531,7 +531,9 @@ contains
 
   !> Limits the least-squares gradient g of the primitive variables P in the cell e for the convective flux (Barth and
   !> Jespersen): for each variable the largest factor in [0, 1] for which the value reconstructed at every point e % xt
-  !> lies between the least and the largest value of the cell and of its stencil; for the partial densities (1:nsc) also
+  !> lies between the least and the largest value of the cell, of its stencil and of the ghost cells across its 106 faces
+  !> (e % gb: a cut block's stencil holds no cell on that side, where the owner's state continues the flow, and without
+  !> them the cell is an extremum of its stencil at every point facing the face); for the partial densities (1:nsc) also
   !> within [0, 2 rho_s] of the cell. Then times beta (the shock detector of the cell). nact: increased by the number of
   !> variables whose factor is below 1.
   subroutine Cut_Limit_Gradient ( e, P, lo, beta, g, nact )
@@ -555,6 +557,12 @@ contains
       pmin = min ( pmin, P(:, e % nb(1,n), e % nb(2,n), e % nb(3,n)) )
       pmax = max ( pmax, P(:, e % nb(1,n), e % nb(2,n), e % nb(3,n)) )
     end do
+    if ( allocated ( e % gb ) ) then
+      do n = 1, size(e % gb, 2)
+        pmin = min ( pmin, P(:, e % gb(1,n), e % gb(2,n), e % gb(3,n)) )
+        pmax = max ( pmax, P(:, e % gb(1,n), e % gb(2,n), e % gb(3,n)) )
+      end do
+    end if
     do v = 1, size(P,1)
       alpha = 1.0_R8
       amax = 0.0_R8
