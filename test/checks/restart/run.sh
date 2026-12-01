@@ -51,6 +51,12 @@
 #         after the retired cells, but no flux takes their ghost cells: every
 #         face of their cut cells is a band face, whose least-squares stencils
 #         leave ghost cells out, or the closed face to the retired cell.
+#         B-per, the same with the k faces of its cut block joined by 201 (face
+#         5 of (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither
+#         end is retired: beside a retired column a source cell of a
+#         connection has a retired cell among the tangential neighbours that
+#         the viscous flux of the connection takes, copied after the retired
+#         cells are filled.
 #===============================================================================
 set -uo pipefail
 
@@ -335,24 +341,52 @@ else
   status=1
 fi
 # --- D: a cut-overlap mesh, bit for bit -----------------------------------------
-cut_leg() {  # <tag> <deck> <state> <faces> [extra lines]
+# kper <case>: the k faces of block 2 (the cut block of B) joined by 201 on the columns (i, j) where neither end is
+# retired, 400 elsewhere
+kper() {
+  python3 - "$1" <<'EOP'
+import sys
+d = sys.argv[1]
+zones = [l for l in open(d + '/INPUT/ic.tec') if l.lstrip().startswith('ZONE')]
+nk = int(zones[1].split('K=')[1].split(',')[0]) - 1
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+ret = {tuple(int(v) for v in L[n].split()[:4]) for n in range(i + 1, i + 1 + int(L[i].split()[1])) if L[n].split()[4] == '2'}
+out, n = [], 0
+for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+    t = l.split()
+    out.append(l)
+    if len(t) == 6 and t[0] == '2' and t[4] in ('5', '6') and t[5] == '400':
+        b, ci, cj, ck, f = (int(v) for v in t[:5])
+        if (2, ci, cj, 1) in ret or (2, ci, cj, nk) in ret:
+            continue
+        out[-1] = '%8d%8d%8d%8d%8d%8d' % (b, ci, cj, ck, f, 201)
+        out.append('%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (2, ci, cj, nk + 1 - ck, 11 - f, 1, 0, 0, 1))
+        n += 1
+open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+if n == 0:
+    sys.exit('kper: no record joined')
+EOP
+}
+cut_leg() {  # <tag> <deck> <state> <faces> [extra lines] [a command run on each case folder before it runs]
   local DECKS=$HERE/../cut-overlap/decks COMMON=$HERE/../../common/Air LOCAL=$HERE/bin/MOSE
   local full=$HERE/OUTPUT/cut-$1-full split=$HERE/OUTPUT/cut-$1-split
   source "$DECKS/cases.sh"
-  mkcase "$full" $2 1 $4 $3 rk3:10 "${5:-}" && runcase "$full" 1 || return 1
-  mkcase "$split" $2 1 $4 $3 rk3:5 "${5:-}" && runcase "$split" 1 || return 1
+  mkcase "$full" $2 1 $4 $3 rk3:10 "${5:-}" && ${6:-true} "$full" && runcase "$full" 1 || return 1
+  mkcase "$split" $2 1 $4 $3 rk3:5 "${5:-}" && ${6:-true} "$split" && runcase "$split" 1 || return 1
   sed -i 's/^newrun = true$/newrun = false/' "$split/input.ini"
   runcase "$split" 1 || return 1
   cmp "$full/OUTPUT/field.tec" "$split/OUTPUT/field.tec"
 }
-for c in A20:bump:symmetry B:bump:symmetry D:bumpw:symmetry B-ns:bump:extrapolation; do
+for c in A20:bump:symmetry B:bump:symmetry D:bumpw:symmetry B-ns:bump:extrapolation B-per:bump:extrapolation; do
   IFS=: read -r tag st faces <<< "$c"
-  extra=
-  if [[ $tag == B-ns ]]; then
+  extra= post=
+  if [[ $tag == B-* ]]; then
     TRANSPORT=$HERE/../../2D/viscous/mms/INPUT/transport.dat
     extra="Y:equations = navier-stokes"
   fi
-  if cut_leg $tag ${tag%-ns} $st $faces "$extra"; then
+  [[ $tag == B-per ]] && post=kper
+  if cut_leg $tag ${tag%%-*} $st $faces "$extra" $post; then
     echo "  [ok  ] cut-overlap pair $tag: five steps, a restart and five more give the solution of ten in one go," \
          "byte for byte"
   else

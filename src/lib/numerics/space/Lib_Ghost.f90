@@ -27,7 +27,7 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer :: ii, i, Bm, Im, Jm, Km, Fm, Bs, Is, Js, Ks, Fs, d11s, d12s, d21s, d22s
+    integer :: ii, i, Bm, Im, Jm, Km, Fm, Bs
     integer :: fg, fdir
     logical :: mpi_on
 
@@ -129,22 +129,9 @@ contains
     ! The four tangential neighbours of a source cell on the edge of its face are
     ! ghost cells of Bs, and those can be filled from another rank: this loop must
     ! follow the P unpack above, or it reads them one stage old (MPI-only drift at
-    ! block edges and junctions, ~1e-9 after 500 iterations on RL36).
-    !$omp do schedule (dynamic, 64) private(ii, i, Bs, Is, Js, Ks, Fs, d11s, d12s, d21s, d22s)
-    do ii = 1, domain % n_local_bs
-      i  = domain % local_bs_idx(ii)
-      Bs = domain % bc(i) % bs
-      Is = domain % bc(i) % is
-      Js = domain % bc(i) % js
-      Ks = domain % bc(i) % ks
-      Fs = domain % bc(i) % fs
-      d11s = domain % bc(i) % d11
-      d12s = domain % bc(i) % d12
-      d21s = domain % bc(i) % d21
-      d22s = domain % bc(i) % d22
-      call Fill_BC_Ghost_Connection ( Is, Js, Ks, Fs, d11s, d12s, d21s, d22s, &
-                                      domain % blk(Bs), domain % bc(i) % Pg )
-    enddo
+    ! block edges and junctions, ~1e-9 after 500 iterations on RL36). On a
+    ! cut-overlap mesh it follows the retired cells as well (below).
+    if ( .not. domain % cut % active ) call Connection_Tangential ( domain )
 
     ! Chimera ghost fill: all donor data (local and remote) is now current. The 105 faces of a cut-overlap owner take
     ! the same blend of their donors, cells of the cut block
@@ -176,6 +163,9 @@ contains
         i  = domain % local_bc_idx(ii)
         if ( domain % cut % late(i) ) call Ghost_Local_Record ( domain, i )
       enddo
+      ! Pg(:,3:6) of the connections: a tangential neighbour of a source cell can be a retired cell (beside the edge of
+      ! a connection's patch) or a ghost cell filled just above
+      call Connection_Tangential ( domain )
     end if
 
     ! Chimera Pg(:,3:6): reads the ghost columns written just above, so it
@@ -222,6 +212,34 @@ contains
     end if
 
   end subroutine Fill_Ghost_Cell
+
+
+  !> Pg(:,3:6) of the connection records whose source block is local (Fill_BC_Ghost_Connection: the four tangential
+  !> neighbours of the source cell, for the viscous stencil of the face). An orphaned loop: every thread of the parallel
+  !> region of Fill_Ghost_Cell calls it.
+  subroutine Connection_Tangential ( domain )
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer :: ii, i, Bs, Is, Js, Ks, Fs, d11s, d12s, d21s, d22s
+
+    !$omp do schedule (dynamic, 64) private(ii, i, Bs, Is, Js, Ks, Fs, d11s, d12s, d21s, d22s)
+    do ii = 1, domain % n_local_bs
+      i  = domain % local_bs_idx(ii)
+      Bs = domain % bc(i) % bs
+      Is = domain % bc(i) % is
+      Js = domain % bc(i) % js
+      Ks = domain % bc(i) % ks
+      Fs = domain % bc(i) % fs
+      d11s = domain % bc(i) % d11
+      d12s = domain % bc(i) % d12
+      d21s = domain % bc(i) % d21
+      d22s = domain % bc(i) % d22
+      call Fill_BC_Ghost_Connection ( Is, Js, Ks, Fs, d11s, d12s, d21s, d22s, &
+                                      domain % blk(Bs), domain % bc(i) % Pg )
+    enddo
+
+  end subroutine Connection_Tangential
 
 
   subroutine Ghost_Connection ( Im, Jm, Km, Fm, blkm, Is, Js, Ks, Fs, blks, Pg )
