@@ -50,10 +50,9 @@
 #         leave ghost cells out, or the closed face to the retired cell.
 #         B-per, the same with the k faces of its cut block joined by 201 (face
 #         5 of (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither
-#         end is retired: beside a retired column a source cell of a
-#         connection has a retired cell among the tangential neighbours that
-#         the viscous flux of the connection takes, copied after the retired
-#         cells are filled.
+#         end is retired and the cut file lists neither face (a connection
+#         takes whole faces): the inviscid and viscous fluxes of connections
+#         between cut and whole cells of the cut block across a restart.
 #===============================================================================
 set -uo pipefail
 
@@ -336,7 +335,7 @@ else
 fi
 # --- D: a cut-overlap mesh, bit for bit -----------------------------------------
 # kper <case>: the k faces of block 2 (the cut block of B) joined by 201 on the columns (i, j) where neither end is
-# retired, 400 elsewhere
+# retired and the cut file lists neither k face of the block, 400 elsewhere
 kper() {
   python3 - "$1" <<'EOP'
 import sys
@@ -346,6 +345,8 @@ nk = int(zones[1].split('K=')[1].split(',')[0]) - 1
 L = open(d + '/INPUT/cut.txt').read().split('\n')
 i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
 ret = {tuple(int(v) for v in L[n].split()[:4]) for n in range(i + 1, i + 1 + int(L[i].split()[1])) if L[n].split()[4] == '2'}
+i = next(n for n, l in enumerate(L) if l.startswith('FACES'))
+listed = {tuple(int(v) for v in L[n].split()[:5]) for n in range(i + 1, i + 1 + int(L[i].split()[1]))}
 out, n = [], 0
 for l in open(d + '/INPUT/bc.txt').read().split('\n'):
     t = l.split()
@@ -353,6 +354,8 @@ for l in open(d + '/INPUT/bc.txt').read().split('\n'):
     if len(t) == 6 and t[0] == '2' and t[4] in ('5', '6') and t[5] == '400':
         b, ci, cj, ck, f = (int(v) for v in t[:5])
         if (2, ci, cj, 1) in ret or (2, ci, cj, nk) in ret:
+            continue
+        if (2, 3, ci, cj, 0) in listed or (2, 3, ci, cj, nk) in listed:
             continue
         out[-1] = '%8d%8d%8d%8d%8d%8d' % (b, ci, cj, ck, f, 201)
         out.append('%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (2, ci, cj, nk + 1 - ck, 11 - f, 1, 0, 0, 1))

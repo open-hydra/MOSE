@@ -105,6 +105,14 @@
 #        figures)                                -> "is not cut and its volume
 #                                                   0.00000E+00 is not the
 #                                                   cell's" (1e-9 relative).
+#  Leg (the pair B of test/checks/cut-overlap/decks at level 1):
+#    37. the k faces of its cut block joined by 201 (face 5 of (i, j, 1) to
+#        face 6 of (i, j, nk)) on the columns where neither end is retired
+#                                                -> the first such record on a
+#                                                   face of a cut cell that
+#                                                   the cut file lists (not
+#                                                   whole): "a connection
+#                                                   takes whole faces".
 #===============================================================================
 set -uo pipefail
 
@@ -441,6 +449,40 @@ open(d + '/expected.txt', 'w').write(
     "[ERROR] MOSE: cut.txt: cell (%s) of group %s is not cut and its volume 0.00000E+00 is not the cell's, %.5E "
     "(tolerance 1e-9 relative)\n" % (', '.join(t[:4]), t[5], v))
 EOP
+# the k faces of B's cut block (block 2) joined by 201 where neither end is retired; expected.txt: the first record (in
+# the order of bc.txt) on a face that the cut file lists, its own side first
+( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+  mkcase "$HERE/legs/listed" B 1 extrapolation uniform res ) > /dev/null
+ini legs/listed/input.ini RK3 euler
+python3 - legs/listed <<'EOP'
+import sys
+d = sys.argv[1]
+zones = [l for l in open(d + '/INPUT/ic.tec') if l.lstrip().startswith('ZONE')]
+nk = int(zones[1].split('K=')[1].split(',')[0]) - 1
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+ret = {tuple(int(v) for v in L[n].split()[:4]) for n in range(i + 1, i + 1 + int(L[i].split()[1])) if L[n].split()[4] == '2'}
+i = next(n for n, l in enumerate(L) if l.startswith('FACES'))
+faces = {tuple(int(v) for v in L[n].split()[:5]) for n in range(i + 1, i + 1 + int(L[i].split()[1]))}
+out, r, text = [], 0, None
+for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+    t = l.split()
+    out.append(l)
+    if len(t) != 6:
+        continue
+    r += 1
+    b, ci, cj, ck, f, code = (int(v) for v in t)
+    if b != 2 or f not in (5, 6) or code != 400 or (2, ci, cj, 1) in ret or (2, ci, cj, nk) in ret:
+        continue
+    out[-1] = '%8d%8d%8d%8d%8d%8d' % (b, ci, cj, ck, f, 201)
+    out.append('%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (2, ci, cj, nk + 1 - ck, 11 - f, 1, 0, 0, 1))
+    for (k, ff) in ((ck, f), (nk + 1 - ck, 11 - f)):
+        if text is None and (2, 3, ci, cj, k - 1 if ff == 5 else k) in faces:
+            text = ('[ERROR] MOSE: bc.txt record %d (201) lies on face %d of the cut cell (2, %d, %d, %d), which the cut '
+                    'file lists (FACES): a connection takes whole faces') % (r, ff, ci, cj, k)
+open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+open(d + '/expected.txt', 'w').write((text or 'no record on a listed face') + '\n')
+EOP
 # the plane one cell thick, its first piece moved along its largest component by 1e-10 h^2 (thin) and by 5e-9 h^2
 # (thinref; expected.txt: the line naming its cut cell) (h = 1/12, the side of the square cells of G: sqrt(V / t))
 for t in thin:1.0e-10 thinref:5.0e-9; do
@@ -575,6 +617,8 @@ refused_as thinref;           verdict thinref $? \
   "the same plane with a closure of 5e-9 h^2: refused ($(< legs/thinref/expected.txt))"
 refused_as partnervol;        verdict partnervol $? \
   "a group's member that is not cut with the volume 0: refused ($(< legs/partnervol/expected.txt))"
+refused_as listed;            verdict listed $? \
+  "a 201 face of a cut cell that the cut file lists: refused ($(< legs/listed/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
