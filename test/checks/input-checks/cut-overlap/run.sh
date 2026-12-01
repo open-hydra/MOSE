@@ -6,7 +6,11 @@
 #  INPUT/cut.txt, on one grid level and one MPI process (the rank leg is the
 #  test MPICutOverlapRanks), without viscous terms and without chimera (102)
 #  records, and its cut file and records must agree. Anything else stops the
-#  run at set-up with a non-zero exit code, its [ERROR] line and no solution.
+#  run at set-up with exit code 1, its [ERROR] line (the whole line, compared
+#  as a string; computed from the files where it names a record, a cell or a
+#  figure) and no solution. A leg that runs ends with exit code 0, a solution
+#  without NaN or Infinity and no [ERROR] line, after the two steps of its
+#  input.ini.
 #  Two fixtures:
 #  - the coarse Sod shock tube of test/1D/Sod79 (one block of 100 cells), its
 #    record of face 1 written with the code and the lines of a chimera record
@@ -37,7 +41,40 @@
 #    16. a 105 donor that is a group partner     -> the same;
 #    17. a 102 record in the place of a 400 one  -> the chimera message;
 #    18. [MOSE-Multirate] on                     -> refused by the multirate
-#                                                   integrator at its first step.
+#                                                   integrator at its first step
+#                                                   (an error stop with a text:
+#                                                   its non-zero exit code is the
+#                                                   compiler's);
+#    19. the comment line of cut.txt (its line 2) 4000 characters long
+#                                                -> runs, the solution of 7.
+#  Legs (tube):
+#    20. code 105, a rotating frame              -> the rotating-frame message.
+#  Legs (pair):
+#    21. the first piece filed under the neighbouring cell of H on the same
+#        face (the cut cell's closure unchanged) -> the 105 record whose
+#                                                   pieces do not make up its
+#                                                   face (text computed);
+#    22. a closed face between a cut cell and a retired cell given an open
+#        vector (the cut cell's closure kept)   -> "listed open in FACES";
+#    23. a corner cell of G made retired        -> "neither cut nor retired
+#                                                   but has a face to the
+#                                                   retired cell";
+#    24. a closed face between a cut cell and a retired cell left out of
+#        FACES (read as a whole open face)       -> the cut cell does not
+#                                                   close;
+#    25. the corner cell (1, 1, 1) of G retired, its face-1 record and the
+#        face-2 record of the cell (8, 1, 1) a periodic pair (201)
+#                                                -> "joins the retired cell";
+#    26. the weight of the first 105 record's ghost layer 1 halved
+#                                                -> "do not sum to 1";
+#    27. the first weight of the first retired cell made negative, the
+#        second raised so that the sum stays 1   -> "not in [0, 1]";
+#    28. a 105 donor beyond the cells of G       -> "is not a cell of block 1";
+#    29. a 105 donor in block 3                  -> "is not a cell of a block
+#                                                   of the mesh";
+#    30. the first 105 record written as an extrapolated face (400)
+#                                                -> its first piece "is not a
+#                                                   105 record".
 #===============================================================================
 set -uo pipefail
 
@@ -57,13 +94,11 @@ LEVELS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: 
 VISCOUS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version'
 NOGROUP='[ERROR] MOSE: cut.txt: cut cell (1, 3, 4, 4) has open fraction 0.4500000000 below 0.5 and no group'
 VERSION='[ERROR] MOSE: cut.txt: format version 2 is not 1'
-INDEX='[ERROR] MOSE: cut.txt line 6: block, cell or face index out of range'
-CLOSE='h^2 above 1e-9 h^2'
 DONOR106='[ERROR] MOSE: bc.txt record 1 (106): donor (2, 1, 1, 10) is not a cell of block 2 or of its first ghost layer across one face'
 DONORRET='[ERROR] MOSE: cut.txt retired cell (1, 4, 4, 4): donor (2, 1, 1, 10) is not a cell of block 2 or of its first ghost layer across one face'
-PARTNER='is a retired cell or a group partner (a group is named by its holder)'
 CHIMERA='[ERROR] MOSE: bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)'
 MULTIRATE='[ERROR] [MOSE-Multirate] cut-overlap: boundary code 105/106 (cut-overlap) is not supported by this version'
+ROTATING='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version'
 
 ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
@@ -135,12 +170,19 @@ run() {
 
 # refused <tag> <text>: a non-zero exit code, the text on an [ERROR] line, no solution written
 refused() {
-  [[ "$(< "legs/$1/rc")" -ne 0 && ! -f "legs/$1/OUTPUT/field.tec" ]] && \
-    grep -F '[ERROR]' "legs/$1/run.log" | grep -q -F -- "$2"
+  [[ "$(< "legs/$1/rc")" -eq 1 ]] && refused_text "$1" "$2"
 }
-# ran <tag>: exit code 0, a solution written and no [ERROR] printed
+# refused_text <tag> <text>: as refused, with any non-zero exit code
+refused_text() {
+  [[ "$(< "legs/$1/rc")" -ne 0 && ! -f "legs/$1/OUTPUT/field.tec" ]] && \
+    grep -F '[ERROR]' "legs/$1/run.log" | sed 's/^ *//' | grep -q -x -F -- "$2"
+}
+# ran <tag>: exit code 0, the two steps of input.ini in the residual history, a solution without NaN or Infinity
+# written and no [ERROR] printed
 ran() {
-  [[ "$(< "legs/$1/rc")" -eq 0 && -f "legs/$1/OUTPUT/field.tec" ]] && ! grep -q -F '[ERROR]' "legs/$1/run.log"
+  [[ "$(< "legs/$1/rc")" -eq 0 && -f "legs/$1/OUTPUT/field.tec" ]] && \
+    awk 'END { exit !(NR == 2 && $1 == 2) }' "legs/$1/OUTPUT/residual-history.dat" && \
+    ! grep -q -i -E 'nan|infinity' "legs/$1/OUTPUT/field.tec" && ! grep -q -F '[ERROR]' "legs/$1/run.log"
 }
 # said <tag>: the first error lines of a log, under a failed check
 said() {
@@ -152,6 +194,11 @@ verdict() {
   [[ $2 -ne 0 ]] && said "$1"
 }
 
+# refused_as <tag>: refused, with the full text the leg wrote to legs/<tag>/expected.txt
+refused_as() {
+  refused "$1" "$(< "legs/$1/expected.txt")"
+}
+
 # ---- the tube
 tube code105 105
 tube code106 106
@@ -161,6 +208,8 @@ tube levels 105;    ini legs/levels/input.ini RK3 euler $'\n[MOSE-Multigrid]\nle
 tube viscous 105;   ini legs/viscous/input.ini RK3 navier-stokes
                     for f in phase.txt thermo.dat transport.dat; do ln -sf "$VISCOUS_GAS/$f" "legs/viscous/INPUT/$f"; done
 tube sod 400
+tube rotating 105;  ini legs/rotating/input.ini RK3 euler $'\n[MOSE-Rotating-Frame]\nomega = 100.0'
+                    sed -i 's/^equations = euler/&\nrotational-frame = rigid-body/' legs/rotating/input.ini
 
 # ---- the pair
 pair pair
@@ -170,6 +219,7 @@ pair version;       sed -i '1s/^CUT 1/CUT 2/' legs/version/INPUT/cut.txt
 pair index;         awk 'f == 1 { printf "%8d%s\n", 3, substr($0, 9); f = 2; next }
                          /^CELLS/ && f == 0 { f = 1 } { print }' legs/index/INPUT/cut.txt > legs/index/cut.tmp
                     mv legs/index/cut.tmp legs/index/INPUT/cut.txt
+INDEX="[ERROR] MOSE: cut.txt line $(awk '/^CELLS/ { print NR + 1; exit }' legs/index/INPUT/cut.txt): block, cell or face index out of range ($(awk '/^CELLS/ { getline; print $1, $2, $3, $4; exit }' legs/index/INPUT/cut.txt))"
 pair close;         python3 -B - legs/close/INPUT/cut.txt <<'EOP'
 import sys
 p = sys.argv[1]
@@ -181,6 +231,10 @@ d = max(range(3), key=lambda q: abs(s[q]))
 s[d] += (1.0 if s[d] > 0 else -1.0) * 1.0e-8 / 64.0
 lines[i] = l[:72] + ''.join(f'{v:24.16E}' for v in s) + l[144:]
 open(p, 'w').write('\n'.join(lines))
+# the cut cell of the piece, of size h = 1/8: 1e-8 h^2 off
+g = [int(l[40 + 8 * q:48 + 8 * q]) for q in range(4)]
+open(p.replace('INPUT/cut.txt', 'expected.txt'), 'w').write(
+    '[ERROR] MOSE: cut.txt: cut cell (%d, %d, %d, %d) does not close: 1.00E-08 h^2 above 1e-9 h^2' % tuple(g))
 EOP
 pair donor106;      awk 'NR == 1 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 106
                                    printf "%8d%8d\n", 1, 1
@@ -206,6 +260,29 @@ pair partner105
 PARTNERCELL=$(awk '/^CELLS/ { f = 1; next } /^FACES/ { f = 0 } f && $6 != 0 { if ($6 in seen) { print $1, $2, $3, $4; exit }
                    seen[$6] = 1 }' legs/partner105/INPUT/cut.txt)
 a5 partner105 "$PARTNERCELL"
+# donor <tag> <b i j k> <the end of the text>: the expected text of an a5 leg
+donor() {
+  echo "[ERROR] MOSE: bc.txt record $(first105 "$1") (105): donor ($(echo $2 | sed 's/ /, /g')) $3" > "legs/$1/expected.txt"
+}
+pair donorblock;    a5 donorblock "1 9 1 1"
+pair donormesh;     a5 donormesh "3 1 1 1"
+pair pieceoff;      python3 -B - legs/pieceoff <<'EOP'
+import sys
+d = sys.argv[1]
+# the first 105 record written as an extrapolated face (400), its donor lines dropped
+B = open(d + '/INPUT/bc.txt').read().split('\n')
+n = next(q for q, l in enumerate(B) if len(l.split()) == 6 and l.split()[5] == '105')
+h = [int(v) for v in B[n].split()[:5]]
+c = [int(v) for v in B[n + 1].split()[:2]]
+B[n:n + 2 + c[0] + c[1]] = ['%8d%8d%8d%8d%8d%8d' % (tuple(h) + (400,))]
+open(d + '/INPUT/bc.txt', 'w').write('\n'.join(B))
+# the first piece on that face of H
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+i = next(q for q, l in enumerate(L) if l.startswith('PIECES')) + 1
+p = next(q for q in range(i, len(L)) if [int(v) for v in L[q].split()[:5]] == h) - i + 1
+open(d + '/expected.txt', 'w').write('[ERROR] MOSE: cut.txt: piece %d lies on face %d of cell (%d, %d, %d, %d), which is not '
+                                     'a 105 record of bc.txt' % (p, h[4], h[0], h[1], h[2], h[3]))
+EOP
 pair chimera;       awk 'NR == 1 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 102
                                    printf "%8d%8d\n", 1, 1
                                    printf "%8d%8d%8d%8d%24.16E\n", 1, 2, 1, 1, 1.0
@@ -213,6 +290,139 @@ pair chimera;       awk 'NR == 1 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4
                                    next } { print }' legs/chimera/INPUT/bc.txt > legs/chimera/bc.tmp
                     mv legs/chimera/bc.tmp legs/chimera/INPUT/bc.txt
 pair multirate;     ini legs/multirate/input.ini RK2 euler $'\n[MOSE-Multirate]\nenabled = .true.'
+# retired <tag> <change>: legs/<tag>, the pair with one change at a face of a retired cell (expected text written)
+retired() {
+  pair "$1"
+  python3 -B - "legs/$1" "$2" <<'EOP'
+import sys
+d, change = sys.argv[1], sys.argv[2]
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+sec = {name: next(n for n, l in enumerate(L) if l.startswith(name)) for name in ('CELLS', 'FACES', 'PIECES', 'RETIRED')}
+cls = {}
+for n in range(sec['CELLS'] + 1, sec['FACES']):
+    t = L[n].split()
+    cls[tuple(int(v) for v in t[1:4])] = int(t[4])
+def cell(c):
+    return '(1, %d, %d, %d)' % c
+# the first closed face, in the file's order, between a cut cell and a retired cell
+for n in range(sec['FACES'] + 1, sec['PIECES']):
+    t = L[n].split()
+    dd, idx = int(t[1]), [int(v) for v in t[2:5]]
+    lo, hi = list(idx), list(idx)
+    hi[dd - 1] += 1
+    lo, hi = tuple(lo), tuple(hi)
+    if {cls.get(lo, 0), cls.get(hi, 0)} == {1, 2}:
+        break
+cut, ret = (lo, hi) if cls[lo] == 1 else (hi, lo)
+text = '[ERROR] MOSE: cut.txt: the face between cell %s and the retired cell %s ' % (cell(cut), cell(ret))
+if change == 'open':
+    # an open vector along the face's axis (outward from the cut cell), the same vector added to a piece of the cut
+    # cell: its closure holds
+    out = 1.0 if cut == lo else -1.0
+    S = [0.0, 0.0, 0.0]
+    S[dd - 1] = 1.0e-3 / 64.0 * out
+    l = L[n]
+    L[n] = l[:40] + ''.join('%24.16E' % v for v in S) + l[112:]
+    for m in range(sec['PIECES'] + 1, sec['RETIRED']):
+        t = L[m].split()
+        if tuple(int(v) for v in t[6:9]) == cut:
+            P = [float(L[m][72 + 24 * q:96 + 24 * q]) + out * S[q] for q in range(3)]
+            L[m] = L[m][:72] + ''.join('%24.16E' % v for v in P) + L[m][144:]
+            break
+    text += 'is listed open in FACES: a face of a retired cell is closed'
+elif change == 'unlisted':
+    del L[n]
+    L[sec['FACES']] = 'FACES %8d' % (int(L[sec['FACES']].split()[1]) - 1)
+    text = '[ERROR] MOSE: cut.txt: cut cell %s does not close: 1.00E+00 h^2 above 1e-9 h^2' % cell(cut)
+else:
+    # the corner cell (1, 1, 1) of G retired, first in CELLS and in RETIRED, one donor in H
+    L.insert(sec['CELLS'] + 1, '%8d%8d%8d%8d%8d%8d%24.16E%24.16E%24.16E%24.16E'
+             % (1, 1, 1, 1, 2, 0, 0.0, 0.0625, 0.0625, 0.0625))
+    L[sec['CELLS']] = 'CELLS %8d' % (int(L[sec['CELLS']].split()[1]) + 1)
+    r = next(n for n, l in enumerate(L) if l.startswith('RETIRED'))
+    L[r] = 'RETIRED %8d' % (int(L[r].split()[1]) + 1)
+    L[r + 1:r + 1] = ['%8d%8d%8d%8d%8d' % (1, 1, 1, 1, 1), '%8d%8d%8d%8d%24.16E' % (2, 1, 1, 1, 1.0)]
+    text = ('[ERROR] MOSE: cut.txt: cell (1, 2, 1, 1) is neither cut nor retired but has a face to the retired cell '
+            '(1, 1, 1, 1) (an internal wall: the cut misses it)')
+open(d + '/INPUT/cut.txt', 'w').write('\n'.join(L))
+open(d + '/expected.txt', 'w').write(text)
+EOP
+}
+retired listedopen open
+retired hole hole
+retired unlisted unlisted
+retired connection hole
+awk 'NR == 1 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 201
+               printf "%8d%8d%8d%8d%8d%8d%8d%8d%8d\n", 1, 8, 1, 1, 2, 1, 0, 0, 1; next }
+     NF == 6 && $1 == 1 && $2 == 8 && $3 == 1 && $4 == 1 && $5 == 2 {
+               printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 201
+               printf "%8d%8d%8d%8d%8d%8d%8d%8d%8d\n", 1, 1, 1, 1, 1, 1, 0, 0, 1; next } { print }' \
+  legs/connection/INPUT/bc.txt > legs/connection/bc.tmp
+mv legs/connection/bc.tmp legs/connection/INPUT/bc.txt
+echo '[ERROR] MOSE: bc.txt record 1 (201) joins the retired cell (1, 1, 1, 1): the faces of a connection lie outside the owner' \
+  > legs/connection/expected.txt
+# first105 <tag>: the number of the first 105 record of the leg's bc.txt (a record's head is the line of six fields)
+first105() {
+  awk 'NF == 6 { n++ } NF == 6 && $6 == 105 { print n; exit }' "legs/$1/INPUT/bc.txt"
+}
+pair weights105
+awk 'f == 2 { printf "%s%24.16E\n", substr($0, 1, 32), 0.5; f = 3; next }
+     f == 1 { f = 2 } NF == 6 && $6 == 105 && f == 0 { f = 1 } { print }' legs/weights105/INPUT/bc.txt > legs/weights105/bc.tmp
+mv legs/weights105/bc.tmp legs/weights105/INPUT/bc.txt
+echo "[ERROR] MOSE: bc.txt record $(first105 weights105) (105): the weights of ghost layer 1 do not sum to 1: sum - 1 = -5.00E-01 (tolerance 1e-12)" \
+  > legs/weights105/expected.txt
+pair weightsret;    python3 -B - legs/weightsret <<'EOP'
+import sys
+d = sys.argv[1]
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+r = next(n for n, l in enumerate(L) if l.startswith('RETIRED')) + 1
+c = [int(v) for v in L[r].split()[:4]]
+w1, w2 = float(L[r + 1].split()[4]), float(L[r + 2].split()[4])
+L[r + 1] = L[r + 1][:32] + '%24.16E' % -w1
+L[r + 2] = L[r + 2][:32] + '%24.16E' % (w2 + 2.0 * w1)
+open(d + '/INPUT/cut.txt', 'w').write('\n'.join(L))
+open(d + '/expected.txt', 'w').write('[ERROR] MOSE: cut.txt retired cell (%d, %d, %d, %d): weight 1 is %.2E, not in [0, 1]'
+                                     % (c[0], c[1], c[2], c[3], -w1))
+EOP
+pair ownerpiece;    python3 -B - legs/ownerpiece <<'EOP'
+import sys
+d = sys.argv[1]
+cut = open(d + '/INPUT/cut.txt').read().split('\n')
+i = next(n for n, l in enumerate(cut) if l.startswith('PIECES')) + 1
+l = cut[i]
+h = [int(l[8 * q:8 * q + 8]) for q in range(5)]
+S = [float(l[72 + 24 * q:96 + 24 * q]) for q in range(3)]
+# the neighbour along the first direction of the plane of the face that stays in H (5 cells per side)
+e = 1 if (h[4] + 1) // 2 != 1 else 2
+new = list(h)
+new[e] = h[e] + 1 if h[e] < 5 else h[e] - 1
+cut[i] = ''.join('%8d' % v for v in new) + l[40:]
+open(d + '/INPUT/cut.txt', 'w').write('\n'.join(cut))
+# the 105 records of the two cells: the first in the file is named
+rec, n, lines, at = 0, 0, open(d + '/INPUT/bc.txt').read().split('\n'), {}
+while n < len(lines):
+    t = lines[n].split()
+    n += 1
+    if len(t) != 6:
+        continue
+    rec += 1
+    if t[5] == '105':
+        at[tuple(int(v) for v in t[:5])] = rec
+        c = lines[n].split()
+        n += 1 + int(c[0]) + int(c[1])
+first = min((at[tuple(h)], h), (at[tuple(new)], new))
+x = sum(v * v for v in S) ** 0.5 / 0.08 ** 2
+open(d + '/expected.txt', 'w').write(
+    '[ERROR] MOSE: cut.txt: the pieces of 105 record %d (cell (%d, %d, %d, %d), face %d) do not make up its face: '
+    '%.2E h^2 above 1e-9 h^2' % (first[0], first[1][0], first[1][1], first[1][2], first[1][3], first[1][4], x))
+EOP
+pair comment;       python3 -B - legs/comment/INPUT/cut.txt <<'EOP'
+import sys
+p = sys.argv[1]
+lines = open(p).read().split('\n')
+lines[1] = '# ' + ', '.join('word %03d = %d' % (n, n) for n in range(300))[:3998]
+open(p, 'w').write('\n'.join(lines))
+EOP
 
 for d in legs/*/; do run "$(basename "$d")"; done
 
@@ -225,18 +435,35 @@ refused viscous "$VISCOUS";   verdict viscous $? "Navier-Stokes: refused"
 ran sod;                      verdict sod $? "the tube without a cut-overlap record: runs"
 
 echo "-- pair --"
-ran pair;                     verdict pair $? "the pair as written: runs"
-ran half;                     verdict half $? "cut cells open by exactly 0.5 in no group: run"
+ran pair;                     verdict pair $? "the pair as written: runs two steps"
+ran half;                     verdict half $? "cut cells open by exactly 0.5 in no group: run two steps"
 refused below "$NOGROUP";     verdict below $? "a cut cell open by 0.45 in no group: refused"
 refused version "$VERSION";   verdict version $? "CUT 2: refused"
 refused index "$INDEX";       verdict index $? "a cell of block 3: refused"
-refused close "$CLOSE";       verdict close $? "a piece 1e-8 h^2 off: refused"
+refused_as close;             verdict close $? "a piece 1e-8 h^2 off: refused ($(< legs/close/expected.txt))"
 refused donor106 "$DONOR106"; verdict donor106 $? "a 106 donor four layers beyond H: refused"
 refused donorret "$DONORRET"; verdict donorret $? "a retired donor four layers beyond H: refused"
-refused retired105 "$PARTNER"; verdict retired105 $? "a 105 donor that is retired: refused"
-refused partner105 "$PARTNER"; verdict partner105 $? "a 105 donor that is the partner ($PARTNERCELL) of a group: refused"
+donor retired105 "1 4 4 4" "is a retired cell or a group partner (a group is named by its holder)"
+donor partner105 "$PARTNERCELL" "is a retired cell or a group partner (a group is named by its holder)"
+donor donorblock "1 9 1 1" "is not a cell of block 1"
+donor donormesh "3 1 1 1" "is not a cell of a block of the mesh"
+refused_as retired105;        verdict retired105 $? "a 105 donor that is retired: refused"
+refused_as partner105;        verdict partner105 $? "a 105 donor that is the partner ($PARTNERCELL) of a group: refused"
+refused_as donorblock;        verdict donorblock $? "a 105 donor beyond the cells of G: refused"
+refused_as donormesh;         verdict donormesh $? "a 105 donor in block 3: refused"
+refused_as pieceoff;          verdict pieceoff $? "a piece on a face of H that is not a 105 record: refused ($(< legs/pieceoff/expected.txt))"
 refused chimera "$CHIMERA";   verdict chimera $? "a 102 record beside the 105 records: refused"
-refused multirate "$MULTIRATE"; verdict multirate $? "the multirate integrator: refused at its first step"
+refused_text multirate "$MULTIRATE"; verdict multirate $? "the multirate integrator: refused at its first step"
+refused rotating "$ROTATING"; verdict rotating $? "a rotating frame: refused"
+refused_as ownerpiece;        verdict ownerpiece $? "a piece under the neighbouring cell of H: refused ($(< legs/ownerpiece/expected.txt))"
+refused_as listedopen;        verdict listedopen $? "an open face of a retired cell: refused ($(< legs/listedopen/expected.txt))"
+refused_as hole;              verdict hole $? "an active cell beside a retired one: refused ($(< legs/hole/expected.txt))"
+refused_as unlisted;          verdict unlisted $? "a closed face of a retired cell left out of FACES: refused ($(< legs/unlisted/expected.txt))"
+refused_as connection;        verdict connection $? "a periodic record on a retired cell: refused"
+refused_as weights105;        verdict weights105 $? "a 105 ghost layer whose weights sum to 0.5: refused"
+refused_as weightsret;        verdict weightsret $? "a negative weight of a retired cell: refused ($(< legs/weightsret/expected.txt))"
+ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
+                              verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
 if [[ $fail -ne 0 ]]; then
   echo "CutOverlap: FAILED"
