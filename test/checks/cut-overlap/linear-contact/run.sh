@@ -12,6 +12,12 @@
 #  block (G regular, G band, H beyond its second layer): at most 6e-11. Next to
 #  the cut (cut cells, groups, H's first two layers): at most 0.25, the
 #  ghost cells of the owner's 105 faces being convex blends of the cells of G.
+#  B (the box with walls; the cut block's sheared face lies inside the owner:
+#  its 106 faces) at level 1, the walls and the faces x = 0, 1 extrapolated
+#  (400), rho = 0.3 + 1.1 x along x: the boundary records filled after the
+#  retired cells, as MOSE counts them at the end of the run, against the count
+#  from the files (check_cut.py late; the walls' second cells, retired beside
+#  cut cells, are among them).
 #===============================================================================
 set -uo pipefail
 
@@ -45,6 +51,9 @@ for deck in A20 Aeq0 A0e1e-6 D; do
 done
 
 python3 -B "$DECKS/check_cut.py" contact "${list[@]}" || fail=1
+
+mkcase OUTPUT/B-r1-contact-x B 1 extrapolation contact-x res && runcase OUTPUT/B-r1-contact-x 1 || fail=1
+python3 -B "$DECKS/check_cut.py" late OUTPUT/B-r1-contact-x || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutLinearContact: all checks passed"
 else
