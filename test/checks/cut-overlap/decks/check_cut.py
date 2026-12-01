@@ -28,12 +28,15 @@ usage: check_cut.py <mode> <case>... [options]
                            beside one, the second cell along the face of 103, 104, 301, 302, 400, 503-506, the second
                            and third of the codes of the default branch (502 among them), the cell next to the opposite
                            k face of 200 on a 3-D mesh; 101 and 201 are not counted here (a deck with them stops).
-  drift <tol> <case>...    the run's totals of mass and energy (own open volumes, retired cells left out) against
-                           INPUT/ic.tec: relative drift bound <tol>, the solution finite.
+  drift <tol> [-m <mtol>] <case>...   the run's totals of mass and energy (own open volumes, retired cells left out)
+                           against INPUT/ic.tec: relative drift bound <tol>, the solution finite. With -m (a periodic
+                           cube, whose total momentum is conserved) also each momentum component: the change of its
+                           total over the sum of |rho u_i| V at the end, bound <mtol>.
   drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
-  rsum <tol> <case>...     one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound <tol>.
+  rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
+                           <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
   viscous <exact> <band> [-e <exact> <fill> <fill regions>] <ns case> <euler case> [<ns case> <euler case>...]
                            one residual of the state linvel (a uniform viscous stress tau) with Navier-Stokes and with
                            the Euler equations: the viscous part of each cell's momentum residual, the difference of the
@@ -363,12 +366,25 @@ def totals(cv, reg, geo, rn):
     return m, en
 
 
+def momentum(cv, reg, geo, rn):
+    """the totals of rho u_i (open volumes, retired cells left out) and the sums of their magnitudes"""
+    t, a = [0.0] * 3, [0.0] * 3
+    for kk, val in cv.items():
+        if reg[kk].startswith('G retired'):
+            continue
+        for i, q in enumerate(('u', 'v', 'w')):
+            r = val[rn] * val[q] * geo[kk]['vo']
+            t[i] += r
+            a[i] += abs(r)
+    return t, a
+
+
 def finite_field(folder):
     fi, n1 = read_tec(os.path.join(folder, 'OUTPUT', 'field.tec'))
     return fi, n1, bool(fi) and all(math.isfinite(v) for val in fi.values() for v in val.values())
 
 
-def drift(tol, folders):
+def drift(tol, folders, mtol=None):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
         reg, geo, _ = regions(folder)
@@ -382,6 +398,13 @@ def drift(tol, folders):
         for q, a, b in (('mass', m0, m1), ('energy', e0, e1)):
             d = abs(b - a) / a
             verdict(d <= tol, '%s: relative drift of the total %s %.2e (bound %g)' % (name, q, d, tol))
+        if mtol is not None:
+            t0, _ = momentum(ic, reg, geo, rho_name(n0))
+            t1, a1 = momentum(fi, reg, geo, rho_name(n1))
+            for i, q in enumerate(('x', 'y', 'z')):
+                d = abs(t1[i] - t0[i]) / a1[i] if a1[i] > 0.0 else 0.0
+                verdict(a1[i] > 0.0 and d <= mtol, '%s: change of the total %s-momentum over sum |rho u_%s| V %.2e '
+                        '(bound %g)' % (name, q, q, d, mtol))
 
 
 def drift_of(folder):
@@ -408,13 +431,16 @@ def finite(folders):
         verdict(finite_field(folder)[2], '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
 
 
-def rsum(tol, folders):
+def rsum(tol, folders, mtol=None):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
         reg, geo, _ = regions(folder)
         cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
         rn = rho_name(names)
-        for n in [q for q in names if q == rn or q.lower() in ('rhoe', 'rho_e', 'e')]:
+        rows = [(q, tol) for q in names if q == rn or q.lower() in ('rhoe', 'rho_e', 'e')]
+        if mtol is not None:
+            rows += [(q, mtol) for q in ('rhou', 'rhov', 'rhow')]
+        for n, tol in rows:
             s = a = 0.0
             for kk, val in cv.items():
                 if reg[kk].startswith('G retired') or val['dt'] == 0.0:
@@ -683,13 +709,19 @@ if __name__ == '__main__':
     elif mode == 'late':
         late(a[1:])
     elif mode == 'drift':
-        drift(float(a[1]), a[2:])
+        if a[2] == '-m':
+            drift(float(a[1]), a[4:], float(a[3]))
+        else:
+            drift(float(a[1]), a[2:])
     elif mode == 'drift-vs':
         drift_vs(float(a[1]), a[2], a[3])
     elif mode == 'finite':
         finite(a[1:])
     elif mode == 'rsum':
-        rsum(float(a[1]), a[2:])
+        if a[2] == '-m':
+            rsum(float(a[1]), a[4:], float(a[3]))
+        else:
+            rsum(float(a[1]), a[2:])
     elif mode == 'viscous':
         if a[3] == '-e':
             viscous(float(a[1]), float(a[2]), list(zip(a[7::2], a[8::2])),

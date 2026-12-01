@@ -22,9 +22,13 @@
 #  test/2D/viscous/mms): A20 at levels 1 and 2 in the periodic cube, the bump
 #  at rest (its heat flux in the residual, its stresses over the steps), the
 #  same two checks (the viscous flux of the pieces and of the open faces leaves
-#  one cell and enters the other too). With the turbulence model on
-#  (Spalart-Allmaras, nu~ = 50 (1 + 20 f) m2/s on the bump f: the eddy
-#  viscosity 2.3 to 36 times the laminar one), the same cases and checks.
+#  one cell and enters the other too), and the momentum: its total change over
+#  the steps over sum |rho u_i| V, and |sum R V| / sum |R V| of each component,
+#  at most 3e-15 and 6e-15 (round-off, about 3 times the largest measured,
+#  9.0e-16 and 1.9e-15, gfortran 12 TESTING). The viscous momentum of the
+#  pieces left out on the owner's side: 5.6e-5 or more. With the turbulence
+#  model on (Spalart-Allmaras, nu~ = 50 (1 + 20 f) m2/s on the bump f: the
+#  eddy viscosity 2.3 to 36 times the laminar one), the same cases and checks.
 #===============================================================================
 set -uo pipefail
 
@@ -49,6 +53,8 @@ mkdir OUTPUT
 fail=0
 steps=()
 one=()
+psteps=()
+pone=()
 for c in A20:1:bump A20:2:bump Aeq0:1:bump A0e1e-6:1:bump D:1:bumpw B:1:bump; do
   deck=${c%%:*}; rest=${c#*:}; r=${rest%%:*}; st=${rest#*:}
   d=OUTPUT/$deck-r$r-steps
@@ -60,20 +66,22 @@ done
 TRANSPORT=$HERE/../../../2D/viscous/mms/INPUT/transport.dat
 for r in 1 2; do
   d=OUTPUT/A20-r$r-viscous-steps
-  mkcase $d A20 $r periodic bump rk3:10 "Y:equations = navier-stokes" && runcase $d 1 && steps+=($d) || fail=1
+  mkcase $d A20 $r periodic bump rk3:10 "Y:equations = navier-stokes" && runcase $d 1 && psteps+=($d) || fail=1
   d=OUTPUT/A20-r$r-viscous-residual
-  mkcase $d A20 $r periodic bump res "Y:equations = navier-stokes" && runcase $d 1 && one+=($d) || fail=1
+  mkcase $d A20 $r periodic bump res "Y:equations = navier-stokes" && runcase $d 1 && pone+=($d) || fail=1
   d=OUTPUT/A20-r$r-sa-steps
   mkcase $d A20 $r periodic bump+nut rk3:10 "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
-    steps+=($d) || fail=1
+    psteps+=($d) || fail=1
   d=OUTPUT/A20-r$r-sa-residual
   mkcase $d A20 $r periodic bump+nut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
-    one+=($d) || fail=1
+    pone+=($d) || fail=1
 done
 unset TRANSPORT
 
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${steps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 "${one[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -m 3e-15 "${psteps[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 -m 6e-15 "${pone[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutConservation: all checks passed"
 else
