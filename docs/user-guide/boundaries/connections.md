@@ -80,6 +80,7 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: <prefix>cut.txt line <l>: block, cell or face index out of range (<block> <i> <j> <k>)
 [ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) does not close: <x> h^2 above 1e-9 h^2
 [ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) has open fraction <f> below 0.5 and no group
+[ERROR] MOSE: <prefix>cut.txt: cell (<b>, <i>, <j>, <k>) of group <id> is not cut and its volume <v> is not the cell's, <V> (tolerance 1e-9 relative)
 [ERROR] MOSE: <prefix>cut.txt: group <id> is not a pair of face neighbours of one block, one with an open fraction below 0.5 and one with 0.5 or more
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is a retired cell
