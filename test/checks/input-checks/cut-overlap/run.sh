@@ -112,7 +112,9 @@
 #                                                   face of a cut cell that
 #                                                   the cut file lists (not
 #                                                   whole): "a connection
-#                                                   takes whole faces".
+#                                                   gives both sides the
+#                                                   flux through the open
+#                                                   area of one side ...".
 #  Leg (the pair A20 at level 1, at rest, nu~ linear: make_deck.py's linnut):
 #    38. Navier-Stokes with turbulence = SA-RC (its rotation and curvature
 #        terms by central differences)          -> the turbulence-model
@@ -485,7 +487,8 @@ for l in open(d + '/INPUT/bc.txt').read().split('\n'):
     for (k, ff) in ((ck, f), (nk + 1 - ck, 11 - f)):
         if text is None and (2, 3, ci, cj, k - 1 if ff == 5 else k) in faces:
             text = ('[ERROR] MOSE: bc.txt record %d (201) lies on face %d of the cut cell (2, %d, %d, %d), which the cut '
-                    'file lists (FACES): a connection takes whole faces') % (r, ff, ci, cj, k)
+                    'file lists (FACES): a connection gives both sides the flux through the open area of one '
+                    'side, from index stencils that read values at open centroids') % (r, ff, ci, cj, k)
 open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
 open(d + '/expected.txt', 'w').write((text or 'no record on a listed face') + '\n')
 EOP

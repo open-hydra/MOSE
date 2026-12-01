@@ -30,7 +30,9 @@ program cut_connections_check
                                         'k faces of a 3-D mesh: a retired cell takes no flux'
   character(len=*), parameter :: r201 = '(201) joins the retired cell (1, 2, 1, 2): the faces of a connection lie '// &
                                         'outside the owner'
-  character(len=*), parameter :: listed = ', which the cut file lists (FACES): a connection takes whole faces'
+  character(len=*), parameter :: listed = ', which the cut file lists (FACES): a connection gives both sides the '// &
+                                           'flux through the open area of one side, from index stencils that read '// &
+                                           'values at open centroids'
 
   domain % nb = 1
   allocate ( domain % blk(1) )

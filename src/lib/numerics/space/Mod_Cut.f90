@@ -84,8 +84,10 @@ contains
   !> angle, or translated), and the record of face 6 computes the flux of the pair once and gives it to both cells: a
   !> retired cell on one side only would leave the other cell's face without its flux or its share lost; the set-up stops
   !> on it too (two retired cells take none). A face of either kind that the cut file lists (a face of a cut cell that is
-  !> not whole) stops the set-up as well: the two sides' open areas can differ, and the flux of a connection is that of
-  !> whole faces.
+  !> not whole) stops the set-up as well: the flux of a connection, computed once, takes the open area of the face of
+  !> its record's side (Open_Geometry) and gives it to both sides, whose open areas are equal only under an exact
+  !> periodicity of the cut; and its index stencils (the reconstruction with the ghost cells, the central differences of
+  !> the viscous flux) take the values of cut cells, which stand at their open centroids, as values at cell centres.
   subroutine Check_Connections ( domain, bcname, msg )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: ndir
@@ -176,7 +178,8 @@ contains
       integer, intent(in) :: code, c4(4), ff
       character(len=:), allocatable :: str
       str = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(code)//') lies on face '//Int_Str(ff)// &
-            ' of the cut cell '//Cell_Str(c4)//', which the cut file lists (FACES): a connection takes whole faces'
+            ' of the cut cell '//Cell_Str(c4)//', which the cut file lists (FACES): a connection gives both sides '// &
+            'the flux through the open area of one side, from index stencils that read values at open centroids'
     end function Partly_Closed
 
     function Cell_Str ( c4 ) result ( str )

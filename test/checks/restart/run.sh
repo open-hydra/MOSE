@@ -53,9 +53,10 @@
 #         leave ghost cells out, or the closed face to the retired cell.
 #         B-per, the same with the k faces of its cut block joined by 201 (face
 #         5 of (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither
-#         end is retired and the cut file lists neither face (a connection
-#         takes whole faces): the inviscid and viscous fluxes of connections
-#         between cut and whole cells of the cut block across a restart.
+#         end is retired and the cut file lists neither face (the set-up
+#         refuses a connection on a listed face): the inviscid and viscous
+#         fluxes of connections between cut and whole cells of the cut block
+#         across a restart.
 #===============================================================================
 set -uo pipefail
 
