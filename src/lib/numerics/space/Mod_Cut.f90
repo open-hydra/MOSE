@@ -857,7 +857,8 @@ contains
                                           'direction '//Int_Str(d) )
       ! the viscous flux (none between the two members of a group, which add their residuals); the side of L takes -Fv,
       ! the side of R +Fv, and the sums below add bflux to L and take it from R. A least-squares side: the viscous
-      ! variables of the cell (its holder) at its position; a regular side: its own at its centroid
+      ! variables of the cell (its holder) at its position; a regular side: its own at its centroid. The state of the
+      ! face, which the viscosity and the conductivity take: the two states of the convective flux at its centroid
       if ( model > 0 .and. .not. ( eL > 0 .and. eL == eR ) ) then
         if ( eL > 0 ) then
           mL = cb % band(eL) % m(:,1)
@@ -877,8 +878,7 @@ contains
           gvR = Regular_Visc_Gradient ( blk, Mi(cr(1), cr(2), cr(3)) % c, cr )
           xR = cb % bxo(:,n)
         end if
-        call Cut_Viscous_Flux ( blk % P(:, cl(1), cl(2), cl(3)), blk % P(:, cr(1), cr(2), cr(3)), &
-                                blk % Visc(:, mL(1), mL(2), mL(3)), blk % Visc(:, mR(1), mR(2), mR(3)), &
+        call Cut_Viscous_Flux ( PL, PR, blk % Visc(:, mL(1), mL(2), mL(3)), blk % Visc(:, mR(1), mR(2), mR(3)), &
                                 gvL, gvR, xL, xR, cb % bS(:,n), &
                                 0.5_R8 * ( blk % yn(cl(1), cl(2), cl(3)) + blk % yn(cr(1), cr(2), cr(3)) ), &
                                 0.5_R8 * ( blk % k_rough(cl(1), cl(2), cl(3)) + blk % k_rough(cr(1), cr(2), cr(3)) ), &
