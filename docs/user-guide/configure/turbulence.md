@@ -38,4 +38,5 @@ The options of the models are in `[MOSE-Turbulence]`:
 - In time-accurate RANS runs, the stiffness of the turbulence sources limits the time step with no parameter of its own, and SST or Wilcox 2006 may need a CFL ramp at the start. See [Time step](../advanced/time-step.md).
 - Multigrid FAS cycle: `cycle-turbulence` puts the RANS equations on the coarse levels. It is not allowed with the SSG/LRR models. See [Multigrid](../advanced/multigrid.md#fas-cycle).
 - Multirate stepping supports only `SA`, `SA-R` and `SST` (and `SA-RC`, `SST-RC` with `max-level = 0`). See [Multirate scope](../advanced/multirate.md#scope).
+- A cut-overlap mesh (boundary codes `105`, `106`) runs only `SA` among the models. See [Cut-overlap](../boundaries/connections.md#cut-overlap-105-106).
 - The theory and numerics of the models are in [Turbulence](../../theory/physics/turbulence/index.md) and [Turbulence numerics](../../theory/physics/turbulence/wall-quantities.md).

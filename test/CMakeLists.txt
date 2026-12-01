@@ -393,7 +393,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate: refused at set-up, Navier-Stokes runs")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA: refused at set-up, Navier-Stokes runs")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
