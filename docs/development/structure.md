@@ -435,7 +435,9 @@ and writes one cell per group, its holder, and nothing at a retired cell. Module
 | `Cut_Holder(domain, b, i, j, k, hb, hi, hj, hk)` | the cell that holds the state: the member of lowest (k, j, i) of a group, the cell itself otherwise; `hb = 0` for a retired cell |
 | `Cut_Group_Volume(domain, b, i, j, k)` | the volume the update divides by: of the group, the open volume of a cut cell in no group, the cell's volume otherwise |
 
-Without a cut file `Cut_Holder` gives the cell itself and `Cut_Group_Volume` its volume. Test `Cut.Publics`.
+Without a cut file `Cut_Holder` gives the cell itself and `Cut_Group_Volume` its volume. Both take the interior
+cells of a block of the rank only (`1 <= i, j, k <= dim`): on a cut-overlap mesh a ghost index reads `cut_class` and
+`cut_group` out of their bounds. Test `Cut.Publics`.
 
 ---
 

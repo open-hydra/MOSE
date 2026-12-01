@@ -9,13 +9,14 @@
 !> Cut_Group_Volume the cell's volume; once it is read, against the lines of CELLS read again by the program itself:
 !> 0 for a retired cell, the member of lowest (k, j, i) for both members of a group, the cell itself otherwise;
 !> the sum of the two members' volumes of CELLS for a member of a group, the open volume of CELLS for a cut cell in no
-!> group, the cell's volume otherwise (both exact). Otherwise the cut file is read and checked (Read_Cut_File) twice,
-!> the second reading giving the same, the least-squares cells are set up (Setup_Cut_Band), and every cell takes the
-!> exact value of a field at the position it stands for: the closed form of positions.txt (Cut_Cell_Position where
-!> the file is absent); the ghost cells of the owner across one face at the position extrapolated from the two cells
-!> next to them. The gas: one species of constant cp, viscosity and conductivity growing with the temperature (tables
-!> of one kelvin, linear between them). Then, on every piece and on every face of the cut cells and of the groups (the
-!> faces between two members of one group left out, the closed ones carry nothing):
+!> group, the cell's volume otherwise (both exact); it prints the number of groups whose two members are cut cells (the
+!> line " publics: <n> lines of CELLS, <g> groups, <c> of two cut cells"). Otherwise the cut file is read and checked
+!> (Read_Cut_File) twice, the second reading giving the same, the least-squares cells are set up (Setup_Cut_Band), and
+!> every cell takes the exact value of a field at the position it stands for: the closed form of positions.txt
+!> (Cut_Cell_Position where the file is absent); the ghost cells of the owner across one face at the position
+!> extrapolated from the two cells next to them. The gas: one species of constant cp, viscosity and conductivity
+!> growing with the temperature (tables of one kelvin, linear between them). Then, on every piece and on every face of
+!> the cut cells and of the groups (the faces between two members of one group left out, the closed ones carry nothing):
 !>   1. viscous flux of a linear velocity at uniform temperature, against tau . S (a constant stress tensor), within 1e-10
 !>      of |tau| |S| (the energy component: (tau . S) . u at the point where the flux takes its state, within 1e-10 of
 !>      |tau| |S| |u|);
@@ -331,7 +332,7 @@ contains
     logical, intent(in) :: cut
     integer, allocatable :: cb(:,:), cg(:), gid(:)
     real(R8), allocatable :: cv(:)
-    integer  :: u, n, q, b, i, j, k, h(4), e(4), m, mm, nchk
+    integer  :: u, n, q, b, i, j, k, h(4), e(4), m, mm, nchk, ncc
     real(R8) :: v, ve
     character(len=512) :: line
 
@@ -353,7 +354,13 @@ contains
       do q = 1, n
         if ( cg(q) > 0 .and. .not. any ( gid == cg(q) ) ) gid = [ gid, cg(q) ]
       end do
-      write(*,'(A,I0,A,I0,A)') ' publics: ', n, ' lines of CELLS, ', size(gid), ' groups'
+      ! the groups whose two members are cut cells (class 1)
+      ncc = 0
+      do q = 1, size(gid)
+        if ( count ( cg == gid(q) .and. cb(5, :) == 1 ) == 2 ) ncc = ncc + 1
+      end do
+      write(*,'(A,I0,A,I0,A,I0,A)') ' publics: ', n, ' lines of CELLS, ', size(gid), ' groups, ', ncc, &
+        ' of two cut cells'
     end if
     do b = 1, domain % nb
       do k = 1, domain % blk(b) % dim(3)
