@@ -8,7 +8,13 @@
 #  pressure at rest (on D about a point of the wedge's mid-plane).
 #  - Ten time-accurate RK3 steps with the conservative update: the relative
 #    drift of the total mass and energy (each cell's open volume, the retired
-#    cells left out) at most 4.5e-14, the solution finite.
+#    cells left out) at most 4.5e-14, the solution finite. The drift is the
+#    round-off of the update; the largest is that of A20 at level 2 (mass),
+#    1.79e-14 with ifx 2023.1 (RELEASE) and 1.83e-14 with gfortran 12
+#    (TESTING), every other deck 5.3e-15 or less (gfortran): two compilers and
+#    two optimisation levels move the largest by 2 %, the bound leaves 2.5
+#    times it. A defect of the fluxes moves it by orders of magnitude (one side
+#    of the band faces dropped: 5e-2).
 #  - One residual (a steady forward-Euler step) of the same state:
 #    |sum R V| / sum |R V| of mass and energy at most 2.6e-14 (each flux leaves
 #    one cell and enters the other; the walls carry no mass or energy).
