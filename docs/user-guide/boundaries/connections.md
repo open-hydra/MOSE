@@ -101,6 +101,7 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: <prefix>cut.txt: the face between cell (<b>, <i>, <j>, <k>) and the retired cell (<b>, <i>, <j>, <k>) is listed open in FACES: a face of a retired cell is closed
 [ERROR] MOSE: <prefix>cut.txt: cell (<b>, <i>, <j>, <k>) is neither cut nor retired but has a face to the retired cell (<b>, <i>, <j>, <k>) (an internal wall: the cut misses it)
 [ERROR] MOSE: <prefix>bc.txt record <n> (<101 or 201>) joins the retired cell (<b>, <i>, <j>, <k>): the faces of a connection lie outside the owner
+[ERROR] MOSE: <prefix>bc.txt record <n> (200) joins the cell (<b>, <i>, <j>, <k>) to the retired cell (<b>, <i>, <j>, <k>) across the k faces of a 3-D mesh: a retired cell takes no flux
 [ERROR] MOSE: cut-overlap: the least-squares stencil of cell (<b>, <i>, <j>, <k>) does not span three directions
 ```
 

@@ -9,7 +9,7 @@ module MOSE_Mod_Cut
   implicit none
   private
 
-  public :: Setup_Cut
+  public :: Setup_Cut, Check_Connections
   public :: Cut_Band_Fluxes, Cut_Piece_Fluxes, Cut_Piece_Residual_H, Cut_Piece_Residual_G
   public :: Cut_Group_Residuals, Cut_Group_Smoothed, Cut_Group_Ur, Cut_Cell_dt, Cut_Summary
 
@@ -79,19 +79,37 @@ contains
 
   !> The connection and periodic records (101, 201) on a retired cell, on either side: the flux of a connection is
   !> computed once and given to both records, and a retired cell takes none, so the other side's share would be lost.
-  !> The faces of a connection lie outside every owner (the preprocessor refuses it too); the set-up stops on one.
+  !> The faces of a connection lie outside every owner (the preprocessor refuses it too); the set-up stops on one. On a
+  !> 3-D mesh a 200 face joins its cell to the cell next to the opposite k face of the block (a sector turned by its
+  !> angle, or translated), and the record of face 6 computes the flux of the pair once and gives it to both cells: a
+  !> retired cell on one side only would leave the other cell's face without its flux or its share lost; the set-up stops
+  !> on it too (two retired cells take none).
   subroutine Check_Connections ( domain, bcname, msg )
     use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: ndir
     implicit none
     type(MOSE_domain_type), intent(in)         :: domain
     character(len=*), intent(in)               :: bcname
     character(len=:), allocatable, intent(out) :: msg
     ! Local
-    integer :: r, side, c(4)
+    integer :: r, side, c(4), o(4)
 
     msg = ''
     do r = 1, domain % nbound
       associate ( bc => domain % bc(r) )
+        if ( bc % type == 200 ) then
+          if ( ndir /= 3 .or. bc % b < 1 .or. bc % b > domain % nb ) cycle
+          c = [ bc % b, bc % i, bc % j, bc % k ]
+          o = [ bc % b, bc % i, bc % j, domain % blk(bc % b) % dim(3) - bc % k + 1 ]
+          if ( Retired ( c ) .eqv. Retired ( o ) ) cycle
+          if ( Retired ( c ) ) then
+            o = c
+            c(4) = domain % blk(bc % b) % dim(3) - bc % k + 1
+          end if
+          msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (200) joins the cell '//Cell_Str(c)// &
+                ' to the retired cell '//Cell_Str(o)//' across the k faces of a 3-D mesh: a retired cell takes no flux'
+          return
+        end if
         if ( bc % type /= 101 .and. bc % type /= 201 ) cycle
         do side = 1, 2
           if ( side == 1 ) then
@@ -99,17 +117,31 @@ contains
           else
             c = [ bc % bs, bc % is, bc % js, bc % ks ]
           end if
-          if ( c(1) < 1 .or. c(1) > domain % nb ) cycle
-          if ( .not. allocated ( domain % blk(c(1)) % cut_class ) ) cycle
-          if ( any ( c(2:4) < 1 ) .or. any ( c(2:4) > domain % blk(c(1)) % dim ) ) cycle
-          if ( domain % blk(c(1)) % cut_class(c(2), c(3), c(4)) /= 2 ) cycle
+          if ( .not. Retired ( c ) ) cycle
           msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') joins the retired '// &
-                'cell ('//Int_Str(c(1))//', '//Int_Str(c(2))//', '//Int_Str(c(3))//', '//Int_Str(c(4))//'): the '// &
-                'faces of a connection lie outside the owner'
+                'cell '//Cell_Str(c)//': the faces of a connection lie outside the owner'
           return
         end do
       end associate
     end do
+
+  contains
+
+    !> The cell (b, i, j, k) = c4 is a retired cell (.false. outside the cells of the mesh)
+    logical function Retired ( c4 )
+      integer, intent(in) :: c4(4)
+      Retired = .false.
+      if ( c4(1) < 1 .or. c4(1) > domain % nb ) return
+      if ( .not. allocated ( domain % blk(c4(1)) % cut_class ) ) return
+      if ( any ( c4(2:4) < 1 ) .or. any ( c4(2:4) > domain % blk(c4(1)) % dim ) ) return
+      Retired = domain % blk(c4(1)) % cut_class(c4(2), c4(3), c4(4)) == 2
+    end function Retired
+
+    function Cell_Str ( c4 ) result ( str )
+      integer, intent(in) :: c4(4)
+      character(len=:), allocatable :: str
+      str = '('//Int_Str(c4(1))//', '//Int_Str(c4(2))//', '//Int_Str(c4(3))//', '//Int_Str(c4(4))//')'
+    end function Cell_Str
 
   end subroutine Check_Connections
 

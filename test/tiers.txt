@@ -22,6 +22,7 @@ Connections.SectorRadial     light   0.1
 Connections.SectorViscous    light   1.9
 Conservation                 light   1.3
 Cut.CellCentroid             light   -
+Cut.Connections              light   -
 Cut.KnownAnswer              light   -
 Cut.FileChecks               light   -
 Cut.Publics                  light   -
