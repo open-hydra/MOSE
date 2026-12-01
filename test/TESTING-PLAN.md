@@ -82,7 +82,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
-| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube and a chimera case | 1.2 |
+| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and two cut-overlap decks | 1.2 |
 | `Restart` | identity | split run plus restart equals the straight run, every format, probes | 1.6 |
 | `Restart.Counters` | identity | a restart carries every counter: numbered outputs, histories, probes | 4.2 |
 | `TimeIntegration.TimeControl` | order | second order in time with a time-dependent inlet, time tables, stop rules | 3.2 |
@@ -136,7 +136,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Positivity` | robustness | no negative nu~, k or omega after a stage with levels | 2.5 |
 | `Multirate.Trace` | exact | stage sequence of one macro step against the reference recursion | 0.4 |
 
-#### Medium: 5 s to 100 s (52 tests, 15 min)
+#### Medium: 5 s to 100 s (56 tests, 15 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
@@ -165,6 +165,10 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `InputChecks.RuntimeInput` | contract | input.ini read again during a run: errors, fixed keys, warn and stop | 24 |
 | `ViscousPatch.ViscousLinearPatch` | exact | patch test of the viscous fluxes: linear fields on any mesh | 6.2 |
 | `ViscousPatch.ViscousWallPatch` | exact | patch test next to walls of prescribed temperature | 12 |
+| `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one | - |
+| `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it | - |
+| `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes: mass and energy conserved to round-off over ten RK3 steps | - |
+| `Cut.SmallCells` | robustness | a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps | - |
 | `Multirate.OneLevel` | identity | one level equals the single-rate step, bit for bit, on 33 configurations | 53 |
 | `Multirate.Threads` | identity | 1 against 3 and 4 threads, bit for bit | 60 |
 | `Multirate.Blocks` | identity | equal levels across block faces, one block equals three | 5.1 |
@@ -193,12 +197,13 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Hybrid` | identity, MPI | multirate on MPI ranks and threads: same bits as 1x1, timers | - |
 | `Multirate.RestartHybrid` | identity, MPI | multirate exact restart on 2 ranks x 2 threads | - |
 
-#### Heavy: 100 s and more, local (8 tests, 18 min)
+#### Heavy: 100 s and more, local (9 tests, 18 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
 | `MMSViscous` | order | viscous operator, manufactured solution: order of accuracy | 131 |
 | `FlatPlateLaminar.FAS` | reference | laminar flat plate to convergence, FAS cycle at its defaults and grid sequencing: skin friction within 2.5 % RMS of Blasius and within 0.5 % RMS of each other, residual 1e-7 in at most half the iterations | - |
+| `Cut.Steady` | invariant | steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor | - |
 | `Multirate.Conservation` | invariant | mass, momentum and energy conserved with levels, diffusive, turbulence, mixture | 154 |
 | `Multirate.Restart` | identity | exact restart and output instants with levels | 115 |
 | `Multirate.Order` | order | temporal order with levels: waves, vortex, plate, hot square, wall, SA, SST | 159 |
@@ -225,6 +230,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |
+| Cut-overlap meshes (105, 106) | ◐ | the cut file and its checks: `Cut.FileChecks`, `InputChecks.CutOverlap`; fluxes of pieces and open faces: `Cut.CellCentroid`, `Cut.KnownAnswer`; on decks written by ATLAS: free stream and the step of the cut `Cut.FreeStream`, a linear contact `Cut.LinearContact`, conservation `Cut.Conservation`, cells open by 1e-6 `Cut.SmallCells`, a steady flow `Cut.Steady`; 1 against 4 threads `OpenMPEquiv`; the refusal of more than one rank `MPICutOverlapRanks` | viscous fluxes, grid levels and MPI ranks (refused at set-up) |
 | Axisymmetric wedge, rotational periodicity | ☑ | `WedgeAxisStep`, `Connections.SectorRadial`, `.SectorViscous` | — |
 | Multirate integrator | ☑ | the `Multirate.*` tests: identity, conservation, order, shocks, restart, input, MPI | — |
 | Multigrid cycle (FAS) | ◐ | `cycle = none` with the other keys set is the solver without the cycle: `TimeIntegration.MultigridNoneInert`; the cycle from `cycle-start` and the RANS equations in it from `cycle-turbulence-start`: `TimeIntegration.MultigridStart`; restart and ranks × threads with the cycle: `Restart.Counters`, `MPIBitIdentity`; a cycle that cannot work stops, at the set-up and at a reading of `input.ini`, and the grid level in the shell line: `TimeIntegration.MultigridChecks`; the same converged skin friction as the grid sequencing on the laminar flat plate, both within the tolerance of Blasius, in at most half the iterations: `FlatPlateLaminar.FAS` | the convergence of the cycle on the RANS cases (measured outside ctest: V&V page Multigrid Cycles (FAS)) |

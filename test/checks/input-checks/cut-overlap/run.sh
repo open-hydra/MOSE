@@ -75,6 +75,12 @@
 #    30. the first 105 record written as an extrapolated face (400)
 #                                                -> its first piece "is not a
 #                                                   105 record".
+#  Leg (the wedge D of test/checks/cut-overlap/decks at level 1, one cell
+#  thick):
+#    31. the cut block's wedge faces (200) written as extrapolated (400): no
+#        cell across them in a least-squares stencil
+#                                                -> "does not span three
+#                                                   directions".
 #===============================================================================
 set -uo pipefail
 
@@ -365,6 +371,16 @@ echo '[ERROR] MOSE: bc.txt record 1 (201) joins the retired cell (1, 1, 1, 1): t
 first105() {
   awk 'NF == 6 { n++ } NF == 6 && $6 == 105 { print n; exit }' "legs/$1/INPUT/bc.txt"
 }
+# the wedge one cell thick, the 200 faces of the cut block written as 400; the first least-squares cell of G (the
+# lowest (k, j, i): its first band cell, regions.txt) stops it
+( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+  mkcase "$HERE/legs/flatwedge" D 1 extrapolation uniform res ) > /dev/null
+awk 'NF == 6 && $1 == 1 && $6 == 200 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 400; next } { print }' \
+  legs/flatwedge/INPUT/bc.txt > legs/flatwedge/bc.tmp
+mv legs/flatwedge/bc.tmp legs/flatwedge/INPUT/bc.txt
+ini legs/flatwedge/input.ini RK3 euler
+echo '[ERROR] MOSE: cut-overlap: the least-squares stencil of cell (1, 6, 2, 1) does not span three directions' \
+  > legs/flatwedge/expected.txt
 pair weights105
 awk 'f == 2 { printf "%s%24.16E\n", substr($0, 1, 32), 0.5; f = 3; next }
      f == 1 { f = 2 } NF == 6 && $6 == 105 && f == 0 { f = 1 } { print }' legs/weights105/INPUT/bc.txt > legs/weights105/bc.tmp
@@ -462,6 +478,7 @@ refused_as unlisted;          verdict unlisted $? "a closed face of a retired ce
 refused_as connection;        verdict connection $? "a periodic record on a retired cell: refused"
 refused_as weights105;        verdict weights105 $? "a 105 ghost layer whose weights sum to 0.5: refused"
 refused_as weightsret;        verdict weightsret $? "a negative weight of a retired cell: refused ($(< legs/weightsret/expected.txt))"
+refused_as flatwedge;         verdict flatwedge $? "a wedge one cell thick without its 200 faces: refused ($(< legs/flatwedge/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 

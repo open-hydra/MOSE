@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""The measures and verdicts of the cut-overlap gates, from case folders of make_deck.py run by MOSE (regions.txt,
+INPUT/ic.tec, INPUT/cut.txt, OUTPUT/diagnostic.tec or field.tec, run.log). Each mode prints its figures and a line
+"[ok  ]" or "[FAIL]" per verdict; the exit status is 1 when a verdict fails.
+
+usage: check_cut.py <mode> <case>... [options]
+  freestream <case>...     one residual of a uniform state (rest or a uniform flow): per region, max over the cells of
+                           |R_q| V_upd / (F_q h^2) of each conserved q, F_q the scale of q's flux in the state; for a
+                           closed cell R = F . (sum of its outward area vectors) / V_upd, so this is the closure defect
+                           of the cell in units of h^2. Bound 3.7e-12, every region. At rest also the step ratio below.
+  contact <case>...        one residual of a linear density carried by a uniform flow at uniform pressure:
+                           |d rho/dt + u . grad rho| / |u . grad rho| per region, over the cells two or more from the
+                           outer faces of G (closer, the extrapolated faces' zero gradient enters the stencils). Exact
+                           part (G regular, G band, H inner) bound 6e-11; band part (G cut, G grouped, H layers 1-2)
+                           bound 0.25: the fills of the 105 ghosts are convex blends, first order where a donor is
+                           dropped.
+  drift <tol> <case>...    the run's totals of mass and energy (own open volumes, retired cells left out) against
+                           INPUT/ic.tec: relative drift bound <tol>, the solution finite.
+  drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
+                           mass and energy), the one block finite too.
+  finite <case>...         the solution finite.
+  rsum <tol> <case>...     one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound <tol>.
+  order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
+                           against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
+                           region of the pair and of the one block in the same cells of G (G regular) or in its cells
+                           inside H (the other regions); with <bound>, the ratio pair / one block of every region at
+                           most <bound>.
+
+The step ratio (freestream, at rest): the smallest step of the groups and of the cut cells in no group, each against the
+smallest step of the regular cells of the same block (G regular and G band), at least 0.35. Why 0.35: at rest every face
+carries the sound speed c, so a cell's step is cfl 2 V / (c times the area of its faces and pieces). A regular cube of
+side h has 2 h^3 / (6 h^2). A cut cell in no group keeps at least half its volume (below one half it is grouped); its
+faces keep at most their whole area, 6 h^2, and one plane of the owner's boundary crosses it in at most sqrt(3) h^2 of
+pieces; so its step is at least 0.5 x 6 / (6 + sqrt(3)) = 0.39 of the regular one. A group holds at least the volume of
+one whole cell under at most ten faces plus the pieces, 6 / (10 + sqrt(3)) = 0.51. The smallest step sets the step of
+a time-accurate run: the bound keeps the cut from dividing it by more than about three. A cell at an edge or a corner
+of the owner is crossed by two or three of its planes, where the same argument gives less (0.32 for two): printed with
+the minimum are the area of the pieces of the cell that sets it and the number of faces of the owner they lie on.
+Standard library only.
+"""
+import math
+import os
+import sys
+
+RU, W, CP = 8314.46261815324, 28.970418, 1004.5     # test/common/Air (constant cp)
+RG = RU / W
+GAMMA = CP / (CP - RG)
+EXACT = {'contact': -(60.0 * 1.1 + 30.0 * (-0.7) + 15.0 * 0.5), 'contact-x': -(60.0 * 1.1)}
+fails = 0
+
+
+def verdict(ok, text):
+    global fails
+    print('  [%s] %s' % ('ok  ' if ok else 'FAIL', text))
+    if not ok:
+        fails += 1
+
+
+def read_tec(path):
+    with open(path) as f:
+        lines = f.read().split('\n')
+    names = lines[0].split('=', 1)[1].replace('"', ' ').split()
+    zones, cur = [], None
+    for l in lines[1:]:
+        s = l.strip()
+        if s.startswith('ZONE'):
+            dims = {}
+            for key in ('I', 'J', 'K'):
+                dims[key] = int(s.split(' %s=' % key)[1].split(',')[0]) if (' %s=' % key) in s else \
+                    int(s.split('%s=' % key)[1].split(',')[0])
+            cur = [dims, []]
+            zones.append(cur)
+        elif s and cur is not None and (s[0].isdigit() or s[0] in '+-.' or s[:3].lower() in ('nan', 'inf')):
+            cur[1].extend(s.split())
+    out = {}
+    for b, (d, toks) in enumerate(zones, 1):
+        ni, nj, nk = d['I'], d['J'], d['K']
+        nn, nc = ni * nj * nk, (ni - 1) * (nj - 1) * (nk - 1)
+        vals = [float(v) for v in toks]
+        pos = 3 * nn
+        var = {}
+        for nm in names[3:]:
+            var[nm] = vals[pos:pos + nc]
+            pos += nc
+        for k in range(nk - 1):
+            for j in range(nj - 1):
+                for i in range(ni - 1):
+                    n = i + (ni - 1) * (j + (nj - 1) * k)
+                    out[(b, i + 1, j + 1, k + 1)] = {v: var[v][n] for v in var}
+    return out, names[3:]
+
+
+def regions(folder):
+    reg, geo = {}, {}
+    state = None
+    with open(os.path.join(folder, 'regions.txt')) as f:
+        for l in f:
+            if l.startswith('#'):
+                state = l.split('state')[1].split()[0]
+                continue
+            a, b = l.rstrip('\n').split('|')
+            t = a.split()
+            key = (int(t[0]), int(t[1]), int(t[2]), int(t[3]))
+            reg[key] = ' '.join(t[4:])
+            v = [float(x) for x in b.split()]
+            geo[key] = {'vu': v[0], 'vo': v[1], 'h': v[2], 'x': v[3:6]}
+    return reg, geo, state
+
+
+def rho_name(names):
+    for n in names:
+        if n in ('rho', 'rho1', 'rho(1)'):
+            return n
+    return names[0]
+
+
+def pieces(folder):
+    """per cut cell its pieces (count, area, the faces of H they lie on), and the members of each group per member"""
+    L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+    npc, gid = {}, {}
+    i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        if int(t[5]) > 0:
+            gid.setdefault(int(t[5]), []).append(tuple(int(v) for v in t[:4]))
+    i = next(n for n, l in enumerate(L) if l.startswith('PIECES'))
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        g = tuple(int(v) for v in t[5:9])
+        a = math.sqrt(sum(float(v) ** 2 for v in t[9:12]))
+        c, s, f = npc.get(g, (0, 0.0, set()))
+        npc[g] = (c + 1, s + a, f | {(int(t[0]), int(t[4]))})
+    return npc, {c: m for m in gid.values() for c in m}
+
+
+def one_residual(folder, contact):
+    reg, geo, state = regions(folder)
+    cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+    ic, _ = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+    s0 = ic[(1, 1, 1, 1)]
+    rho, u, p = s0['rho1'], [s0['u'], s0['v'], s0['w']], s0['p']
+    c = math.sqrt(GAMMA * p / rho)
+    um = math.sqrt(sum(x * x for x in u))
+    E = p / (GAMMA - 1.0) + 0.5 * rho * um ** 2
+    scale = {'mass': rho * (um + c), 'mom': p + rho * um ** 2, 'energy': (E + p) * (um + c)}
+    cons = [n for n in names if n not in ('dt', 'beta')]
+    rn = rho_name(cons)
+    worst, dts = {}, {}
+    for kk, val in cv.items():
+        r = reg[kk]
+        if r.startswith('G retired'):
+            continue
+        dt = val['dt']
+        dts.setdefault(r.split(' (side')[0], []).append((dt, kk))
+        for n in cons:
+            rate = val[n] / dt
+            if contact:
+                if n != rn:
+                    continue
+                e = abs(rate - EXACT[state]) / abs(EXACT[state])
+            else:
+                q = 'mass' if n == rn else ('energy' if n.lower() in ('rhoe', 'rho_e', 'e') else 'mom')
+                e = abs(rate) * geo[kk]['vu'] / (scale[q] * geo[kk]['h'] ** 2)
+            key = (r, n)
+            if key not in worst or e > worst[key][0]:
+                worst[key] = (e, kk)
+    return worst, dts, state, geo
+
+
+def freestream(folders):
+    for folder in folders:
+        worst, dts, state, geo = one_residual(folder, False)
+        name = os.path.basename(os.path.normpath(folder))
+        w = max(worst.values())
+        verdict(w[0] <= 3.7e-12, '%s, %s: max |R| V / (F h^2) = %.2e at %s (bound 3.7e-12)' % (name, state, w[0], w[1]))
+        if state != 'uniform':
+            continue
+        regular = [v for r in dts if r in ('G regular', 'G band') for v in dts[r]]
+        npc, grp = pieces(folder)
+        for r in ('G grouped', 'G cut'):
+            if r not in dts:
+                continue
+            dt, kk = min(dts[r])
+            cells = grp.get(kk, [kk])
+            area = sum(npc.get(c, (0, 0.0, set()))[1] for c in cells)
+            faces = set().union(*[npc.get(c, (0, 0.0, set()))[2] for c in cells])
+            ratio = dt / min(regular)[0]
+            verdict(ratio >= 0.35, '%s: smallest step of %s / smallest regular step = %.4f at %s (pieces %.3f h^2 on %d '
+                    'faces of H) (bound 0.35)' % (name, 'the groups' if r == 'G grouped' else 'the cut cells in no group',
+                                                 ratio, kk, area / geo[kk]['h'] ** 2, len(faces)))
+
+
+def contact(folders):
+    for folder in folders:
+        worst, _, state, _ = one_residual(folder, True)
+        name = os.path.basename(os.path.normpath(folder))
+        part = {'exact': [], 'band': []}
+        for (r, _), (e, kk) in worst.items():
+            if '(side 0)' in r or '(side 1)' in r:
+                continue
+            base = r.split(' (')[0]
+            if base in ('G regular', 'G band', 'H inner'):
+                part['exact'].append((e, kk, r))
+            elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
+                part['band'].append((e, kk, r))
+        for p, bound in (('exact', 6e-11), ('band', 0.25)):
+            e, kk, r = max(part[p])
+            verdict(e <= bound, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, bound))
+
+
+def totals(cv, reg, geo, rn):
+    m = en = 0.0
+    for kk, val in cv.items():
+        if reg[kk].startswith('G retired'):
+            continue
+        rho = val[rn]
+        u2 = val['u'] ** 2 + val['v'] ** 2 + val['w'] ** 2
+        m += rho * geo[kk]['vo']
+        en += (val['p'] / (GAMMA - 1.0) + 0.5 * rho * u2) * geo[kk]['vo']
+    return m, en
+
+
+def finite_field(folder):
+    fi, n1 = read_tec(os.path.join(folder, 'OUTPUT', 'field.tec'))
+    return fi, n1, bool(fi) and all(math.isfinite(v) for val in fi.values() for v in val.values())
+
+
+def drift(tol, folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+        fi, n1, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        m0, e0 = totals(ic, reg, geo, rho_name(n0))
+        m1, e1 = totals(fi, reg, geo, rho_name(n1))
+        for q, a, b in (('mass', m0, m1), ('energy', e0, e1)):
+            d = abs(b - a) / a
+            verdict(d <= tol, '%s: relative drift of the total %s %.2e (bound %g)' % (name, q, d, tol))
+
+
+def drift_of(folder):
+    reg, geo, _ = regions(folder)
+    ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+    fi, n1, fin = finite_field(folder)
+    if not fin:
+        return None
+    m0, e0 = totals(ic, reg, geo, rho_name(n0))
+    m1, e1 = totals(fi, reg, geo, rho_name(n1))
+    return max(abs(m1 - m0) / m0, abs(e1 - e0) / e0)
+
+
+def drift_vs(factor, one, folder):
+    d1 = drift_of(one)
+    verdict(d1 is not None, '%s: the one block is finite, drift %s' % (
+        os.path.basename(os.path.normpath(one)), '%.2e' % d1 if d1 is not None else '-'))
+    if d1 is not None:
+        drift(factor * d1, [folder])
+
+
+def finite(folders):
+    for folder in folders:
+        verdict(finite_field(folder)[2], '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
+
+
+def rsum(tol, folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+        rn = rho_name(names)
+        for n in [q for q in names if q == rn or q.lower() in ('rhoe', 'rho_e', 'e')]:
+            s = a = 0.0
+            for kk, val in cv.items():
+                if reg[kk].startswith('G retired') or val['dt'] == 0.0:
+                    continue
+                r = val[n] / val['dt'] * geo[kk]['vo']
+                s += r
+                a += abs(r)
+            d = abs(s) / a if a > 0 else 0.0
+            verdict(d <= tol, '%s: |sum R V| / sum |R V| of %s = %.2e (bound %g)' % (name, n, d, tol))
+
+
+# ---------------------------------------------------------------- the vortex tube (make_deck.py's vortexo state)
+def vortex_rho(x, t):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    return make_deck.vortex(x, t, 0.5, 0.5, True)[0]
+
+
+def final_time(folder):
+    t = None
+    for l in open(os.path.join(folder, 'run.log')):
+        if 'Iter =' in l and 'Time =' in l:
+            t = float(l.split('Time =')[1].split('|')[0])
+    return t
+
+
+def errors(folder):
+    reg, geo, _ = regions(folder)
+    cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'field.tec'))
+    rn = rho_name(names)
+    t = final_time(folder)
+    return reg, geo, {k: (abs(v[rn] - vortex_rho(geo[k]['x'], t)), geo[k]['vo']) for k, v in cv.items()
+                      if not reg[k].startswith('G retired')}, t
+
+
+def inside_H(x, r):
+    """x inside the rotated box H of A20 at level r"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck as md
+    h = 1.0 / (12 * r)
+    c = [0.5137, 0.4871, 0.5063]
+    nH = [max(2, md.rnd(L / (0.8 * h))) for L in (0.5, 0.4, 0.4)]
+    L = [nH[a] * 0.8 * h for a in range(3)]
+    R = md.rotation(*[a * (md.PI / 180.0) for a in (20.0, 15.0, 10.0)])
+    d = [x[a] - c[a] for a in range(3)]
+    loc = [sum(R[b][a] * d[b] for b in range(3)) for a in range(3)]
+    return all(abs(loc[a]) <= L[a] / 2.0 for a in range(3))
+
+
+def l1(items):
+    v = sum(w for _, w in items)
+    return sum(e * w for e, w in items) / v if v > 0 else float('nan')
+
+
+def order(pair, one, r, bound):
+    reg, geo, ep, tp = errors(pair)
+    _, geo1, e1, t1 = errors(one)
+    print('  r = %d: final times %.10e (pair), %.10e (one block)' % (r, tp, t1))
+    oneH = l1([e1[k] for k in e1 if inside_H(geo1[k]['x'], r)])
+    for name, f in (('G regular', lambda q: q.startswith('G regular')), ('G band', lambda q: q.startswith('G band')),
+                    ('G cut+grouped', lambda q: q.startswith('G cut') or q.startswith('G grouped')),
+                    ('H', lambda q: q.startswith('H'))):
+        keys = [k for k in ep if f(reg[k])]
+        pe = l1([ep[k] for k in keys])
+        ref = l1([e1[k] for k in keys if k[0] == 1 and k in e1]) if name == 'G regular' else oneH
+        text = 'r = %d, %-13s L1 %.4e, one block %.4e, ratio %.3f' % (r, name, pe, ref, pe / ref)
+        if bound is None:
+            print('  ' + text)
+        else:
+            verdict(pe / ref <= bound, text + ' (bound %g)' % bound)
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if not a:
+        raise SystemExit(__doc__)
+    mode = a[0]
+    if mode == 'freestream':
+        freestream(a[1:])
+    elif mode == 'contact':
+        contact(a[1:])
+    elif mode == 'drift':
+        drift(float(a[1]), a[2:])
+    elif mode == 'drift-vs':
+        drift_vs(float(a[1]), a[2], a[3])
+    elif mode == 'finite':
+        finite(a[1:])
+    elif mode == 'rsum':
+        rsum(float(a[1]), a[2:])
+    elif mode == 'order':
+        order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
+    else:
+        raise SystemExit(__doc__)
+    sys.exit(1 if fails else 0)
