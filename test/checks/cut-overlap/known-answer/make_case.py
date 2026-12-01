@@ -1,9 +1,9 @@
 """Inputs of the Cut.KnownAnswer test: a cut-overlap pair whose geometry is known in closed form.
 
 Block 1 (G, the cut block) is the cube [0, 1]^3 in N^3 cubic cells; block 2 (H, the owner) is the cube [LO, HI]^3 in NH^3
-cubic cells, inside G, finer than it (h_H / h_G = 0.64 for the default box). Every face is plane and parallel to two axes, so the open volume
-of a cell of G, its open faces and the pieces (the part of a boundary face of H inside a cell of G) are products of
-intervals. The script writes, as the preprocessor writes them:
+cubic cells, inside G, finer than it (h_H / h_G = 0.64 for the default box). Every face is plane and parallel to two axes,
+so the open volume of a cell of G, its open faces and the pieces (the part of a boundary face of H inside a cell of G) are
+products of intervals. The script writes, as the preprocessor writes them:
   INPUT/ic.tec   the two blocks (nodes; a uniform state, which the check replaces);
   INPUT/bc.txt   the faces of G extrapolated (400), those of H cut-overlap (105), each ghost cell of H with one donor, the
                  cell of G that contains its centre, or the nearest one (a group by its holder), weight 1;

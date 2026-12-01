@@ -315,6 +315,21 @@ contains
           close ( u )
           return
         end if
+        ! not a retired cell (filled in the same pass, by another thread) nor a ghost cell of the cut block (filled
+        ! from the retired cells, after them)
+        if ( m == 0 ) then
+          if ( domain % blk(ia(6)) % cut_class(ia(7), ia(8), ia(9)) == 2 ) then
+            msg = '[ERROR] MOSE: '//name//' retired cell '//Cell_Str(ia(1:4))//': donor '//Cell_Str(ia(6:9))// &
+                  ' is a retired cell'
+            close ( u )
+            return
+          end if
+        else if ( ia(6) == ia(1) ) then
+          msg = '[ERROR] MOSE: '//name//' retired cell '//Cell_Str(ia(1:4))//': donor '//Cell_Str(ia(6:9))// &
+                ' is a ghost cell of the cut block'
+          close ( u )
+          return
+        end if
         domain % cut % ret(r) % donor(q,:) = ia(6:9)
         domain % cut % ret(r) % w(q) = w
       end do
