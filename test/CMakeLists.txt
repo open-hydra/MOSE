@@ -450,6 +450,8 @@ add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
 add_fortran_executable(diffusive_flux_check unit/diffusive_flux_check.f90)
 add_fortran_executable(exact_riemann_flux_check unit/exact_riemann_flux_check.f90)
+add_fortran_executable(cell_centroid_check unit/cell_centroid_check.f90)
+add_fortran_executable(cut_known_answer_check unit/cut_known_answer_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -503,6 +505,15 @@ mose_test(ExactRiemannFlux
     COMMAND exact_riemann_flux_check
     KIND unit  LABELS numerics unit
     DESC "exact Riemann solver: flux of the exact face state on every branch with tangential velocities, Galilean shift along the face")
+mose_test(Cut.CellCentroid
+    COMMAND cell_centroid_check
+    KIND unit  LABELS numerics unit
+    DESC "position of a whole cell of a cut-overlap mesh: the 24-tetrahedron centroid and volume of four pinned cells")
+mose_test(Cut.KnownAnswer
+    DIR checks/cut-overlap/known-answer
+    KIND exact  LABELS numerics unit 3D
+    ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
+    DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy
