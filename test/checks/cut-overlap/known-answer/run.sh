@@ -11,6 +11,9 @@
 #  within 1e-10, the convective flux of a contact within 1e-12, the closure of
 #  every cut cell through the convective flux of a uniform state within
 #  1e-12 h^2; a quadratic velocity must miss by more than 1e-6 (a control).
+#  Then the same checks on the deck A20 at level 1 of ATLAS
+#  (test/checks/cut-overlap/decks: the owner rotated in the cube), its cells at
+#  the positions MOSE computes.
 #  The program: test/unit/cut_known_answer_check.f90 (MOSE_CUT_CHECK_BIN, set
 #  by ctest; by hand: build/test/cut_known_answer_check).
 #===============================================================================
@@ -24,4 +27,8 @@ ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
 
 python3 -B make_case.py || exit 1
-"$BIN" INPUT
+"$BIN" INPUT || exit 1
+
+rm -rf A20
+python3 -B ../decks/make_deck.py case A20 1 extrapolation uniform A20 > /dev/null || exit 1
+"$BIN" A20/INPUT

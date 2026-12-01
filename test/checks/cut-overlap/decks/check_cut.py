@@ -34,6 +34,15 @@ usage: check_cut.py <mode> <case>... [options]
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
   rsum <tol> <case>...     one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound <tol>.
+  viscous <exact> <band> <ns case> <euler case> [<ns case> <euler case>...]
+                           one residual of the state linvel (a uniform viscous stress tau) with Navier-Stokes and with
+                           the Euler equations: the viscous part of each cell's momentum residual, the difference of the
+                           two, is tau . (sum of its outward area vectors), zero for a closed cell. Per region, max over
+                           the cells two or more from the outer faces of G of |R_v| V_upd / (|tau| h^2) (|tau| the
+                           Frobenius norm, mu of the case's transport table at the temperature of the state). Bound
+                           <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
+                           ghost cells of the 105 faces, convex blends, not exact for a linear field), <exact> in every
+                           other region (the pieces and the open faces of the cut cells and groups among them).
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -372,6 +381,55 @@ def rsum(tol, folders):
             verdict(d <= tol, '%s: |sum R V| / sum |R V| of %s = %.2e (bound %g)' % (name, n, d, tol))
 
 
+def mu_of(folder, T):
+    """the viscosity of the transport table of a case at T, linear between its rows"""
+    rows = []
+    with open(os.path.join(folder, 'INPUT', 'transport.dat')) as f:
+        for l in f:
+            t = l.split()
+            if len(t) == 3:
+                try:
+                    rows.append((float(t[0]), float(t[1])))
+                except ValueError:
+                    pass
+    for (t0, m0), (t1, m1) in zip(rows, rows[1:]):
+        if t0 <= T <= t1:
+            return m0 + (m1 - m0) * (T - t0) / (t1 - t0)
+    raise SystemExit('the temperature %g is outside the transport table of %s' % (T, folder))
+
+
+def viscous(exact, band, pairs):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    A = make_deck.LINVEL_GRAD
+    for ns, eu in pairs:
+        name = os.path.basename(os.path.normpath(ns))
+        reg, geo, _ = regions(ns)
+        cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
+        ce, _ = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))
+        ic, n0 = read_tec(os.path.join(ns, 'INPUT', 'ic.tec'))
+        s0 = ic[(1, 1, 1, 1)]
+        mu = mu_of(ns, s0['p'] / (s0[rho_name(n0)] * RG))
+        div = A[0][0] + A[1][1] + A[2][2]
+        tau = [[mu * (A[i][j] + A[j][i]) - (2.0 / 3.0 * mu * div if i == j else 0.0) for j in range(3)] for i in range(3)]
+        tn = math.sqrt(sum(tau[i][j] ** 2 for i in range(3) for j in range(3)))
+        cons = [n for n in names if n not in ('dt', 'beta')]
+        rn = rho_name(cons)
+        mom = [n for n in cons if n != rn and n.lower() not in ('rhoe', 'rho_e', 'e')]
+        part = {'exact': [], 'band': []}
+        for kk, vn in cn.items():
+            r = reg[kk]
+            if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
+                continue
+            ve = ce[kk]
+            e = max(abs(vn[n] / vn['dt'] - ve[n] / ve['dt']) for n in mom) * geo[kk]['vu'] / (tn * geo[kk]['h'] ** 2)
+            part['band' if r == 'H layer 1' else 'exact'].append((e, kk, r))
+        for p, bound in (('exact', exact), ('band', band)):
+            e, kk, r = max(part[p])
+            verdict(e <= bound, '%s: %s part max |R_v| V / (|tau| h^2) = %.2e (%s, %s) (bound %g)'
+                    % (name, p, e, r, kk, bound))
+
+
 # ---------------------------------------------------------------- the vortex tube (make_deck.py's vortexo state)
 def vortex_rho(x, t):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -454,6 +512,8 @@ if __name__ == '__main__':
         finite(a[1:])
     elif mode == 'rsum':
         rsum(float(a[1]), a[2:])
+    elif mode == 'viscous':
+        viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:

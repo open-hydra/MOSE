@@ -3,7 +3,8 @@
 #  Helpers of the cut-overlap gates (sourced by their run.sh): a case folder of
 #  make_deck.py with the gas of test/common/Air and its input.ini, and its run.
 #  The caller sets DECKS (this folder), COMMON (test/common/Air) and LOCAL (the
-#  MOSE binary).
+#  MOSE binary); for a viscous case TRANSPORT, a transport table linked as
+#  INPUT/transport.dat.
 #
 #  mkcase <folder> <deck> <r> <faces> <state> <kind> [extra lines]
 #    kind  res     one steady forward-Euler step (the residual, diagnostic.tec)
@@ -12,7 +13,7 @@
 #          loc:N   N steady RK3 steps of each cell's own step at cfl 0.4
 #    Euler, conservative update, MUSCL, van Leer, HLLC; an extra line
 #    "key = value" replaces the key in [MOSE-Numerics], "P:key = value" in
-#    [MOSE-Parameters] (added when absent).
+#    [MOSE-Parameters], "Y:key = value" in [MOSE-Physics] (added when absent).
 #  runcase <folder> <threads>   MOSE in the folder: run.log, the exit status in rc
 #===============================================================================
 
@@ -25,6 +26,7 @@ mkcase() {
     echo "  make_deck.py failed for $d"; cat "$d/make.log"; return 1; }
   ln -sf "$COMMON/phase.txt"  "$d/INPUT/phase.txt"
   ln -sf "$COMMON/thermo.dat" "$d/INPUT/thermo.dat"
+  [[ -n "${TRANSPORT:-}" ]] && ln -sf "$TRANSPORT" "$d/INPUT/transport.dat"
   case $kind in
     res)    ta=false; ts=euler; cfl=0.5; n=1 ;;
     rk3:*)  ta=true;  ts=RK3;   cfl=0.5 ;;
@@ -44,6 +46,8 @@ for kv in sys.argv[2].split(';'):
     sec = '[MOSE-Numerics]'
     if kv.startswith('P:'):
         sec, kv = '[MOSE-Parameters]', kv[2:]
+    elif kv.startswith('Y:'):
+        sec, kv = '[MOSE-Physics]', kv[2:]
     key = kv.split('=')[0].strip()
     if any(l.split('=')[0].strip() == key for l in lines):
         lines = [l if l.split('=')[0].strip() != key else kv.strip() for l in lines]

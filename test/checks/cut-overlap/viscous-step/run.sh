@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+#===============================================================================
+#  The viscous step of the cut cells
+#
+#  The closed-form pair of Cut.KnownAnswer (make_case.py), the box of H from
+#  0.312625 to 0.687375 in 3 cells per side (about the size of the 8 per side of
+#  G): the cut cells next to a face of H are open by 0.501 across one direction
+#  and in no group. A box closed by slip walls, a bump of density and pressure
+#  at rest; Navier-Stokes with a viscosity of 100 Pa s (a flat table written
+#  here), so that the viscous rate sets the step (cell Reynolds number below
+#  1); time-accurate RK2 (Heun) at cfl 0.5 and vnn 0.44, 2000 steps. The run
+#  ends with exit code 0 after its 2000 steps and a finite solution.
+#  A cell open by one half across one direction is half as wide as its whole
+#  cell: the sum of |grad xi_d|^2 of the open cell is 6 / h^2 against the whole
+#  cell's 3 / h^2; its step takes the viscous rate of its open geometry,
+#  (sum |S|)^2 / (12 V^2) = 5.33 / h^2. The step: one steady forward-Euler step
+#  of the uniform state at rest, the same gas and numbers: the smallest step of
+#  the cut cells open by 0.501 over the smallest step of the whole cells of G at
+#  most 0.75. At this state the convective rate is 0.19 of the whole cell's
+#  rate (cfl 0.5, c 347 m/s, h 1/8, a diffusivity of 162 m^2/s at vnn 0.44), and
+#  the open cell's convective rate, 4 c / h against 3 c / h: the open geometry
+#  gives 0.59, the whole cell's metric 0.94 (the 2000 steps above hold with it
+#  too up to vnn 0.5: the half-open layer is less stiff than its sum of
+#  |grad xi_d|^2 says).
+#===============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$HERE"
+
+MASTER=../../../../bin/MOSE
+LOCAL=$HERE/bin/MOSE
+COMMON=$HERE/../../../common/Air
+MAKE="python3 -B $HERE/../known-answer/make_case.py"
+DECKS=$HERE/../decks
+
+ulimit -s unlimited 2>/dev/null || true
+export KMP_STACKSIZE=100M
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
+mkdir -p bin
+if [[ ! -x "$LOCAL" || "$MASTER" -nt "$LOCAL" ]]; then
+  cp "$MASTER" "$LOCAL"
+fi
+rm -rf run
+mkdir -p run/OUTPUT
+
+fail=0
+# vcase <folder> <state> <steps> <time-accurate> <scheme>: the pair, the gas of 100 Pa s, input.ini
+vcase() {
+  mkdir -p $1/OUTPUT
+  ( cd $1 && $MAKE --box 0.312625 0.687375 --cells 8 3 --bc 300 --state $2 > make.log 2>&1 ) || {
+    echo "  [FAIL] make_case.py"; cat $1/make.log; exit 1; }
+  ln -sf "$COMMON/phase.txt"  $1/INPUT/phase.txt
+  ln -sf "$COMMON/thermo.dat" $1/INPUT/thermo.dat
+  rm -f $1/INPUT/positions.txt
+  python3 -B - $1/INPUT/transport.dat <<'EOP'
+import sys
+mu, cp, pr = 100.0, 1004.5, 0.72
+with open(sys.argv[1], 'w') as f:
+    f.write('TITLE = "Transport Properties"\nVARIABLES = "Temperature", "Viscosity", "Conductivity"\n'
+            'ZONE T="Air"\nI=10000, F=POINT\n')
+    for t in range(1, 10001):
+        f.write('%.1f %.10f %.6f\n' % (t, mu, mu * cp / pr))
+EOP
+  {
+    printf '[MOSE-Parameters]\niter-threshold = %s\nnewrun = true\n\n' $3
+    printf '[MOSE-Physics]\nequations = navier-stokes\n\n'
+    printf '[MOSE-Numerics]\ncfl = 0.5\nvnn = 0.44\ntime-accurate = %s\ntime-scheme = %s\n' $4 $5
+    printf 'integration-variables = cons\nspace-reconstruction = MUSCL\n'
+    printf 'flux-limiter = vanleer\nriemann-solver = HLLC\n'
+  } > $1/input.ini
+}
+
+vcase run bump 2000 true RK2
+( cd run && "$LOCAL" > run.log 2>&1; echo $? > rc )
+rc=$(< run/rc)
+steps=$(awk 'END { print $1 }' run/OUTPUT/residual-history.dat 2>/dev/null)
+if [[ $rc -eq 0 && "$steps" == 2000 ]]; then
+  echo "  [ok  ] the run ends with exit code 0 after 2000 steps"
+else
+  echo "  [FAIL] the run: exit code $rc after ${steps:-no} steps (2000)"
+  grep -a -m3 -E 'ERROR|STOP|forrtl' run/run.log | sed 's/^ */        /'
+  fail=1
+fi
+python3 -B "$DECKS/check_cut.py" finite run || fail=1
+
+rm -rf step
+vcase step uniform 1 false euler
+( cd step && "$LOCAL" > run.log 2>&1; echo $? > rc )
+if [[ $(< step/rc) -ne 0 ]]; then
+  echo "  [FAIL] the step: exit code $(< step/rc)"
+  fail=1
+else
+  python3 -B - "$DECKS" step <<'EOP' || fail=1
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+import check_cut
+dt, _ = check_cut.read_tec(os.path.join(sys.argv[2], 'OUTPUT', 'diagnostic.tec'))
+L = open(os.path.join(sys.argv[2], 'INPUT', 'cut.txt')).read().split('\n')
+i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+listed, half = set(), []
+for l in L[i + 1:i + 1 + int(L[i].split()[1])]:
+    t = l.split()
+    key = tuple(int(v) for v in t[:4])
+    listed.add(key)
+    if int(t[4]) == 1 and int(t[5]) == 0 and 0.5 < float(t[6]) / 0.125 ** 3 < 0.51:
+        half.append(key)
+whole = [k for k in dt if k[0] == 1 and k not in listed]
+ratio = min(dt[k]['dt'] for k in half) / min(dt[k]['dt'] for k in whole)
+ok = ratio <= 0.75
+print('  [%s] the step of the %d cut cells open by 0.501 over that of the whole cells of G: %.4f (bound 0.75)'
+      % ('ok  ' if ok else 'FAIL', len(half), ratio))
+sys.exit(0 if ok else 1)
+EOP
+fi
+if [[ $fail -eq 0 ]]; then
+  echo "CutViscousStep: all checks passed"
+else
+  echo "CutViscousStep: FAILED"
+fi
+exit $fail
