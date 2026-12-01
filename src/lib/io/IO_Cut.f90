@@ -16,8 +16,9 @@
 !> is in a group (the last two within 1e-9 of one half: an open fraction of 0.5 up to round-off is not small); that the
 !> donors of a retired cell are cells of their block or of its first layer of ghost cells across one face; and that every
 !> cut cell closes: the area vectors of its faces, outward (the open ones of the file, the whole ones of the mesh), minus
-!> those of its pieces, which point out of the owner into the cell, sum to at most 1e-9 h^2, h the cube root of the volume
-!> of the whole cell. It takes the volumes and the area vectors of the whole cells, so it runs
+!> those of its pieces, which point out of the owner into the cell, sum to at most 1e-9 h^2, h the size of the whole cell
+!> (Cut_Size2: the cube root of its volume on a 3-D mesh). It takes the volumes and the area vectors of the whole cells,
+!> so it runs
 !> after Setup_Metrics and before they are replaced by the open ones.
 module MOSE_IO_Cut
   use iso_fortran_env, only: R8 => real64
@@ -26,7 +27,7 @@ module MOSE_IO_Cut
   private
 
   integer, parameter :: I1 = selected_int_kind(2)   ! the kind of the class arrays of the blocks
-  public :: Read_Cut_File
+  public :: Read_Cut_File, Cut_Size2
 
   real(R8), parameter :: closure_tol = 1.0e-9_R8      ! closure of a cut cell, in h^2
   ! The merging threshold of cut cells is an open fraction of 0.5 (the writer merges below 0.5 - 1e-12); the fraction is
@@ -528,10 +529,10 @@ contains
       Pair_Ok = .true.
     end function Pair_Ok
 
-    !> Closure of the cut cell of line cc of CELLS, in h^2
+    !> Closure of the cut cell of line cc of CELLS, in h^2 (Cut_Size2)
     real(R8) function Closure ( cc )
       integer, intent(in) :: cc
-      real(R8) :: s(3), v
+      real(R8) :: s(3)
       integer  :: dd, cell(3), e(3), pp
       associate ( cl => domain % cut % cl(cc) )
         cell = cl % c(2:4)
@@ -544,8 +545,7 @@ contains
         do pp = domain % cut % pc_cell_first(cc), domain % cut % pc_cell_first(cc) + domain % cut % pc_cell_count(cc) - 1
           s = s - domain % cut % pc(domain % cut % pc_cell(pp)) % S
         end do
-        v = domain % blk(cl % c(1)) % vol(cell(1), cell(2), cell(3))
-        Closure = norm2 ( s ) / v**(2.0_R8/3.0_R8)
+        Closure = norm2 ( s ) / Cut_Size2 ( domain % blk(cl % c(1)), cell )
       end associate
     end function Closure
 
@@ -565,6 +565,35 @@ contains
     end function Face_S
 
   end subroutine Read_Cut_File
+
+
+  !> h^2 of the cell c = (i, j, k) of block blk, the scale of the closure tolerances of the cut file: h the cell size
+  !> ATLAS's BCB scales its own closure stop with, V^(1/3) on a 3-D mesh, sqrt(V / t) on a mesh one cell across the third
+  !> direction (ndir < 3: a plane or a wedge), t the mean length of the cell's four edges along k. On a thin extrusion
+  !> V^(2/3) would be (t / h)^(2/3) h^2, a tolerance stricter than what the preprocessor may write
+  real(R8) function Cut_Size2 ( blk, c )
+    use MOSE_Advanced_Types_m, only: MOSE_block_type
+    use MOSE_Global_m,         only: ndir
+    implicit none
+    type(MOSE_block_type), intent(in) :: blk
+    integer, intent(in)               :: c(3)
+    ! Local
+    real(R8) :: t
+    integer  :: a, b
+
+    if ( ndir == 3 ) then
+      Cut_Size2 = blk % vol(c(1), c(2), c(3)) ** ( 2.0_R8 / 3.0_R8 )
+    else
+      t = 0.0_R8
+      do b = 0, 1
+        do a = 0, 1
+          t = t + norm2 ( blk % node(c(1)-1+a, c(2)-1+b, c(3)) % c - blk % node(c(1)-1+a, c(2)-1+b, c(3)-1) % c )
+        end do
+      end do
+      Cut_Size2 = blk % vol(c(1), c(2), c(3)) / ( 0.25_R8 * t )
+    end if
+
+  end function Cut_Size2
 
 
   pure function Int_Str ( n ) result ( s )

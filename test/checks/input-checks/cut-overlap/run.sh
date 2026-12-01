@@ -87,6 +87,14 @@
 #    33. a 106 record whose donors are a ghost cell of the cut block
 #                                                -> "is a ghost cell of the cut
 #                                                   block".
+#  Leg (the plane T of test/checks/cut-overlap/decks, one cell thick,
+#  t = 1e-3 h, 1e4 from the origin, written by ATLAS):
+#    34. its first piece moved by 1e-10 h^2, h the cell size ATLAS scales its
+#        closure stop with, sqrt(V / t) on such a mesh (ATLAS's stop at this
+#        deck's round-off factor ru = 2.1e3 is 5e-10 h^2)
+#                                                -> runs two steps (in
+#                                                   V^(2/3) the same defect is
+#                                                   1e-8: refused).
 #===============================================================================
 set -uo pipefail
 
@@ -404,6 +412,23 @@ mv legs/flatwedge/bc.tmp legs/flatwedge/INPUT/bc.txt
 ini legs/flatwedge/input.ini RK3 euler
 echo '[ERROR] MOSE: cut-overlap: the least-squares stencil of cell (1, 6, 2, 1) does not span three directions' \
   > legs/flatwedge/expected.txt
+# the plane one cell thick, its first piece moved by 1e-10 h^2 along its largest component (h = 1/12, the side of the
+# square cells of G: sqrt(V / t))
+( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+  mkcase "$HERE/legs/thin" T 1 extrapolation uniform res ) > /dev/null
+ini legs/thin/input.ini RK3 euler
+python3 - legs/thin/INPUT/cut.txt <<'EOP'
+import sys
+p = sys.argv[1]
+lines = open(p).read().split('\n')
+i = next(n for n, l in enumerate(lines) if l.startswith('PIECES')) + 1
+l = lines[i]
+s = [float(l[72 + 24 * q:96 + 24 * q]) for q in range(3)]
+d = max(range(3), key=lambda q: abs(s[q]))
+s[d] += (1.0 if s[d] > 0 else -1.0) * 1.0e-10 / 144.0
+lines[i] = l[:72] + ''.join(f'{v:24.16E}' for v in s) + l[144:]
+open(p, 'w').write('\n'.join(lines))
+EOP
 pair weights105
 awk 'f == 2 { printf "%s%24.16E\n", substr($0, 1, 32), 0.5; f = 3; next }
      f == 1 { f = 2 } NF == 6 && $6 == 105 && f == 0 { f = 1 } { print }' legs/weights105/INPUT/bc.txt > legs/weights105/bc.tmp
@@ -510,6 +535,7 @@ refused_as weightsret;        verdict weightsret $? \
   "a negative weight of a retired cell: refused ($(< legs/weightsret/expected.txt))"
 refused_as flatwedge;         verdict flatwedge $? \
   "a wedge one cell thick without its 200 faces: refused ($(< legs/flatwedge/expected.txt))"
+ran thin;                     verdict thin $? "a plane one cell thick with a closure of 1e-10 h^2 in ATLAS's scale: runs"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 

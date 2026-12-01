@@ -96,7 +96,9 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: cut-overlap: the least-squares stencil of cell (<b>, <i>, <j>, <k>) does not span three directions
 ```
 
-An open fraction of 0.5 within 1e-9 is not below one half. The cut file's own reading adds the lines
+An open fraction of 0.5 within 1e-9 is not below one half. The h of the two closures is the size of the whole cell, as
+ATLAS scales its own: the cube root of its volume, on a mesh one cell thick (a plane or a wedge) sqrt(V / t), t the
+cell's thickness. The cut file's own reading adds the lines
 
 ```text
 [ERROR] MOSE: <prefix>cut.txt: cannot open <path>
