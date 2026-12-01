@@ -128,7 +128,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Cut.CellCentroid` | unit | position of a whole cell of a cut-overlap mesh: the 24-tetrahedron centroid and volume of four pinned cells | - |
 | `Cut.KnownAnswer` | exact | cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells, closed-form pair and ATLAS deck | - |
 | `Cut.Publics` | unit | cut-overlap publics of MOSE_Lib_Cut: Cut_Holder and Cut_Group_Volume of every cell against the cut file | - |
-| `Cut.Connections` | unit | cut-overlap: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused | - |
+| `Cut.Connections` | unit | cut-overlap connection records: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused, a face the cut file lists refused | - |
 | `Cut.FileChecks` | contract | cut file: a cut cell open by one half within 1e-9 accepted in no group, below refused, group ids of the whole mesh | - |
 | `Multirate.Smoke` | identity | one level equals the single rate, conservation, restart, refusal at set-up | 1.6 |
 | `Multirate.Sod` | exact | Sod tube with levels rebuilt every macro step against the exact solution | 3.0 |

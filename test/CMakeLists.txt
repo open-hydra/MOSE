@@ -546,7 +546,7 @@ mose_test(Cut.Publics
 mose_test(Cut.Connections
     COMMAND cut_connections_check
     KIND unit  LABELS numerics unit
-    DESC "cut-overlap: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused")
+    DESC "cut-overlap connection records: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused, a face the cut file lists refused")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D
