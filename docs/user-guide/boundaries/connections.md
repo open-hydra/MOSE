@@ -41,8 +41,9 @@ MOSE then advances:
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as blends with the weights of the files, at the start of each stage; then, from the retired cells, the
   ghost cells of every boundary face whose fill takes one: the faces of the retired cells (a wall or a wedge face of G)
-  and the faces beside them (the second cell of a wall, the source one cell deep of a connection). Each fill takes the
-  current state of its donors only: a restart reproduces the run in one go, bit for bit.
+  and the faces beside them (the second cell of a wall, the source one cell deep of a connection), and the tangential
+  neighbours of the source cells of the connections that their viscous flux takes. Each fill takes the current state
+  of its donors only: a restart reproduces the run in one go, bit for bit.
 
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)
