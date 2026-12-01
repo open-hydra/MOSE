@@ -512,7 +512,7 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress, Spalart-Allmaras closure of a linear nu~")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
@@ -520,7 +520,7 @@ mose_test(Cut.LinearContact
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes): mass and energy conserved to round-off over ten RK3 steps")
+    DESC "cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps")
 mose_test(Cut.ViscousStep
     DIR checks/cut-overlap/viscous-step
     KIND robustness  LABELS numerics 3D

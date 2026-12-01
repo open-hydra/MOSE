@@ -22,7 +22,9 @@
 #  test/2D/viscous/mms): A20 at levels 1 and 2 in the periodic cube, the bump
 #  at rest (its heat flux in the residual, its stresses over the steps), the
 #  same two checks (the viscous flux of the pieces and of the open faces leaves
-#  one cell and enters the other too).
+#  one cell and enters the other too). With the turbulence model on
+#  (Spalart-Allmaras, nu~ = 50 (1 + 20 f) m2/s on the bump f: the eddy
+#  viscosity 2.3 to 36 times the laminar one), the same cases and checks.
 #===============================================================================
 set -uo pipefail
 
@@ -61,6 +63,12 @@ for r in 1 2; do
   mkcase $d A20 $r periodic bump rk3:10 "Y:equations = navier-stokes" && runcase $d 1 && steps+=($d) || fail=1
   d=OUTPUT/A20-r$r-viscous-residual
   mkcase $d A20 $r periodic bump res "Y:equations = navier-stokes" && runcase $d 1 && one+=($d) || fail=1
+  d=OUTPUT/A20-r$r-sa-steps
+  mkcase $d A20 $r periodic bump+nut rk3:10 "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
+    steps+=($d) || fail=1
+  d=OUTPUT/A20-r$r-sa-residual
+  mkcase $d A20 $r periodic bump+nut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
+    one+=($d) || fail=1
 done
 unset TRANSPORT
 

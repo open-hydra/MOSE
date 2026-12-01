@@ -22,6 +22,15 @@
 #  at most 5e-11 (the cut cells and groups, their pieces, the cells of H next to
 #  them), 0.25 in the first layer of H (its faces between two of its cells take
 #  a tangential gradient from the ghost cells of the 105 faces, convex blends).
+#  The turbulence closure: on A20, Aeq0 and A0e1e-6 at level 1 and on the one
+#  block G1 (periodic), one residual of Spalart-Allmaras at rest, uniform
+#  density and pressure, nu~ linear (make_deck.py's state linnut), no wall
+#  (the wall distance 1e8): the rate of rho nu~ against the closed form of the
+#  model's diffusion as MOSE codes it, (1 + cb2) / sigma rho |grad nu~|^2 plus
+#  the production and destruction at that distance (round-off); per region,
+#  cells two or more from the outer faces, in units of the flux through a face
+#  of area h^2 (check_cut.py turbulence): at most 5e-11, 0.25 in the first
+#  layer of H.
 #===============================================================================
 set -uo pipefail
 
@@ -70,6 +79,16 @@ for deck in A20 Aeq0 A0e1e-6; do
     mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
 done
 python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 "${pairs[@]}" || fail=1
+
+# the turbulence closure
+sa=()
+for c in A20:extrapolation Aeq0:extrapolation A0e1e-6:extrapolation G1:periodic; do
+  deck=${c%%:*}
+  d=OUTPUT/$deck-r1-linnut
+  mkcase $d $deck 1 ${c#*:} linnut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && sa+=($d) || \
+    fail=1
+done
+python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "${sa[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutFreeStream: all checks passed"
 else
