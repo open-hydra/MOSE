@@ -82,6 +82,10 @@ usage: check_cut.py <mode> <case>... [options]
                            stencils, convex blends; G cut and G grouped: their pieces take the owner's state from slopes
                            through those ghost cells), <exact> in every other region. An item of the list may carry
                            its own bound, <region>=<bound>.
+  stable <case>...         the shear shearv decaying in a run that writes its solution every few steps
+                           (OUTPUT/field<n>.tec): per region and over the whole mesh (the retired cells left out),
+                           the largest |u| at the start (INPUT/ic.tec) and at each solution in turn, which must never
+                           grow (to 1e-12 relative), every solution finite.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -452,6 +456,38 @@ def rsum(tol, folders, mtol=None):
             verdict(d <= tol, '%s: |sum R V| / sum |R V| of %s = %.2e (bound %g)' % (name, n, d, tol))
 
 
+def stable(folders):
+    import glob
+    import re
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        files = sorted(glob.glob(os.path.join(folder, 'OUTPUT', 'field[0-9]*.tec')),
+                       key=lambda f: int(re.findall(r'field(\d+)\.tec$', f)[0]))
+        seq = {}
+        for path in [os.path.join(folder, 'INPUT', 'ic.tec')] + files:
+            cv, _ = read_tec(path)
+            if not cv or not all(math.isfinite(v) for val in cv.values() for v in val.values()):
+                verdict(False, '%s: %s is not finite' % (name, os.path.basename(path)))
+                break
+            top = {}
+            for kk, val in cv.items():
+                r = reg[kk].split(' (side')[0]
+                if r.startswith('G retired'):
+                    continue
+                u = math.sqrt(val['u'] ** 2 + val['v'] ** 2 + val['w'] ** 2)
+                for key in (r, 'mesh'):
+                    top[key] = max(top.get(key, 0.0), u)
+            for key, v in top.items():
+                seq.setdefault(key, []).append(v)
+        verdict(len(files) >= 2, '%s: %d solutions written during the run' % (name, len(files)))
+        for key in sorted(seq):
+            s = seq[key]
+            grow = max((b / a for a, b in zip(s, s[1:]) if a > 0.0), default=0.0)
+            verdict(grow <= 1.0 + 1e-12, '%s: %s max |u| %s (largest ratio of consecutive %.4f)'
+                    % (name, key, ' '.join('%.2e' % v for v in s), grow))
+
+
 def mu_of(folder, T):
     """the viscosity of the transport table of a case at T, linear between its rows"""
     rows = []
@@ -732,6 +768,8 @@ if __name__ == '__main__':
         viscous_t(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), list(zip(a[4::2], a[5::2])))
     elif mode == 'turbulence':
         turbulence(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), a[4:])
+    elif mode == 'stable':
+        stable(a[1:])
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:

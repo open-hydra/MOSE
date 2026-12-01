@@ -46,9 +46,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
   linnut (at rest, uniform density and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ =
   LINNUT_A + LINNUT_G . x, linear), lintemp (at rest, uniform density, the temperature LINT_T0 + LINT_G . x, linear,
-  so the pressure too), linvelt (the velocity of linvel with the density and temperature of lintemp); a state name
-  ending in +nut: that state with the column rhoNuTilde, rho NUT0 (1 + 20 f), f the fraction of the bump (bump, bumpw;
-  uniform for the other states);
+  so the pressure too), linvelt (the velocity of linvel with the density and temperature of lintemp), shearv (at rest
+  density and pressure, the shear u = SHEARV_A cos(2 pi y), v = w = 0: no gradient normal to the walls y = 0, 1,
+  divergence free, decaying); a state name ending in +nut: that state with the column rhoNuTilde, rho NUT0 (1 + 20 f),
+  f the fraction of the bump (bump, bumpw; uniform for the other states);
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
@@ -69,6 +70,7 @@ LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                  
 RG = 8314.46261815324 / 28.970418                                                     # test/common/Air
 LINT_T0, LINT_G = P / (RHO * RG), (40.0, -30.0, 20.0)                                 # K at the origin, K/m
 LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (k: that of test/2D/viscous/mms)
+SHEARV_A = 1.0                                                                        # m/s
 NUT0 = 50.0                                                                          # m2/s
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
@@ -352,6 +354,8 @@ def state(name, x):
         return vortex(x, 0.0, 0.5, 0.5, True)
     if name == 'uniform':
         return [RHO, 0.0, 0.0, 0.0, P]
+    if name == 'shearv':
+        return [RHO, SHEARV_A * math.cos(2.0 * PI * x[1]), 0.0, 0.0, P]
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     if name in ('lintemp', 'linvelt'):
