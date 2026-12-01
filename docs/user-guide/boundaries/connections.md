@@ -63,15 +63,19 @@ the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/out
 file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
 the retired cells, which carry no flux.
 
-This version runs a cut-overlap mesh with the Euler or the Navier-Stokes equations, one grid level and one MPI process
-(OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed) and without a rotating frame
-(`rotational-frame = rigid-body`: the frame velocity of a face is taken at the mean of its nodes, not at the centroid
-of its open part). Otherwise it stops at set-up with one of:
+This version runs a cut-overlap mesh with the Euler equations, laminar Navier-Stokes or the Spalart-Allmaras model in
+its plain form (`turbulence = SA`), one grid level and one MPI process (OpenMP threads are fine), without `102` records
+in the same `bc.txt` (`104` is allowed) and without a rotating frame (`rotational-frame = rigid-body`: the frame
+velocity of a face is taken at the mean of its nodes, not at the centroid of its open part). The other turbulence models
+are refused: the rotation and curvature terms (`SA-RC`, `SST-RC`) and the sources of `SST`, `Wilcox2006` and the SSG/LRR
+models take central differences next to the cut, and `SA-R` and `SAcomp` have no test on a cut mesh. Otherwise it stops
+at set-up with one of:
 
 ```text
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: [MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is <n>
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: this run has <n>
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = <model> are not supported by this version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes or turbulence = SA
 [ERROR] MOSE: <prefix>bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)
 ```
 
