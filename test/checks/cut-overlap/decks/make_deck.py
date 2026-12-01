@@ -92,8 +92,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   trace (A20, the nine species of test/common/CHO-N2-viscous: N2 and O2 of air at rho 1.2, H2 a trace of mass fraction
   TRACE_Y behind the plane of tc and TRACE_Y exp(-s / (0.3 h_G)) beyond it, the velocity of linvel, the pressure
   1e5 (1 + 0.02 (x + y + z)): a steep foot of one species in a flow whose velocity and pressure are not uniform);
-  rp (A20: a Riemann problem at rest, rho 12 | 1.2, p 1e6 | 1e4, across the plane normal to x one h_G before the centre
-  of H's lower x face, oblique to every face of H)
+  fronts of A20 across a plane one h_G before the centre of H's lower x face, normal to H's x axis (cn, sn, ss) or to x
+  (co, so, rp: oblique to every face of H): cn, co a contact, rho 2.4 | 1.2, carried at 100 m/s along the normal at
+  p = 1e5; sn, so a shock of Mach 1.5 and ss one of Mach 2.95 (p2 / p1 = 10) along the normal into rho 1.2, p 1e5 at
+  rest; rp a Riemann problem at rest, rho 12 | 1.2, p 1e6 | 1e4
 Standard library only.
 """
 import math
@@ -399,6 +401,29 @@ def bump_f(name, x):
     return 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
 
 
+# the fronts of A20: the normal of their plane, H's x axis (n) or x (oblique to every face of H); the Mach numbers of
+# the shocks
+FRONTS = {'cn': 'n', 'co': 'x', 'sn': 'n', 'so': 'x', 'ss': 'n', 'rp': 'x'}
+MACH = {'sn': 1.5, 'so': 1.5, 'ss': 2.95}
+
+
+def shock(M):
+    """rho, u, p behind a shock of Mach number M running into the gas at rest (RHO, P)"""
+    W = M * math.sqrt(GAMMA * P / RHO)
+    r21 = (GAMMA + 1.0) * M * M / ((GAMMA - 1.0) * M * M + 2.0)
+    p21 = 1.0 + 2.0 * GAMMA / (GAMMA + 1.0) * (M * M - 1.0)
+    return RHO * r21, W * (1.0 - 1.0 / r21), P * p21
+
+
+def front_speed(name):
+    """the speed of a front of FRONTS (m/s): the flow of a contact, the shock's; for rp a speed of reference only"""
+    if name in ('cn', 'co'):
+        return 100.0
+    if name == 'rp':
+        return 800.0
+    return MACH[name] * math.sqrt(GAMMA * P / RHO)
+
+
 def state(name, x, r=1):
     if name == 'walltemp':
         return [P / (RG * (LINT_T0 + WALLT_G * x[1])), 0.0, 0.0, 0.0, P]
@@ -426,11 +451,20 @@ def state(name, x, r=1):
         s = x[0] - (c[0] - 0.5 * L[0] * ax[0][0] - 1.0 / (12 * r))
         nut = TC_NUT if s < 0.0 else TC_NUT * math.exp(-s / (0.3 / (12 * r)))
         return [RHO, 0.0, 0.0, 0.0, P, RHO * nut]
-    if name == 'rp':
-        # the plane x = (the centre of H's lower x face) - h_G, oblique to every face of H
+    if name in FRONTS:
+        # the plane one h_G before the centre of H's lower x face
         c, L, ax = a20_owner(r)
-        s = x[0] - (c[0] - 0.5 * L[0] * ax[0][0] - 1.0 / (12 * r))
-        return [12.0, 0.0, 0.0, 0.0, 1.0e6] if s < 0.0 else [1.2, 0.0, 0.0, 0.0, 1.0e4]
+        n = ax[0] if FRONTS[name] == 'n' else [1.0, 0.0, 0.0]
+        p0 = [c[a] - 0.5 * L[0] * ax[0][a] - 1.0 / (12 * r) * n[a] for a in range(3)]
+        s = sum((x[a] - p0[a]) * n[a] for a in range(3))
+        if name == 'rp':
+            return [12.0, 0.0, 0.0, 0.0, 1.0e6] if s < 0.0 else [1.2, 0.0, 0.0, 0.0, 1.0e4]
+        if name in ('cn', 'co'):
+            return [2.4 if s < 0.0 else 1.2, 100.0 * n[0], 100.0 * n[1], 100.0 * n[2], P]
+        if s >= 0.0:
+            return [RHO, 0.0, 0.0, 0.0, P]
+        rho2, u2, p2 = shock(MACH[name])
+        return [rho2, u2 * n[0], u2 * n[1], u2 * n[2], p2]
     if name.endswith('+nut'):
         s = state(name[:-4], x, r)
         f = bump_f(name[:-4], x) if name[:-4] in ('bump', 'bumpw') else 0.0

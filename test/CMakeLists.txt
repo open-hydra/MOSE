@@ -541,6 +541,10 @@ mose_test(Cut.Positivity
     KIND robustness  LABELS numerics 3D
     ENV "MOSE_CUT_OWNER_BIN=$<TARGET_FILE:cut_owner_check>"
     DESC "a Riemann problem of pressure ratio 100 across the cut of a cut-overlap pair, finite and positive with both fills, and the owner's states at its pieces at a steep front of the Spalart-Allmaras variable and of a trace species, at least half the cell's value, the trace species' factor on its own slope only")
+mose_test(Cut.Discontinuities
+    DIR checks/cut-overlap/discontinuities
+    KIND robustness  LABELS numerics 3D
+    DESC "contacts and shocks crossing the cut of a cut-overlap pair: no overshoot added by the linear fill, at shocks at most 1.15 x the convex fill's (measured 1.10)")
 mose_test(Cut.Order
     DIR checks/cut-overlap/order
     KIND order  LABELS numerics 3D  TIMEOUT 10800

@@ -59,7 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each donor's state at the ghost cell (its limited least-squares gradient), exact for a linear field, within the bounds
   of the donors' stencils; `convex` keeps the mean of the donors' values. A linear contact is then exact in the cut and
   grouped cells and in the owner's first layers too, away from the cut block's outer faces (`Cut.LinearContact`), and so
-  are the viscous, temperature and Spalart-Allmaras closures (`Cut.FreeStream`).
+  are the viscous, temperature and Spalart-Allmaras closures (`Cut.FreeStream`). Contacts and shocks crossing the cut:
+  no overshoot where the convex fill has none, at shocks at most 1.15 times the convex fill's (measured 1.105)
+  (`Cut.Discontinuities`).
 - Cut-overlap pieces: the owner's state at each piece keeps the partial densities, the pressure and the turbulence
   variables of a one- or two-equation model at least half the cell's value (each by a factor of its own on its limited
   slope, the velocity untouched; the partial densities and those turbulence variables also within twice it); the limited
