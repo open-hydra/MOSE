@@ -18,6 +18,11 @@
 #  - One residual (a steady forward-Euler step) of the same state:
 #    |sum R V| / sum |R V| of mass and energy at most 2.6e-14 (each flux leaves
 #    one cell and enters the other; the walls carry no mass or energy).
+#  With viscous terms (Navier-Stokes, viscosity 10 Pa s: the table of
+#  test/2D/viscous/mms): A20 at levels 1 and 2 in the periodic cube, the bump
+#  at rest (its heat flux in the residual, its stresses over the steps), the
+#  same two checks (the viscous flux of the pieces and of the open faces leaves
+#  one cell and enters the other too).
 #===============================================================================
 set -uo pipefail
 
@@ -49,6 +54,15 @@ for c in A20:1:bump A20:2:bump Aeq0:1:bump A0e1e-6:1:bump D:1:bumpw B:1:bump; do
   d=OUTPUT/$deck-r$r-residual
   mkcase $d $deck $r symmetry $st res && runcase $d 1 && one+=($d) || fail=1
 done
+
+TRANSPORT=$HERE/../../../2D/viscous/mms/INPUT/transport.dat
+for r in 1 2; do
+  d=OUTPUT/A20-r$r-viscous-steps
+  mkcase $d A20 $r periodic bump rk3:10 "Y:equations = navier-stokes" && runcase $d 1 && steps+=($d) || fail=1
+  d=OUTPUT/A20-r$r-viscous-residual
+  mkcase $d A20 $r periodic bump res "Y:equations = navier-stokes" && runcase $d 1 && one+=($d) || fail=1
+done
+unset TRANSPORT
 
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${steps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 "${one[@]}" || fail=1

@@ -13,6 +13,15 @@
 #  every cell and group through its fluxes. At rest, the smallest step of the
 #  groups and of the cut cells in no group, each at least 0.25 of the smallest
 #  regular step of the block (check_cut.py says why 0.25).
+#  The viscous closure: on A20, Aeq0 and A0e1e-6 at level 1, one residual of a
+#  linear velocity at uniform density and pressure (a uniform viscous stress
+#  tau, viscosity 10 Pa s: the table of test/2D/viscous/mms) with Navier-Stokes
+#  and with the Euler equations; their difference, the viscous part of each
+#  cell's momentum residual, is tau . (the sum of its area vectors), zero:
+#  max |R_v| V / (|tau| h^2) per region, cells two or more from the outer faces,
+#  at most 5e-11 (the cut cells and groups, their pieces, the cells of H next to
+#  them), 0.25 in the first layer of H (its faces between two of its cells take
+#  a tangential gradient from the ghost cells of the 105 faces, convex blends).
 #===============================================================================
 set -uo pipefail
 
@@ -50,6 +59,17 @@ c=OUTPUT/B-r1-uniform
 mkcase $c B 1 symmetry uniform res && runcase $c 1 && list+=($c) || fail=1
 
 python3 -B "$DECKS/check_cut.py" freestream "${list[@]}" || fail=1
+
+# the viscous closure
+TRANSPORT=$HERE/../../../2D/viscous/mms/INPUT/transport.dat
+pairs=()
+for deck in A20 Aeq0 A0e1e-6; do
+  ns=OUTPUT/$deck-r1-linvel-ns
+  eu=OUTPUT/$deck-r1-linvel-euler
+  mkcase $ns $deck 1 extrapolation linvel res "Y:equations = navier-stokes" && runcase $ns 1 && \
+    mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
+done
+python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 "${pairs[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutFreeStream: all checks passed"
 else

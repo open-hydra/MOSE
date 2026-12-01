@@ -384,7 +384,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, viscous, chimera beside, multirate: refused at set-up")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate: refused at set-up, Navier-Stokes runs")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
@@ -517,11 +517,11 @@ mose_test(Cut.KnownAnswer
     DIR checks/cut-overlap/known-answer
     KIND exact  LABELS numerics unit 3D
     ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
-    DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells")
+    DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells, closed-form pair and ATLAS deck")
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
@@ -529,7 +529,11 @@ mose_test(Cut.LinearContact
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS in closed boxes: mass and energy conserved to round-off over ten RK3 steps")
+    DESC "cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes): mass and energy conserved to round-off over ten RK3 steps")
+mose_test(Cut.ViscousStep
+    DIR checks/cut-overlap/viscous-step
+    KIND robustness  LABELS numerics 3D
+    DESC "cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry")
 mose_test(Cut.SmallCells
     DIR checks/cut-overlap/small-cells
     KIND robustness  LABELS numerics 3D

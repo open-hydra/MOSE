@@ -35,7 +35,8 @@ faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20
 states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
-  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start);
+  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
+  linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress);
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
@@ -50,6 +51,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PI = 4.0 * math.atan(1.0)
 RHO, P = 1.2, 1.0e5
+LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
+LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
 
@@ -322,6 +325,8 @@ def state(name, x):
         return vortex(x, 0.0, 0.5, 0.5, True)
     if name == 'uniform':
         return [RHO, 0.0, 0.0, 0.0, P]
+    if name == 'linvel':
+        return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     raise SystemExit('unknown state ' + name)
 
 

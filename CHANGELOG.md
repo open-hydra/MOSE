@@ -9,17 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Cut-overlap meshes (boundary codes `105`, `106`, written by ATLAS with the cut file `INPUT/<prefix>cut.txt`): a
-  conservative overlap of two blocks, inviscid, on one grid level and one MPI process. The reader of the cut file with
+  conservative overlap of two blocks, inviscid or viscous, on one grid level and one MPI process. The reader of the cut file with
   its checks (closure of the cut cells and of the owner's faces, groups, indices, the faces of the retired cells, the
   weights of the fills; an open fraction of 0.5 within 1e-9 is not below the merging threshold; group ids as numbered
   over the whole mesh); the positions and limited least-squares gradients of the
   cells next to the cut; one flux per piece and per open face; groups advanced as one cell; retired cells and the ghost
-  cells of `105`/`106` faces filled from the other block; the time step of groups and cut cells. Tests
+  cells of `105`/`106` faces filled from the other block; the time step of groups and cut cells (its viscous part from
+  the width of the open cell). Tests
   `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `InputChecks.CutOverlap`, `MPICutOverlapRanks`, `Restart`
   (three pairs, bit for bit), and on decks written by ATLAS (`test/checks/cut-overlap/decks`) `Cut.FreeStream`,
-  `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`, `Cut.Steady`, `Cut.Order` and the cut-overlap legs of
-  `OpenMPEquiv`. The solution files end with `cut_class`, the class of each cell (test `OutputFiles.CutClass`); a
-  coupling takes `blk(b)%cut_class`, `domain%cut%active`, `Cut_Holder` and `Cut_Group_Volume` (`MOSE_Lib_Cut`, test
+  `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`, `Cut.ViscousStep`, `Cut.Steady`, `Cut.Order` and the
+  cut-overlap legs of `OpenMPEquiv`. The solution files end with `cut_class`, the class of each cell (test
+  `OutputFiles.CutClass`); a coupling takes `blk(b)%cut_class`, `domain%cut%active`, `Cut_Holder` and `Cut_Group_Volume` (`MOSE_Lib_Cut`, test
   `Cut.Publics`). See
   [Cut-overlap](docs/user-guide/boundaries/connections.md#cut-overlap-105-106).
 
