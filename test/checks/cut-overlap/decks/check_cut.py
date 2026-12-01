@@ -34,7 +34,7 @@ usage: check_cut.py <mode> <case>... [options]
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
   rsum <tol> <case>...     one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound <tol>.
-  viscous <exact> <band> <ns case> <euler case> [<ns case> <euler case>...]
+  viscous <exact> <band> [-e <exact> <fill> <fill regions>] <ns case> <euler case> [<ns case> <euler case>...]
                            one residual of the state linvel (a uniform viscous stress tau) with Navier-Stokes and with
                            the Euler equations: the viscous part of each cell's momentum residual, the difference of the
                            two, is tau . (sum of its outward area vectors), zero for a closed cell. Per region, max over
@@ -42,7 +42,11 @@ usage: check_cut.py <mode> <case>... [options]
                            Frobenius norm, mu of the case's transport table at the temperature of the state). Bound
                            <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
                            ghost cells of the 105 faces, convex blends, not exact for a linear field), <exact> in every
-                           other region (the pieces and the open faces of the cut cells and groups among them).
+                           other region (the pieces and the open faces of the cut cells and groups among them). With -e
+                           also the energy row: the work of the stress, whose rate per cell is div(tau . u) = tau : grad u
+                           (tau uniform, u linear), exact when each face takes the velocity of its centroid; per region
+                           the miss in units of |tau| |u| h^2 (u at the cell), bound <fill> in the regions of the list
+                           <fill regions> (as in viscous-t, an item may carry its own bound), <exact> in every other.
   viscous-t <exact> <fill> <fill regions> <ns case> <euler case> [<ns case> <euler case>...]
                            one residual of the states lintemp and linvelt (make_deck.py: a linear temperature at
                            uniform density, at rest or with the velocity of linvel) with Navier-Stokes and with the
@@ -58,7 +62,7 @@ usage: check_cut.py <mode> <case>... [options]
                            of area h^2 (k |grad T| h^2, mu |S0| h^2, at the cell's temperature). Bound <fill> in the
                            regions of the comma-separated list <fill regions> (H layer 1: the faces between two of its
                            cells take a tangential gradient from the ghost cells of the 105 faces, convex blends),
-                           <exact> in every other region.
+                           <exact> in every other region. An item of the list may carry its own bound, <region>=<bound>.
   turbulence <exact> <fill> <fill regions> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
                            uniform density and pressure, no wall: the wall distance 1e8) with Navier-Stokes. The
                            convective fluxes vanish (no mass flux at rest), so the rate of rho nu~ is the model's
@@ -73,7 +77,8 @@ usage: check_cut.py <mode> <case>... [options]
                            cut, the owner's cells that hold pieces) from their least-squares gradients. Bound <fill> in
                            the regions of the comma-separated list <fill regions> (H layer 1: the 105 ghost cells in its
                            stencils, convex blends; G cut and G grouped: their pieces take the owner's state from slopes
-                           through those ghost cells), <exact> in every other region.
+                           through those ghost cells), <exact> in every other region. An item of the list may carry
+                           its own bound, <region>=<bound>.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -104,6 +109,15 @@ RG = RU / W
 GAMMA = CP / (CP - RG)
 EXACT = {'contact': -(60.0 * 1.1 + 30.0 * (-0.7) + 15.0 * 0.5), 'contact-x': -(60.0 * 1.1)}
 fails = 0
+
+
+def region_bounds(fill, items):
+    """the bound of each region of a list of fill regions: <region>=<bound>, or <fill> for an item without one"""
+    out = {}
+    for item in items:
+        name, _, b = item.partition('=')
+        out[name.strip()] = float(b) if b else fill
+    return out
 
 
 def verdict(ok, text):
@@ -429,7 +443,7 @@ def mu_of(folder, T):
     raise SystemExit('the temperature %g is outside the transport table of %s' % (T, folder))
 
 
-def viscous(exact, band, pairs):
+def viscous(exact, band, pairs, ebounds=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
     A = make_deck.LINVEL_GRAD
@@ -446,19 +460,39 @@ def viscous(exact, band, pairs):
         tn = math.sqrt(sum(tau[i][j] ** 2 for i in range(3) for j in range(3)))
         cons = [n for n in names if n not in ('dt', 'beta')]
         rn = rho_name(cons)
-        mom = [n for n in cons if n != rn and n.lower() not in ('rhoe', 'rho_e', 'e')]
+        en = [n for n in cons if n.lower() in ('rhoe', 'rho_e', 'e')]
+        mom = [n for n in cons if n != rn and n not in en]
+        work = sum(tau[i][j] * A[i][j] for i in range(3) for j in range(3))    # tau : grad u, W/m3
         part = {'exact': [], 'band': []}
+        eworst = {}
         for kk, vn in cn.items():
             r = reg[kk]
             if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
                 continue
             ve = ce[kk]
             e = max(abs(vn[n] / vn['dt'] - ve[n] / ve['dt']) for n in mom) * geo[kk]['vu'] / (tn * geo[kk]['h'] ** 2)
-            part['band' if r == 'H layer 1' else 'exact'].append((e, kk, r))
+            p = 'band' if r == 'H layer 1' else 'exact'
+            part[p].append((e, kk, r))
+            if ebounds is not None:
+                x = geo[kk]['x']
+                u = [make_deck.LINVEL_U0[i] + sum(A[i][j] * x[j] for j in range(3)) for i in range(3)]
+                un = math.sqrt(sum(v * v for v in u))
+                rate = vn[en[0]] / vn['dt'] - ve[en[0]] / ve['dt']
+                e = abs(rate - work) * geo[kk]['vu'] / (tn * un * geo[kk]['h'] ** 2)
+                key = r.split(' (side')[0]
+                if key not in eworst or e > eworst[key][0]:
+                    eworst[key] = (e, kk)
         for p, bound in (('exact', exact), ('band', band)):
             e, kk, r = max(part[p])
             verdict(e <= bound, '%s: %s part max |R_v| V / (|tau| h^2) = %.2e (%s, %s) (bound %g)'
                     % (name, p, e, r, kk, bound))
+        if ebounds is not None:
+            print('  %s: the work of the stress, tau : grad u = %.6e W/m3' % (name, work))
+            for key in sorted(eworst):
+                e, kk = eworst[key]
+                bound = ebounds[1].get(key, ebounds[0])
+                verdict(e <= bound, '%s: energy, %s max |R_v - tau : grad u| V / (|tau| |u| h^2) = %.2e at %s (bound %g)'
+                        % (name, key, e, kk, bound))
 
 
 def viscous_t(exact, fill, fill_regions, pairs):
@@ -506,7 +540,7 @@ def viscous_t(exact, fill, fill_regions, pairs):
               % ', '.join('%.6e' % (mu_t * sum(S0[i][j] * g[j] for j in range(3))) for i in range(3))))
         for key in sorted(worst):
             e, kk = worst[key]
-            bound = fill if key in fill_regions else exact
+            bound = fill_regions.get(key, exact)
             verdict(e <= bound, '%s: %s max |R_v - exact| V / (F h^2) = %.2e at %s (bound %g)'
                     % (name, key, e, kk, bound))
 
@@ -569,7 +603,7 @@ def turbulence(exact, fill, fill_regions, folders):
         print('  %s: |P - D| / ((1 + cb2) / sigma |g|^2) at most %.1e (no wall)' % (name, src))
         for key in sorted(worst):
             e, kk = worst[key]
-            bound = fill if key in fill_regions else exact
+            bound = fill_regions.get(key, exact)
             verdict(e <= bound, '%s: %s max |rate - exact| V / (F h^2) = %.2e at %s (bound %g)'
                     % (name, key, e, kk, bound))
 
@@ -657,11 +691,15 @@ if __name__ == '__main__':
     elif mode == 'rsum':
         rsum(float(a[1]), a[2:])
     elif mode == 'viscous':
-        viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
+        if a[3] == '-e':
+            viscous(float(a[1]), float(a[2]), list(zip(a[7::2], a[8::2])),
+                    (float(a[4]), region_bounds(float(a[5]), a[6].split(','))))
+        else:
+            viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
     elif mode == 'viscous-t':
-        viscous_t(float(a[1]), float(a[2]), a[3].split(','), list(zip(a[4::2], a[5::2])))
+        viscous_t(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), list(zip(a[4::2], a[5::2])))
     elif mode == 'turbulence':
-        turbulence(float(a[1]), float(a[2]), a[3].split(','), a[4:])
+        turbulence(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), a[4:])
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:
