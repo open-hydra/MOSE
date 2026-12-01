@@ -1,7 +1,7 @@
 """Inputs of the Cut.KnownAnswer test: a cut-overlap pair whose geometry is known in closed form.
 
 Block 1 (G, the cut block) is the cube [0, 1]^3 in N^3 cubic cells; block 2 (H, the owner) is the cube [LO, HI]^3 in NH^3
-cubic cells, inside G, finer than it (h_H / h_G = 0.64). Every face is plane and parallel to two axes, so the open volume
+cubic cells, inside G, finer than it (h_H / h_G = 0.64 for the default box). Every face is plane and parallel to two axes, so the open volume
 of a cell of G, its open faces and the pieces (the part of a boundary face of H inside a cell of G) are products of
 intervals. The script writes, as the preprocessor writes them:
   INPUT/ic.tec   the two blocks (nodes; a uniform state, which the check replaces);
@@ -9,20 +9,42 @@ intervals. The script writes, as the preprocessor writes them:
                  cell of G that contains its centre (a group by its holder), weight 1;
   INPUT/cut.txt  CUT 1, the pair, the cells of G that are cut or retired and the partners of the groups, the faces of the
                  cut cells whose open part is not the whole face (those next to a retired cell closed), the pieces and the
-                 retired cells with their eight donors of H, trilinear in the centres of the cells of H.
-A cut cell with less than half of its volume open joins the face neighbour, not retired and with half or more open,
-farthest along the sum of its piece vectors. The counts the check reads back: 448 active, 56 cut, 8 retired cells of G,
-24 groups, 384 pieces, 132 listed faces of which 24 closed; closure of every cut cell within 1e-14 h^2.
+                 retired cells with their eight donors of H, trilinear in the centres of the cells of H;
+  INPUT/positions.txt  not a file of the preprocessor: for every cell of both blocks (block i j k x y z), the position it
+                 stands for, in closed form: the centre of a whole cell, the centroid of the open part of a cut cell,
+                 the volume-weighted centroid of the two members of a group (the check samples the fields there and
+                 compares the positions MOSE computes).
+A cut cell is small when its open fraction is below 0.5 - 1e-12 (the preprocessor's rule: a fraction of 0.5 up to
+round-off is not small); a small cell joins the face neighbour, not retired and not small, farthest along the sum of its
+piece vectors. The counts the check reads back, for the default box: 448 active, 56 cut, 8 retired cells of G, 24
+groups, 384 pieces, 132 listed faces of which 24 closed; closure of every cut cell within 1e-14 h^2.
 
-Usage (from the test directory):  python3 -B make_case.py
+Usage (from the folder that receives INPUT/):  python3 -B make_case.py [options]
+  --box LO HI           the box of H (default 0.3 0.7); 0.3125 0.6875 puts the faces of H on mid-planes of the cells of
+                        G, so that the cut cells next to a face of H are open by exactly one half and in no group
+  --scale-open I J K S  cut.txt gives the cell (I, J, K) of G (from 1) the open volume S times its own (repeatable)
+  --pair I J K I2 J2 K2 cut.txt puts the two cells in one group of their own (repeatable)
+  --group-ids FIRST STEP  the group ids of cut.txt are FIRST, FIRST + STEP, ... (default 1 1), as in a file that holds
+                        part of the groups of a mesh numbered over the whole mesh
+The options but --box and --group-ids write files the preprocessor does not write: inputs of the checks of the reader.
 """
+import argparse
 import itertools
 import math
 import os
 
+_ap = argparse.ArgumentParser()
+_ap.add_argument("--box", nargs=2, type=float, default=[0.3, 0.7])
+_ap.add_argument("--scale-open", nargs=4, action="append", default=[])
+_ap.add_argument("--pair", nargs=6, type=int, action="append", default=[])
+_ap.add_argument("--group-ids", nargs=2, type=int, default=[1, 1])
+ARGS = _ap.parse_args()
+SCALE = {(int(i) - 1, int(j) - 1, int(k) - 1): float(s) for i, j, k, s in ARGS.scale_open}
+
 N = 8                     # cells of G per side
-LO, HI = 0.3, 0.7         # the box of H
+LO, HI = ARGS.box         # the box of H
 NH = 5                    # cells of H per side
+SMALL = 0.5 - 1.0e-12     # a cut cell below this open fraction is small
 HG = 1.0 / N
 HH = (HI - LO) / NH
 RHO, P = 1.2, 1.0e5       # the state of ic.tec
@@ -103,7 +125,7 @@ group = {}
 ng = 0
 for key in sorted(cells, key=lambda q: (q[2], q[1], q[0])):
     c = cells[key]
-    if c['cls'] != 1 or c['Vo'] / c['V'] >= 0.5:
+    if c['cls'] != 1 or c['Vo'] / c['V'] >= SMALL:
         continue
     sp = [sum(p['S'][d] for p in by_cell.get(key, [])) for d in range(3)]
     best = None
@@ -112,7 +134,7 @@ for key in sorted(cells, key=lambda q: (q[2], q[1], q[0])):
             nb = list(key)
             nb[d] += s
             nb = tuple(nb)
-            if nb not in cells or cells[nb]['cls'] == 2 or cells[nb]['Vo'] / cells[nb]['V'] < 0.5:
+            if nb not in cells or cells[nb]['cls'] == 2 or cells[nb]['Vo'] / cells[nb]['V'] < SMALL:
                 continue
             score = s * sp[d]
             if best is None or score > best[0]:
@@ -122,6 +144,12 @@ for key in sorted(cells, key=lambda q: (q[2], q[1], q[0])):
     ng += 1
     group[key] = ng
     group[best[1]] = ng
+for pr in ARGS.pair:
+    a, b = tuple(v - 1 for v in pr[:3]), tuple(v - 1 for v in pr[3:])
+    assert a in cells and b in cells and a not in group and b not in group, f"pair {pr}"
+    ng += 1
+    group[a] = ng
+    group[b] = ng
 
 
 def holder(key):
@@ -265,12 +293,12 @@ def write_cut(path):
     for key in listed:
         c = cells[key]
         if c['cls'] == 1:
-            vol, xc = c['Vo'], c['xc']
+            vol, xc = c['Vo'] * SCALE.get(key, 1.0), c['xc']
         elif c['cls'] == 2:
             vol, xc = 0.0, c['mid']
         else:
             vol, xc = c['V'], c['mid']
-        out.append(f"{1:8d}{key[0] + 1:8d}{key[1] + 1:8d}{key[2] + 1:8d}{c['cls']:8d}{group.get(key, 0):8d}"
+        out.append(f"{1:8d}{key[0] + 1:8d}{key[1] + 1:8d}{key[2] + 1:8d}{c['cls']:8d}{file_gid(key):8d}"
                    f"{vol:24.16E}{xc[0]:24.16E}{xc[1]:24.16E}{xc[2]:24.16E}\n")
     out.append(f"FACES {len(faces):8d}\n")
     for (d, n) in sorted(faces, key=lambda q: (q[0], q[1][2], q[1][1], q[1][0])):
@@ -296,14 +324,45 @@ def write_cut(path):
         f.write("".join(out))
 
 
+def file_gid(key):
+    """The group id cut.txt gives the cell key, 0 for none."""
+    if key not in group:
+        return 0
+    return ARGS.group_ids[0] + ARGS.group_ids[1] * (group[key] - 1)
+
+
+def position(b, key):
+    """The position the cell key (0-based) of block b (1 G, 2 H) stands for, in closed form."""
+    if b == 2:
+        return [hcentre(m) for m in key]
+    c = cells[key]
+    if key in group:
+        mem = [q for q in group if group[q] == group[key]]
+        vol = [cells[q]['Vo'] * SCALE.get(q, 1.0) if cells[q]['cls'] == 1 else cells[q]['V'] for q in mem]
+        xs = [cells[q]['xc'] if cells[q]['cls'] == 1 else cells[q]['mid'] for q in mem]
+        return [(vol[0] * xs[0][d] + vol[1] * xs[1][d]) / (vol[0] + vol[1]) for d in range(3)]
+    return c['xc'] if c['cls'] == 1 else c['mid']
+
+
+def write_positions(path):
+    rows = []
+    for b, n in ((1, N), (2, NH)):
+        for k, j, i in itertools.product(range(n), repeat=3):
+            x = position(b, (i, j, k))
+            rows.append(f"{b:8d}{i + 1:8d}{j + 1:8d}{k + 1:8d}" + "".join(f"{v:24.16E}" for v in x) + "\n")
+    with open(path, "w") as f:
+        f.write("".join(rows))
+
+
 if __name__ == "__main__":
     os.makedirs("INPUT", exist_ok=True)
-    for name in ("ic.tec", "bc.txt", "cut.txt"):
+    for name in ("ic.tec", "bc.txt", "cut.txt", "positions.txt"):
         if os.path.lexists(os.path.join("INPUT", name)):
             os.remove(os.path.join("INPUT", name))
     write_tec("INPUT/ic.tec")
     write_bc("INPUT/bc.txt")
     write_cut("INPUT/cut.txt")
+    write_positions("INPUT/positions.txt")
     cnt = [sum(1 for c in cells.values() if c['cls'] == q) for q in (0, 1, 2)]
     print(f"cells of G active/cut/retired {cnt[0]}/{cnt[1]}/{cnt[2]}, groups {ng}, pieces {len(pieces)}, "
           f"listed faces {len(faces)} ({sum(1 for v in faces.values() if v[0] == [0.0, 0.0, 0.0])} closed), "
