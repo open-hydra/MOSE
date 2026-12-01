@@ -19,11 +19,10 @@ gates' `run.sh`.
 | `T` | 1 | extrapolation | a plane one cell thick (t = 1e-3 h) 1e4 from the origin along x |
 | `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
 
-Provenance: ATLAS `50dcb4d` (branch `feat/cut-overlap-4-tools`; its BCB is byte-identical to that of `a7f2124`), built
-with gfortran 12.3.0, `RELEASE` (`-O3 -march=native -funroll-loops -finline-functions`, OpenMP, no TecIO) on an Intel
-Xeon W-1370P; `bin/BCB` md5 `3ceadd1aa3f9c23a2bc9f280424fef4d`. The decks were run on an Intel Xeon W-2265 with one
-thread: `python3 make_deck.py atlas <deck> <r> <faces> <dir>`, then `ATLAS.sh BCB` in `<dir>`. The same runs of the
-ifx build of ATLAS (`eb82a89`, ifx 2023.1) write the same integers (classes, groups, records, indices) and reals within
-2e-14 in `bc.txt` and 3e-8 in `cut.txt` (the centroids of cells open by 1e-9); every gate gives the same verdict on
-both, the figures of the one-step and time-accurate gates within 5e-14, those of `Cut.Order` the same to the five digits
-printed.
+Provenance: ATLAS `50dcb4d` (its BCB is byte-identical to that of `a7f2124`), built with gfortran 12.3.0, `RELEASE`
+(`-O3 -march=native -funroll-loops -finline-functions`, OpenMP, no TecIO) on an Intel Xeon W-1370P; `bin/BCB` md5
+`3ceadd1aa3f9c23a2bc9f280424fef4d`. The decks were run on an Intel Xeon W-2265 with one thread: `python3 make_deck.py
+atlas <deck> <r> <faces> <dir>`, then `ATLAS.sh BCB` in `<dir>`. The same runs of the ifx build of ATLAS (`eb82a89`, ifx
+2023.1) write the same integers (classes, groups, records, indices) and reals within 2e-14 in `bc.txt` and 3e-8 in
+`cut.txt` (the centroids of cells open by 1e-9); every gate gives the same verdict on both, the figures of the one-step
+and time-accurate gates within 5e-14, those of `Cut.Order` the same to the five digits printed.

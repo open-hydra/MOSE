@@ -87,14 +87,18 @@
 #    33. a 106 record whose donors are a ghost cell of the cut block
 #                                                -> "is a ghost cell of the cut
 #                                                   block".
-#  Leg (the plane T of test/checks/cut-overlap/decks, one cell thick,
+#  Legs (the plane T of test/checks/cut-overlap/decks, one cell thick,
 #  t = 1e-3 h, 1e4 from the origin, written by ATLAS):
 #    34. its first piece moved by 1e-10 h^2, h the cell size ATLAS scales its
 #        closure stop with, sqrt(V / t) on such a mesh (ATLAS's stop at this
 #        deck's round-off factor ru = 2.1e3 is 5e-10 h^2)
 #                                                -> runs two steps (in
 #                                                   V^(2/3) the same defect is
-#                                                   1e-8: refused).
+#                                                   1e-8: refused);
+#    35. the same piece moved by 5e-9 h^2        -> "does not close:
+#                                                   5.00E-09 h^2" (the figure
+#                                                   in sqrt(V / t); in V^(2/3)
+#                                                   it would read 5e-7).
 #===============================================================================
 set -uo pipefail
 
@@ -412,23 +416,29 @@ mv legs/flatwedge/bc.tmp legs/flatwedge/INPUT/bc.txt
 ini legs/flatwedge/input.ini RK3 euler
 echo '[ERROR] MOSE: cut-overlap: the least-squares stencil of cell (1, 6, 2, 1) does not span three directions' \
   > legs/flatwedge/expected.txt
-# the plane one cell thick, its first piece moved by 1e-10 h^2 along its largest component (h = 1/12, the side of the
-# square cells of G: sqrt(V / t))
-( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
-  mkcase "$HERE/legs/thin" T 1 extrapolation uniform res ) > /dev/null
-ini legs/thin/input.ini RK3 euler
-python3 - legs/thin/INPUT/cut.txt <<'EOP'
+# the plane one cell thick, its first piece moved along its largest component by 1e-10 h^2 (thin) and by 5e-9 h^2
+# (thinref; expected.txt: the line naming its cut cell) (h = 1/12, the side of the square cells of G: sqrt(V / t))
+for t in thin:1.0e-10 thinref:5.0e-9; do
+  ( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+    mkcase "$HERE/legs/${t%%:*}" T 1 extrapolation uniform res ) > /dev/null
+  ini legs/${t%%:*}/input.ini RK3 euler
+  python3 - legs/${t%%:*} ${t#*:} <<'EOP'
 import sys
-p = sys.argv[1]
+d, eps = sys.argv[1], float(sys.argv[2])
+p = d + '/INPUT/cut.txt'
 lines = open(p).read().split('\n')
 i = next(n for n, l in enumerate(lines) if l.startswith('PIECES')) + 1
 l = lines[i]
 s = [float(l[72 + 24 * q:96 + 24 * q]) for q in range(3)]
-d = max(range(3), key=lambda q: abs(s[q]))
-s[d] += (1.0 if s[d] > 0 else -1.0) * 1.0e-10 / 144.0
+q = max(range(3), key=lambda q: abs(s[q]))
+s[q] += (1.0 if s[q] > 0 else -1.0) * eps / 144.0
 lines[i] = l[:72] + ''.join(f'{v:24.16E}' for v in s) + l[144:]
 open(p, 'w').write('\n'.join(lines))
+g = ', '.join(l.split()[5:9])
+open(d + '/expected.txt', 'w').write(
+    '[ERROR] MOSE: cut.txt: cut cell (%s) does not close: %.2E h^2 above 1e-9 h^2\n' % (g, eps))
 EOP
+done
 pair weights105
 awk 'f == 2 { printf "%s%24.16E\n", substr($0, 1, 32), 0.5; f = 3; next }
      f == 1 { f = 2 } NF == 6 && $6 == 105 && f == 0 { f = 1 } { print }' legs/weights105/INPUT/bc.txt > legs/weights105/bc.tmp
@@ -536,6 +546,8 @@ refused_as weightsret;        verdict weightsret $? \
 refused_as flatwedge;         verdict flatwedge $? \
   "a wedge one cell thick without its 200 faces: refused ($(< legs/flatwedge/expected.txt))"
 ran thin;                     verdict thin $? "a plane one cell thick with a closure of 1e-10 h^2 in ATLAS's scale: runs"
+refused_as thinref;           verdict thinref $? \
+  "the same plane with a closure of 5e-9 h^2: refused ($(< legs/thinref/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
