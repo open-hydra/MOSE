@@ -9,6 +9,8 @@ Connection types join mesh faces or transfer a state between blocks. They are no
 | `201` | Periodic connection by translation | Same record structure as `101` |
 | `102` | Chimera / overset connection | Donor counts followed by donor block, cell, and volume-fraction records |
 | `103` | Coupled wall | Target block, cell, face, and index-direction mapping |
+| `105` | Cut-overlap, a face of the owner block | As `102`; the face flux is that of its pieces in `cut.txt` |
+| `106` | Cut-overlap, a face of the cut block inside the owner | As `102`; no flux |
 
 For `101` and `201`, the two faces must point to each other: each record identifies the cell and face on the opposite side. The index-direction cosine matrix maps source indices to target indices.
 
@@ -17,3 +19,69 @@ MOSE takes the two ghost-cell layers of a connected face from the first two cell
 The face flux is computed once and applied with opposite signs to the two adjoining cells, including when the blocks are assigned to different MPI ranks. The result does not depend on the order of the records in `bc.txt`.
 
 For the exact data-line order, donor record syntax, and validation messages, see the [connection records in the complete reference](../reference/boundary-conditions.md#connection). For block decomposition and MPI assignment, see [Parallel execution](../reference/parallel.md#block-to-rank-assignment).
+
+## Cut-overlap (105, 106)
+
+Two overlapping blocks, an owner H and a cut block G, joined conservatively: the cells of G under H are cut by the
+boundary of H (open in part) or retired (wholly under H). ATLAS writes two files, `INPUT/<prefix>bc.txt` with the `105`
+faces of H inside G and the `106` faces of G inside H (the grammar of `102`), and the cut file `INPUT/<prefix>cut.txt`
+with the cut and retired cells, the groups (a cut cell open by less than one half joined to a face neighbour), the open
+parts of the faces of the cut cells and the pieces (the part of a `105` face inside one cut cell).
+
+MOSE then advances:
+
+- the cells of H, and the cells of G that are not retired, a cut cell with the volume of its open part and a group as
+  one cell (the two members take one state, with the volume of the group);
+- across each piece one flux, added to the cell of H and taken from the cut cell; across the open part of each face of
+  a cut cell its flux; a closed face carries none. Next to the cut the states of these faces come from least-squares
+  gradients limited by Barth and Jespersen;
+- the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
+  cells of G, as blends with the weights of the files.
+
+Total mass, momentum and energy are conserved to round-off. A group or a cut cell takes the time step of its open faces
+and pieces. At the end of the run MOSE writes the line
+`Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`.
+
+This version runs a cut-overlap mesh with the Euler equations (`equations = euler`), one grid level and one MPI process
+(OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed). Otherwise it stops at set-up
+with one of:
+
+```text
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: [MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is <n>
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: this run has <n>
+[ERROR] MOSE: <prefix>bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)
+```
+
+The multirate integrator (`[MOSE-Multirate]`) refuses a cut-overlap mesh at its first step.
+
+The two files must agree, and the cut file must be complete; the set-up stops otherwise, with one of:
+
+```text
+[ERROR] MOSE: INPUT/<prefix>bc.txt holds 105/106 records but INPUT/<prefix>cut.txt is missing
+[ERROR] MOSE: INPUT/<prefix>cut.txt is present but INPUT/<prefix>bc.txt holds no 105/106 record
+[ERROR] MOSE: <prefix>cut.txt: format version <n> is not 1
+[ERROR] MOSE: <prefix>cut.txt line <l>: block, cell or face index out of range (<block> <i> <j> <k>)
+[ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) does not close: <x> h^2 above 1e-9 h^2
+[ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) has open fraction <f> below 0.5 and no group
+[ERROR] MOSE: <prefix>cut.txt: group <id> is not a pair of face neighbours of one block, one with an open fraction below 0.5 and one with 0.5 or more
+[ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>bc.txt record <n> (106): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is not a cell of block <b>
+[ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is a retired cell or a group partner (a group is named by its holder)
+[ERROR] MOSE: <prefix>cut.txt: piece <p> lies on face <f> of cell (<b>, <i>, <j>, <k>), which is not a 105 record of <prefix>bc.txt
+[ERROR] MOSE: cut-overlap: the least-squares stencil of cell (<b>, <i>, <j>, <k>) does not span three directions
+```
+
+An open fraction of 0.5 within 1e-9 is not below one half. The cut file's own reading adds the lines
+
+```text
+[ERROR] MOSE: <prefix>cut.txt: cannot open <path>
+[ERROR] MOSE: <prefix>cut.txt line <l>: cannot read <what the line holds>
+[ERROR] MOSE: <prefix>cut.txt line <l>: cannot read the line: the file ends before it
+[ERROR] MOSE: <prefix>cut.txt line <l>: cell (<b>, <i>, <j>, <k>) is listed twice in CELLS
+[ERROR] MOSE: <prefix>cut.txt line <l>: group <id> is negative
+[ERROR] MOSE: <prefix>cut.txt: retired cell (<b>, <i>, <j>, <k>) has no line in RETIRED
+```
+
+and the like for the faces and pieces listed twice or not matching CELLS.

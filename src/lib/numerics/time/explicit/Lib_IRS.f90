@@ -32,6 +32,11 @@ contains
       do b = 1, domain % nb
         if (.not. is_local_block(b)) cycle
 
+        if ( allocated ( domain % blk(b) % cut_class ) ) then
+          call Residual_Smoothing_Blk_Cut ( domain % blk(b) % r, domain % blk(b) % rs1, domain % blk(b) % rs2, &
+                                            domain % blk(b) % cut_class, domain % blk(b) % dim, d, beta, nsm )
+          cycle
+        end if
         call Residual_Smoothing_Blk ( domain % blk(b) % r, domain % blk(b) % rs1, &
                                       domain % blk(b) % rs2, domain % blk(b) % dim, d, beta, nsm )
 
@@ -137,6 +142,71 @@ contains
       end subroutine Jacobi_Stencil
 
   end subroutine Residual_Smoothing_Blk
+
+
+  !> Residual_Smoothing_Blk on a block of a cut-overlap mesh: a retired cell (cls = 2) is not smoothed, and in the
+  !> stencil of a cell a retired neighbour stands for the cell itself
+  subroutine Residual_Smoothing_Blk_Cut ( Res, Res_Star, Res_Star_New, cls, n, Dir, beta, nsm )
+    use MOSE_Global_m
+    implicit none
+    integer, intent(in) :: n(3), Dir, nsm
+    real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(inout) :: Res, Res_Star, Res_Star_New
+    integer(selected_int_kind(2)), intent(in) :: cls(n(1), n(2), n(3))
+    real(R8), intent(in) :: beta
+    ! Local
+    integer :: i, j, k, jacobi
+    integer :: c1(3), c2(3)
+    real(R8), dimension(nprim) :: r, rm, rp
+
+    !$omp do collapse (3)
+    do k = 0, n(3) + 1
+    do j = 0, n(2) + 1
+    do i = 0, n(1) + 1
+      Res_Star(:,i,j,k) = Res(:,i,j,k)
+    enddo; enddo; enddo
+
+    do jacobi = 1, njacobi
+
+      !$omp do collapse (3) private (r, rm, rp, c1, c2)
+      do k = 1, n(3)
+      do j = 1, n(2)
+      do i = 1, n(1)
+        if ( cls(i,j,k) == 2 ) cycle
+        c1 = [i, j, k]
+        c1(Dir) = c1(Dir) - 1
+        c2 = [i, j, k]
+        c2(Dir) = c2(Dir) + 1
+        r (1:nsm) = Res (1:nsm,i,j,k)
+        rm(1:nsm) = Res_Star (1:nsm,c1(1),c1(2),c1(3))
+        rp(1:nsm) = Res_Star (1:nsm,c2(1),c2(2),c2(3))
+        if ( c1(Dir) >= 1 ) then
+          if ( cls(c1(1),c1(2),c1(3)) == 2 ) rm(1:nsm) = Res_Star (1:nsm,i,j,k)
+        end if
+        if ( c2(Dir) <= n(Dir) ) then
+          if ( cls(c2(1),c2(2),c2(3)) == 2 ) rp(1:nsm) = Res_Star (1:nsm,i,j,k)
+        end if
+        Res_Star_New(1:nsm,i,j,k) = ( r(1:nsm) + beta * ( rm(1:nsm) + rp(1:nsm) ) ) / ( 1d0 + 2d0*beta )
+      enddo; enddo; enddo
+
+      !$omp do collapse (3)
+      do k = 1, n(3)
+      do j = 1, n(2)
+      do i = 1, n(1)
+        if ( cls(i,j,k) == 2 ) cycle
+        Res_Star(1:nsm,i,j,k) = Res_Star_New(1:nsm,i,j,k)
+      enddo; enddo; enddo
+
+    enddo ! jacobi
+
+    !$omp do collapse(3)
+    do k = 1, n(3)
+    do j = 1, n(2)
+    do i = 1, n(1)
+      if ( cls(i,j,k) == 2 ) cycle
+      Res(1:nsm,i,j,k) = Res_Star(1:nsm,i,j,k)
+    enddo; enddo; enddo
+
+  end subroutine Residual_Smoothing_Blk_Cut
 
   
   subroutine Ghost_Residual_Extrapolation ( domain )

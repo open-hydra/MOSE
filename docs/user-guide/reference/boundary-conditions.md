@@ -101,10 +101,14 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     | `101` | Block connection | `bs  is  js  ks  fs  d11  d12  d21  d22` |
     | `201` | Periodic connection (a block connection between two faces that differ by a translation) | `bs  is  js  ks  fs  d11  d12  d21  d22` |
     | `102` | Chimera overset | `n1  n2` then `n1+n2` donor lines: `bD iD jD kD  vol_frac` |
-    | `105`, `106` | Cut-overlap: not supported by this version, MOSE stops at set-up with `[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version` | as `102` |
+    | `105` | Cut-overlap, a face of the owner block inside the cut block: its flux is that of its pieces (`<prefix>cut.txt`); its two ghost cells take the blend of their donors, cells of the cut block | as `102` |
+    | `106` | Cut-overlap, a face of the cut block inside the owner: no flux; its two ghost cells take the blend of their donors, cells of the owner or of its first ghost layer | as `102` |
     | `103` | Coupled wall | `bs  is  js  ks  fs  d11  d12  d21  d22` |
 
     `d11, d12, d21, d22` are the $2 \times 2$ index-direction cosine matrix mapping source to target indices.
+
+    `105` and `106` come with the cut file `INPUT/<prefix>cut.txt`; both are written by ATLAS (`chimera-cut`). What they
+    need and the messages of a mesh that does not meet it: [Cut-overlap](../boundaries/connections.md#cut-overlap-105-106).
 
     The two records of a connection face (`101`, `201`) must point at each other: each one's `bs is js ks fs` is the other's
     block, cell and face, not its own. MOSE stops at set-up otherwise.

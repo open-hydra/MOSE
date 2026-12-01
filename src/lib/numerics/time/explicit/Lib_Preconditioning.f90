@@ -136,6 +136,7 @@ contains
     use MOSE_Lib_RANS, only: Eddy_Viscosity
     use MOSE_Config_Types_m, only: obj_rans
     use FLINT_Lib_Thermodynamic
+    use MOSE_Mod_Cut, only: Cut_Group_Ur
 
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
@@ -199,13 +200,21 @@ contains
 
       !$omp end do
 
-      !% Smooth Ur: max-dilation over face neighbours
-      if (obj_prec%n_smooth_Ur > 0) &
+      !% Smooth Ur: max-dilation over face neighbours (a cut-overlap mesh: not over retired cells)
+      if (obj_prec%n_smooth_Ur > 0 .and. allocated(domain%blk(b)%cut_class)) then
+        call Smooth_Ur_Block_Cut(domain%blk(b)%Ur, domain%blk(b)%cut_class, &
+               domain%blk(b)%dim(1), domain%blk(b)%dim(2), domain%blk(b)%dim(3), &
+               obj_prec%n_smooth_Ur)
+      else if (obj_prec%n_smooth_Ur > 0) then
         call Smooth_Ur_Block(domain%blk(b)%Ur, &
                domain%blk(b)%dim(1), domain%blk(b)%dim(2), domain%blk(b)%dim(3), &
                obj_prec%n_smooth_Ur)
+      end if
 
     enddo
+
+    ! Cut-overlap mesh: the two members of a group take the larger of their reference velocities
+    if ( domain % cut % active ) call Cut_Group_Ur ( domain )
 
   end subroutine Update_Derived_Variables
 
@@ -248,6 +257,55 @@ contains
     enddo  ! is
 
   end subroutine Smooth_Ur_Block
+
+
+  !> Smooth_Ur_Block on a block of a cut-overlap mesh: a retired cell (cls = 2) is neither smoothed nor taken as a
+  !> neighbour (the cell's own value stands for it)
+  subroutine Smooth_Ur_Block_Cut(Ur, cls, ni, nj, nk, n_smooth)
+    use MOSE_Global_m, only: gc
+    implicit none
+    integer,  intent(in)    :: ni, nj, nk, n_smooth
+    real(R8), intent(inout) :: Ur(1-gc:ni+gc, 1-gc:nj+gc, 1-gc:nk+gc)
+    integer(selected_int_kind(2)), intent(in) :: cls(ni, nj, nk)
+    ! Local
+    real(R8) :: Ur_buf(ni, nj, nk), u
+    integer  :: i, j, k, is, d, s, q(3), nn(3)
+
+    nn = [ni, nj, nk]
+    do is = 1, n_smooth
+
+      !$omp do collapse(3) private(i, j, k, d, s, q, u)
+      do k = 1, nk
+      do j = 1, nj
+      do i = 1, ni
+        u = Ur(i,j,k)
+        if ( cls(i,j,k) /= 2 ) then
+          do d = 1, 3
+            do s = -1, 1, 2
+              q = [i, j, k]
+              q(d) = q(d) + s
+              if ( q(d) >= 1 .and. q(d) <= nn(d) ) then
+                if ( cls(q(1),q(2),q(3)) == 2 ) cycle
+              end if
+              u = max ( u, Ur(q(1),q(2),q(3)) )
+            enddo
+          enddo
+        end if
+        Ur_buf(i,j,k) = u
+      enddo; enddo; enddo
+      !$omp end do
+
+      !$omp do collapse(3) private(i, j, k)
+      do k = 1, nk
+      do j = 1, nj
+      do i = 1, ni
+        Ur(i,j,k) = Ur_buf(i,j,k)
+      enddo; enddo; enddo
+      !$omp end do
+
+    enddo  ! is
+
+  end subroutine Smooth_Ur_Block_Cut
 
 
 

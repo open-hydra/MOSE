@@ -1,0 +1,756 @@
+!> Cut-overlap meshes (boundary codes 105 and 106 of bc.txt, the cut file <prefix>cut.txt) in the solve: the set-up of a
+!> grid level and the routines of a stage that the fills, the fluxes, the update and the time step call. A cut-overlap
+!> pair joins an owner block H, whose 105 faces lie inside a cut block G, and G, whose cells under H are cut (open in
+!> part: class 1) or retired (class 2: filled from H, not advanced). The kernels (positions, least squares, interface and
+!> viscous fluxes) are in MOSE_Lib_Cut; the cut file is read by MOSE_IO_Cut.
+module MOSE_Mod_Cut
+  use iso_fortran_env, only: R8 => real64
+
+  implicit none
+  private
+
+  public :: Setup_Cut
+  public :: Cut_Band_Fluxes, Cut_Piece_Fluxes, Cut_Piece_Residual_H, Cut_Piece_Residual_G
+  public :: Cut_Group_Residuals, Cut_Group_Smoothed, Cut_Group_Ur, Cut_Cell_dt, Cut_Summary
+
+  !> Barth-Jespersen limiter of the least-squares gradients of the cut blocks: the number of (variable, cell, stage)
+  !> whose factor was below 1 since the start of the run (Cut_Summary)
+  integer(8) :: limiter_count = 0
+
+contains
+
+  !> The cut-overlap set-up of a grid level, after its metrics and the initial state (Wrap_Setup): nothing on a mesh
+  !> without 105/106 records and without a cut file. Otherwise the cut file is read and checked, the 105 and 106 records
+  !> are checked against it, the pieces are listed by their 105 record, the least-squares cells are set up, the volumes
+  !> of the cut cells and the areas of the faces the file lists are replaced by their open parts, the update volume of
+  !> every cell is set (a group's, the open part's), the members of a group take one state, and domain % cut % active
+  !> is set. error: .true. on a refusal, whose [ERROR] line the first process prints.
+  subroutine Setup_Cut ( domain, error )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,    only: MOSE_phase_prefix
+    use MOSE_IO_Cut,      only: Read_Cut_File
+    use MOSE_Lib_Cut,     only: Setup_Cut_Band
+    use MOSE_Mod_MPI,     only: mpi_is_root
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    logical, intent(inout)                :: error
+    ! Local
+    character(len=:), allocatable :: msg, path, bcname, cutname
+    logical :: exists
+    integer :: r, nrec
+
+    path = 'INPUT/'//trim(MOSE_phase_prefix)//'cut.txt'
+    bcname = trim(MOSE_phase_prefix)//'bc.txt'
+    cutname = trim(MOSE_phase_prefix)//'cut.txt'
+    nrec = 0
+    do r = 1, domain % nbound
+      if ( domain % bc(r) % type == 105 .or. domain % bc(r) % type == 106 ) nrec = nrec + 1
+    end do
+    inquire ( file = path, exist = exists )
+    if ( nrec == 0 .and. .not. exists ) return
+
+    msg = ''
+    if ( .not. exists ) then
+      msg = '[ERROR] MOSE: INPUT/'//bcname//' holds 105/106 records but INPUT/'//cutname//' is missing'
+    else if ( nrec == 0 ) then
+      msg = '[ERROR] MOSE: INPUT/'//cutname//' is present but INPUT/'//bcname//' holds no 105/106 record'
+    else
+      call Read_Cut_File ( domain, path, msg )
+      if ( len(msg) == 0 ) call Check_Records ( domain, bcname, cutname, msg )
+      if ( len(msg) == 0 ) call Setup_Cut_Band ( domain, msg )
+      if ( len(msg) == 0 ) then
+        call Open_Geometry ( domain )
+        call Setup_Band_Faces ( domain )
+        call Consolidate_Groups ( domain )
+        domain % cut % active = .true.
+      end if
+    end if
+    if ( len(msg) > 0 ) then
+      if ( mpi_is_root ) write(*,'(4X,A)') msg
+      error = .true.
+    end if
+
+  end subroutine Setup_Cut
+
+
+  !> The 105 and 106 records against the cut file: a donor of a 105 ghost cell is a cell of the cut block that is not
+  !> retired and not the partner of a group (a group is named by its holder); a donor of a 106 ghost cell is a cell of
+  !> its block or of that block's first layer of ghost cells across one face; every piece lies on a 105 face of the owner.
+  !> Lists the pieces of each 105 record (pc_rec_first, pc_rec_count, pc_rec).
+  subroutine Check_Records ( domain, bcname, cutname, msg )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout)      :: domain
+    character(len=*), intent(in)               :: bcname, cutname
+    character(len=:), allocatable, intent(out) :: msg
+    ! Local
+    type(MOSE_cut_map_type), allocatable :: rec_at(:,:)        ! (block, face): the 105 record of each cell of a face
+    integer :: r, s, d(4), dm(3), nout, nbad, p, q, h(5), np
+    character(len=:), allocatable :: what
+
+    msg = ''
+    ! the donors
+    do r = 1, domain % nbound
+      associate ( bc => domain % bc(r) )
+        if ( bc % type /= 105 .and. bc % type /= 106 ) cycle
+        do s = 1, sum ( bc % ni )
+          d = bc % donorID(s,1:4)
+          what = Int_Str(d(1))//', '//Int_Str(d(2))//', '//Int_Str(d(3))//', '//Int_Str(d(4))
+          if ( d(1) < 1 .or. d(1) > domain % nb ) then
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//'): donor ('//what// &
+                  ') is not a cell of a block of the mesh'
+            return
+          end if
+          dm = domain % blk(d(1)) % dim
+          if ( bc % type == 105 ) then
+            if ( any ( d(2:4) < 1 ) .or. any ( d(2:4) > dm ) ) then
+              msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (105): donor ('//what//') is not a cell of '// &
+                    'block '//Int_Str(d(1))
+              return
+            end if
+            if ( Is_Retired_Or_Partner ( d ) ) then
+              msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (105): donor ('//what//') is a retired '// &
+                    'cell or a group partner (a group is named by its holder)'
+              return
+            end if
+          else
+            ! two indices outside 1..n, or one outside 0..n+1: not a cell of the block or of its first ghost layer
+            nout = count ( d(2:4) < 1 .or. d(2:4) > dm )
+            nbad = count ( d(2:4) < 0 .or. d(2:4) > dm + 1 )
+            if ( nout > 1 .or. nbad > 0 ) then
+              msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (106): donor ('//what//') is not a cell of '// &
+                    'block '//Int_Str(d(1))//' or of its first ghost layer across one face'
+              return
+            end if
+          end if
+        end do
+      end associate
+    end do
+
+    ! the 105 record of each piece
+    allocate ( rec_at(domain % nb, 6) )
+    do r = 1, domain % nbound
+      associate ( bc => domain % bc(r) )
+        if ( bc % type /= 105 ) cycle
+        if ( .not. allocated ( rec_at(bc % b, bc % f) % at ) ) then
+          dm = domain % blk(bc % b) % dim
+          allocate ( rec_at(bc % b, bc % f) % at(dm(1), dm(2), dm(3)), source = 0 )
+        end if
+        rec_at(bc % b, bc % f) % at(bc % i, bc % j, bc % k) = r
+      end associate
+    end do
+    np = size(domain % cut % pc)
+    allocate ( domain % cut % pc_rec_first(domain % nbound), domain % cut % pc_rec_count(domain % nbound), source = 0 )
+    allocate ( domain % cut % pc_rec(np) )
+    do p = 1, np
+      h = domain % cut % pc(p) % h
+      r = 0
+      if ( h(5) >= 1 .and. h(5) <= 6 ) then
+        if ( allocated ( rec_at(h(1), h(5)) % at ) ) r = rec_at(h(1), h(5)) % at(h(2), h(3), h(4))
+      end if
+      if ( r == 0 ) then
+        msg = '[ERROR] MOSE: '//cutname//': piece '//Int_Str(p)//' lies on face '//Int_Str(h(5))//' of cell ('// &
+              Int_Str(h(1))//', '//Int_Str(h(2))//', '//Int_Str(h(3))//', '//Int_Str(h(4))//'), which is not a '// &
+              '105 record of '//bcname
+        return
+      end if
+      domain % cut % pc_rec_count(r) = domain % cut % pc_rec_count(r) + 1
+    end do
+    q = 1
+    do r = 1, domain % nbound
+      domain % cut % pc_rec_first(r) = q
+      q = q + domain % cut % pc_rec_count(r)
+    end do
+    domain % cut % pc_rec_count = 0
+    do p = 1, np
+      h = domain % cut % pc(p) % h
+      r = rec_at(h(1), h(5)) % at(h(2), h(3), h(4))
+      domain % cut % pc_rec(domain % cut % pc_rec_first(r) + domain % cut % pc_rec_count(r)) = p
+      domain % cut % pc_rec_count(r) = domain % cut % pc_rec_count(r) + 1
+    end do
+
+  contains
+
+    logical function Is_Retired_Or_Partner ( c4 )
+      integer, intent(in) :: c4(4)
+      integer :: g
+      Is_Retired_Or_Partner = .false.
+      if ( .not. allocated ( domain % blk(c4(1)) % cut_class ) ) return
+      if ( domain % blk(c4(1)) % cut_class(c4(2), c4(3), c4(4)) == 2 ) then
+        Is_Retired_Or_Partner = .true.
+        return
+      end if
+      g = domain % blk(c4(1)) % cut_group(c4(2), c4(3), c4(4))
+      if ( g > 0 ) Is_Retired_Or_Partner = any ( domain % cut % grp(g) % holder /= c4 )
+    end function Is_Retired_Or_Partner
+
+  end subroutine Check_Records
+
+
+  !> The open geometry, after every reader of the whole cells and faces: the volume of a cut cell becomes its open
+  !> volume (a retired cell keeps its own); a face the cut file lists takes the area and the normal of its open part (a
+  !> closed one area 0, its normal kept); the update volume cut_uvol of every cell of every block: of its group, of its
+  !> open part, its own otherwise
+  subroutine Open_Geometry ( domain )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: c, f, g, b
+    real(R8) :: a
+
+    do c = 1, size(domain % cut % cl)
+      associate ( cl => domain % cut % cl(c) )
+        if ( cl % class == 1 ) domain % blk(cl % c(1)) % vol(cl % c(2), cl % c(3), cl % c(4)) = cl % vol
+      end associate
+    end do
+    do f = 1, size(domain % cut % fc)
+      associate ( fc => domain % cut % fc(f) )
+        associate ( face => domain % blk(fc % b) % dir(fc % d) % f(fc % i, fc % j, fc % k) )
+          a = norm2 ( fc % S )
+          face % A = a
+          if ( a > 0.0_R8 ) face % N = fc % S / a
+        end associate
+      end associate
+    end do
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % blk(b) % cut_class ) ) cycle
+      associate ( dm => domain % blk(b) % dim )
+        allocate ( domain % blk(b) % cut_uvol(dm(1), dm(2), dm(3)) )
+        domain % blk(b) % cut_uvol = domain % blk(b) % vol(1:dm(1), 1:dm(2), 1:dm(3))
+      end associate
+    end do
+    do g = 1, size(domain % cut % grp)
+      associate ( gr => domain % cut % grp(g) )
+        domain % blk(gr % holder(1)) % cut_uvol(gr % holder(2), gr % holder(3), gr % holder(4)) = gr % vol
+        domain % blk(gr % partner(1)) % cut_uvol(gr % partner(2), gr % partner(3), gr % partner(4)) = gr % vol
+      end associate
+    end do
+
+  end subroutine Open_Geometry
+
+
+  !> One state per group (an initial state or a restart from another mesh may differ in the two members): members
+  !> whose states differ take the mean of their conserved variables weighted by their open volumes; members with equal
+  !> states are left as they are, bit for bit
+  subroutine Consolidate_Groups ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim, np, nsc
+    use FLINT_Lib_Thermodynamic, only: prim2cons, cons2prim, co_rotot_Rtot, EOS
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: g, m
+    integer  :: c(4,2)
+    real(R8) :: v(2), cons(nprim), consm(nprim), rho, Rgas, temperature
+    real(R8) :: Pm(nprim,2)
+
+    do g = 1, size(domain % cut % grp)
+      c(:,1) = domain % cut % grp(g) % holder
+      c(:,2) = domain % cut % grp(g) % partner
+      do m = 1, 2
+        Pm(:,m) = domain % blk(c(1,m)) % P(:, c(2,m), c(3,m), c(4,m))
+        v(m) = domain % blk(c(1,m)) % vol(c(2,m), c(3,m), c(4,m))
+      end do
+      if ( all ( Pm(:,1) == Pm(:,2) ) ) cycle
+      consm = 0.0_R8
+      do m = 1, 2
+        cons(1:np) = prim2cons ( Pm(1:np,m) )
+        cons(np+1:nprim) = Pm(np+1:nprim,m) * sum ( Pm(1:nsc,m) )
+        consm = consm + v(m) * cons
+      end do
+      consm = consm / ( v(1) + v(2) )
+      call co_rotot_Rtot ( Pm(1:nsc,1), rho, Rgas )
+      temperature = EOS ( Pm(np,1), rho, Rgas )
+      Pm(1:np,1) = cons2prim ( consm(1:np), temperature )
+      Pm(np+1:nprim,1) = consm(np+1:nprim) / sum ( consm(1:nsc) )
+      do m = 1, 2
+        domain % blk(c(1,m)) % P(:, c(2,m), c(3,m), c(4,m)) = Pm(:,1)
+      end do
+    end do
+
+  end subroutine Consolidate_Groups
+
+
+  !> The band faces of every cut block (MOSE_cut_block_type) and the flags of the convective face loops, the gradient
+  !> arrays of the least-squares cells, the cells whose step is that of the cut
+  subroutine Setup_Band_Faces ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    use MOSE_Lib_Cut,  only: Cut_Face
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer :: b, d, i, j, k, n, nf, nc, dm(3), c(3), cr(3), lo(3), hi(3)
+    logical :: has
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % own ) ) cycle
+      do n = 1, size(domain % cut % blk(b) % own)
+        allocate ( domain % cut % blk(b) % own(n) % g(nprim, 3), source = 0.0_R8 )
+      end do
+    end do
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % band ) ) cycle
+      associate ( cb => domain % cut % blk(b), blk => domain % blk(b) )
+        dm = blk % dim
+        do n = 1, size(cb % band)
+          allocate ( cb % band(n) % g(nprim, 3), source = 0.0_R8 )
+        end do
+        ! the faces between two cells of the block with a least-squares cell on one side
+        nf = 0
+        do d = 1, 3
+          lo = lbound ( blk % dir(d) % f )
+          hi = ubound ( blk % dir(d) % f )
+          allocate ( blk % cut_bandface(d) % f(lo(1):hi(1), lo(2):hi(2), lo(3):hi(3)), source = .false. )
+          allocate ( cb % bface_at(d) % at(lo(1):hi(1), lo(2):hi(2), lo(3):hi(3)), source = 0 )
+          do k = 1, dm(3)
+            do j = 1, dm(2)
+              do i = 1, dm(1)
+                c = [i, j, k]
+                if ( c(d) == dm(d) ) cycle
+                cr = c
+                cr(d) = c(d) + 1
+                if ( cb % band_at(i,j,k) == 0 .and. cb % band_at(cr(1), cr(2), cr(3)) == 0 ) cycle
+                nf = nf + 1
+                blk % cut_bandface(d) % f(i,j,k) = .true.
+                cb % bface_at(d) % at(i,j,k) = nf
+              end do
+            end do
+          end do
+        end do
+        allocate ( cb % bface(4, nf), cb % bS(3, nf), cb % bxf(3, nf), cb % bflux(nprim, nf) )
+        cb % bflux = 0.0_R8
+        do d = 1, 3
+          do k = 1, dm(3)
+            do j = 1, dm(2)
+              do i = 1, dm(1)
+                n = cb % bface_at(d) % at(i,j,k)
+                if ( n == 0 ) cycle
+                cb % bface(:, n) = [d, i, j, k]
+                call Cut_Face ( domain, b, d, [i, j, k], cb % bS(:, n), cb % bxf(:, n) )
+                ! a face of a retired cell is closed, listed or not: it lies inside the owner or on its boundary, where
+                ! the pieces carry the flux
+                cr = [i, j, k]
+                cr(d) = cr(d) + 1
+                if ( blk % cut_class(i,j,k) == 2 .or. blk % cut_class(cr(1), cr(2), cr(3)) == 2 ) cb % bS(:, n) = 0.0_R8
+              end do
+            end do
+          end do
+        end do
+        ! the cells, not retired, with a band face
+        do nc = 0, 1
+          n = 0
+          do k = 1, dm(3)
+            do j = 1, dm(2)
+              do i = 1, dm(1)
+                if ( blk % cut_class(i,j,k) == 2 ) cycle
+                c = [i, j, k]
+                has = .false.
+                do d = 1, 3
+                  cr = c
+                  cr(d) = c(d) - 1
+                  if ( c(d) > 1 ) has = has .or. cb % bface_at(d) % at(cr(1), cr(2), cr(3)) > 0
+                  if ( c(d) < dm(d) ) has = has .or. cb % bface_at(d) % at(i, j, k) > 0
+                end do
+                if ( .not. has ) cycle
+                n = n + 1
+                if ( nc == 1 ) cb % bcell(:, n) = c
+              end do
+            end do
+          end do
+          if ( nc == 0 ) allocate ( cb % bcell(3, n) )
+        end do
+        ! the least-squares cells whose step is that of the cut: groups, cut cells
+        n = count ( [( cb % band(i) % nm == 2 .or. &
+                       blk % cut_class(cb % band(i) % m(1,1), cb % band(i) % m(2,1), cb % band(i) % m(3,1)) == 1, &
+                       i = 1, size(cb % band) )] )
+        allocate ( cb % dtc(n) )
+        n = 0
+        do i = 1, size(cb % band)
+          if ( cb % band(i) % nm == 2 .or. &
+               blk % cut_class(cb % band(i) % m(1,1), cb % band(i) % m(2,1), cb % band(i) % m(3,1)) == 1 ) then
+            n = n + 1
+            cb % dtc(n) = i
+          end if
+        end do
+      end associate
+    end do
+
+  end subroutine Setup_Band_Faces
+
+
+  !> The convective fluxes of the band faces of every cut block, after Internal_Fluxes (whose face loops leave them out),
+  !> inside the parallel region of the stage: the limited least-squares gradient of every least-squares cell, then the flux
+  !> of every band face (a least-squares side takes its state at the centroid of the face, P_c + g . (x_f - x_c); a regular
+  !> side the state of the regular reconstruction, Reconstruction on its four cells along the index line), then each cell
+  !> adds its band faces, direction by direction, the lower face first. No cell is written by two threads, and the order
+  !> of the sums does not depend on the number of threads.
+  subroutine Cut_Band_Fluxes ( domain )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer :: b
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % band ) ) cycle
+      call Band_Fluxes_Blk ( domain % blk(b), domain % cut % blk(b) )
+    end do
+
+  end subroutine Cut_Band_Fluxes
+
+
+  subroutine Band_Fluxes_Blk ( blk, cb )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,           only: nprim
+    use MOSE_Lib_Cut,            only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux
+    use MOSE_Lib_Reconstruction, only: Reconstruction
+    implicit none
+    type(MOSE_block_type), intent(inout)     :: blk
+    type(MOSE_cut_block_type), intent(inout) :: cb
+    ! Local
+    integer  :: n, d, q, eL, eR, nact, lo(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3)
+    real(R8) :: gl(nprim,3), PL(nprim), PR(nprim), PrL(nprim), PrR(nprim), F(nprim), dl4(-1:2)
+
+    lo = lbound ( blk % P, dim = 1 ) * 0 + [ lbound(blk % P, 2), lbound(blk % P, 3), lbound(blk % P, 4) ]
+    dm = blk % dim
+
+    ! gradients (nact: a counter of this call, so that the threads share no counter)
+    !$omp do schedule(static) private ( n, m, gl, nact ) reduction ( + : limiter_count )
+    do n = 1, size(cb % band)
+      m = cb % band(n) % m(:,1)
+      call Cut_LS_Gradient ( cb % band(n), blk % P, lo, gl )
+      nact = 0
+      call Cut_Limit_Gradient ( cb % band(n), blk % P, lo, blk % beta(m(1), m(2), m(3)), gl, nact )
+      limiter_count = limiter_count + nact
+      cb % band(n) % g = gl
+    end do
+
+    ! face fluxes
+    !$omp do schedule(static) private ( n, d, cl, cr, cll, crr, eL, eR, PL, PR, PrL, PrR, F, dl4 )
+    do n = 1, size(cb % bface, 2)
+      if ( all ( cb % bS(:,n) == 0.0_R8 ) ) then
+        cb % bflux(:,n) = 0.0_R8
+        cycle
+      end if
+      d = cb % bface(1,n)
+      cl = cb % bface(2:4,n)
+      cr = cl
+      cr(d) = cl(d) + 1
+      eL = cb % band_at(cl(1), cl(2), cl(3))
+      eR = cb % band_at(cr(1), cr(2), cr(3))
+      if ( eL == 0 .or. eR == 0 ) then
+        cll = cl
+        cll(d) = cl(d) - 1
+        crr = cr
+        crr(d) = cr(d) + 1
+        dl4(-1) = blk % dl(cll(1), cll(2), cll(3)) % c(d)
+        dl4( 0) = blk % dl(cl(1),  cl(2),  cl(3))  % c(d)
+        dl4( 1) = blk % dl(cr(1),  cr(2),  cr(3))  % c(d)
+        dl4( 2) = blk % dl(crr(1), crr(2), crr(3)) % c(d)
+        call Reconstruction ( blk % P(:, cll(1), cll(2), cll(3)), blk % P(:, cl(1), cl(2), cl(3)), &
+                              blk % P(:, cr(1), cr(2), cr(3)), blk % P(:, crr(1), crr(2), crr(3)), &
+                              0.5_R8 * ( dl4(-1) + dl4(0) ), 0.5_R8 * ( dl4(0) + dl4(1) ), &
+                              0.5_R8 * ( dl4(1) + dl4(2) ), 0.5_R8 * dl4(0), 0.5_R8 * dl4(1), &
+                              blk % beta(cl(1), cl(2), cl(3)), PrL, PrR )
+      end if
+      if ( eL > 0 ) then
+        PL = Cut_Reconstruct ( blk % P(:, cb % band(eL) % m(1,1), cb % band(eL) % m(2,1), cb % band(eL) % m(3,1)), &
+                               cb % band(eL) % g, cb % band(eL) % xc, cb % bxf(:,n) )
+      else
+        PL = PrL
+      end if
+      if ( eR > 0 ) then
+        PR = Cut_Reconstruct ( blk % P(:, cb % band(eR) % m(1,1), cb % band(eR) % m(2,1), cb % band(eR) % m(3,1)), &
+                               cb % band(eR) % g, cb % band(eR) % xc, cb % bxf(:,n) )
+      else
+        PR = PrR
+      end if
+      call Cut_Interface_Flux ( PL, PR, cb % bS(:,n), blk % beta(cl(1), cl(2), cl(3)), &
+                                blk % Ur(cl(1), cl(2), cl(3)), blk % Ur(cr(1), cr(2), cr(3)), F )
+      cb % bflux(:,n) = F
+    end do
+
+    ! sums: each cell its band faces, d = 1..3, the lower face (the cell on its right) first
+    !$omp do schedule(static) private ( n, d, c, fi, q )
+    do n = 1, size(cb % bcell, 2)
+      c = cb % bcell(:,n)
+      do d = 1, 3
+        if ( c(d) > 1 ) then
+          fi = c
+          fi(d) = c(d) - 1
+          q = cb % bface_at(d) % at(fi(1), fi(2), fi(3))
+          if ( q > 0 ) blk % R(:, c(1), c(2), c(3)) = blk % R(:, c(1), c(2), c(3)) - cb % bflux(:,q)
+        end if
+        if ( c(d) < dm(d) ) then
+          q = cb % bface_at(d) % at(c(1), c(2), c(3))
+          if ( q > 0 ) blk % R(:, c(1), c(2), c(3)) = blk % R(:, c(1), c(2), c(3)) + cb % bflux(:,q)
+        end if
+      end do
+    end do
+
+  end subroutine Band_Fluxes_Blk
+
+
+  !> The inviscid fluxes of the pieces, F(:,1) (what each adds to its owner's cell; its cut cell takes the opposite),
+  !> inside the parallel region of the stage, after Cut_Band_Fluxes (the gradients of the cut blocks): the gradient of
+  !> every owner's cell that holds pieces (Cut_Owner_Gradient), then every piece, the owner's side at its centroid
+  !> P_H + g_H . (x_p - x_H), the cut side P_G + g_G . (x_p - x_G)
+  subroutine Cut_Piece_Fluxes ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    use MOSE_Lib_Cut,  only: Cut_Owner_Gradient, Cut_Reconstruct, Cut_Interface_Flux
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: b, n, p, h(5), g(4), eo, eg, m(3)
+    real(R8) :: gl(nprim,3), PH(nprim), PG(nprim), F(nprim)
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % own ) ) cycle
+      !$omp do schedule(static) private ( n, m, gl )
+      do n = 1, size(domain % cut % blk(b) % own)
+        m = domain % cut % blk(b) % own(n) % m(:,1)
+        call Cut_Owner_Gradient ( domain % blk(b), m, domain % cut % blk(b) % own(n), &
+                                  domain % blk(b) % beta(m(1), m(2), m(3)), gl )
+        domain % cut % blk(b) % own(n) % g = gl
+      end do
+    end do
+
+    !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F )
+    do p = 1, size(domain % cut % pc)
+      h = domain % cut % pc(p) % h
+      g = domain % cut % pc(p) % g
+      eo = domain % cut % blk(h(1)) % own_at(h(2), h(3), h(4))
+      eg = domain % cut % blk(g(1)) % band_at(g(2), g(3), g(4))
+      m = domain % cut % blk(g(1)) % band(eg) % m(:,1)
+      PH = Cut_Reconstruct ( domain % blk(h(1)) % P(:, h(2), h(3), h(4)), domain % cut % blk(h(1)) % own(eo) % g, &
+                             domain % cut % blk(h(1)) % own(eo) % xc, domain % cut % pc(p) % xp )
+      PG = Cut_Reconstruct ( domain % blk(g(1)) % P(:, m(1), m(2), m(3)), domain % cut % blk(g(1)) % band(eg) % g, &
+                             domain % cut % blk(g(1)) % band(eg) % xc, domain % cut % pc(p) % xp )
+      call Cut_Interface_Flux ( PH, PG, domain % cut % pc(p) % S, domain % blk(h(1)) % beta(h(2), h(3), h(4)), &
+                                domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(g(1)) % Ur(g(2), g(3), g(4)), F )
+      domain % cut % pc(p) % F(:,1) = F
+    end do
+
+  end subroutine Cut_Piece_Fluxes
+
+
+  !> The share of a 105 record r in the residual R of its owner's cell: the sum of the fluxes of its pieces (k = 1
+  !> inviscid, 2 viscous), in the order of the cut file
+  function Cut_Piece_Residual_H ( domain, r, k ) result ( s )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: r, k
+    real(R8)                           :: s(nprim)
+    ! Local
+    integer :: q
+
+    s = 0.0_R8
+    do q = domain % cut % pc_rec_first(r), domain % cut % pc_rec_first(r) + domain % cut % pc_rec_count(r) - 1
+      s = s + domain % cut % pc(domain % cut % pc_rec(q)) % F(:,k)
+    end do
+
+  end function Cut_Piece_Residual_H
+
+
+  !> The share of the pieces in the residuals of the cut cells: each cut cell takes the opposite of the sum of the fluxes
+  !> of its pieces (k = 1 inviscid, 2 viscous), after the boundary records (inside the parallel region)
+  subroutine Cut_Piece_Residual_G ( domain, k )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in)                   :: k
+    ! Local
+    integer :: c, q, cc(4)
+
+    !$omp do schedule(static) private ( c, q, cc )
+    do c = 1, size(domain % cut % cl)
+      if ( domain % cut % pc_cell_count(c) == 0 ) cycle
+      cc = domain % cut % cl(c) % c
+      do q = domain % cut % pc_cell_first(c), domain % cut % pc_cell_first(c) + domain % cut % pc_cell_count(c) - 1
+        domain % blk(cc(1)) % R(:, cc(2), cc(3), cc(4)) = domain % blk(cc(1)) % R(:, cc(2), cc(3), cc(4)) &
+                                                       - domain % cut % pc(domain % cut % pc_cell(q)) % F(:,k)
+      end do
+    end do
+
+  end subroutine Cut_Piece_Residual_G
+
+
+  !> The two members of every group take the sum of their residuals (the update divides it by the volume of the group),
+  !> first in the update of a stage (inside the parallel region)
+  subroutine Cut_Group_Residuals ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: g, h(4), p(4)
+    real(R8) :: s(nprim)
+
+    !$omp do schedule(static) private ( g, h, p, s )
+    do g = 1, size(domain % cut % grp)
+      h = domain % cut % grp(g) % holder
+      p = domain % cut % grp(g) % partner
+      s = domain % blk(h(1)) % R(:, h(2), h(3), h(4)) + domain % blk(p(1)) % R(:, p(2), p(3), p(4))
+      domain % blk(h(1)) % R(:, h(2), h(3), h(4)) = s
+      domain % blk(p(1)) % R(:, p(2), p(3), p(4)) = s
+    end do
+
+  end subroutine Cut_Group_Residuals
+
+
+  !> After the residual smoothing: the two members of every group take the mean of their smoothed residuals weighted by
+  !> their open volumes (inside the parallel region)
+  subroutine Cut_Group_Smoothed ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: g, h(4), p(4)
+    real(R8) :: s(nprim), vh, vp
+
+    !$omp do schedule(static) private ( g, h, p, s, vh, vp )
+    do g = 1, size(domain % cut % grp)
+      h = domain % cut % grp(g) % holder
+      p = domain % cut % grp(g) % partner
+      vh = domain % blk(h(1)) % vol(h(2), h(3), h(4))
+      vp = domain % blk(p(1)) % vol(p(2), p(3), p(4))
+      s = ( vh * domain % blk(h(1)) % R(:, h(2), h(3), h(4)) + vp * domain % blk(p(1)) % R(:, p(2), p(3), p(4)) ) &
+          / ( vh + vp )
+      domain % blk(h(1)) % R(:, h(2), h(3), h(4)) = s
+      domain % blk(p(1)) % R(:, p(2), p(3), p(4)) = s
+    end do
+
+  end subroutine Cut_Group_Smoothed
+
+
+  !> The two members of every group take the larger of their reference velocities of the preconditioning (inside the
+  !> parallel region)
+  subroutine Cut_Group_Ur ( domain )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: g, h(4), p(4)
+    real(R8) :: u
+
+    !$omp do schedule(static) private ( g, h, p, u )
+    do g = 1, size(domain % cut % grp)
+      h = domain % cut % grp(g) % holder
+      p = domain % cut % grp(g) % partner
+      u = max ( domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(p(1)) % Ur(p(2), p(3), p(4)) )
+      domain % blk(h(1)) % Ur(h(2), h(3), h(4)) = u
+      domain % blk(p(1)) % Ur(p(2), p(3), p(4)) = u
+    end do
+
+  end subroutine Cut_Group_Ur
+
+
+  !> Inviscid local time step of the least-squares cell e of the cut block b, a group or a cut cell:
+  !> cfl 2 V / sum_f lambda_f |S_f| over its open faces (the face between the two members of a group left out) and its
+  !> pieces, V its update volume, lambda_f = |u . n_f| + c at its state (with the preconditioning, the rule of Compute_dt)
+  function Cut_Cell_dt ( domain, b, e, cfl ) result ( dt )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,           only: nsc, nu, nw, np
+    use MOSE_Config_Types_m,     only: obj_prec
+    use MOSE_Lib_Cut,            only: Cut_Face
+    use FLINT_Lib_Thermodynamic, only: co_rotot_Rtot, f_ss
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: b, e
+    real(R8), intent(in)               :: cfl
+    real(R8)                           :: dt
+    ! Local
+    integer  :: mm, d, side, fi(3), nb(3), cc, q
+    real(R8) :: rho, Rgas, sound, alpha, beta, Ur, vel(3), S(3), xf(3), a, rate
+    integer  :: m(3,2), nm
+
+    nm = domain % cut % blk(b) % band(e) % nm
+    m = domain % cut % blk(b) % band(e) % m
+    associate ( P => domain % blk(b) % P(:, m(1,1), m(2,1), m(3,1)) )
+      call co_rotot_Rtot ( P(1:nsc), rho, Rgas )
+      sound = f_ss ( P(1:nsc), P(np), rho, Rgas )
+      vel = P(nu:nw)
+    end associate
+    Ur = domain % blk(b) % Ur(m(1,1), m(2,1), m(3,1))
+    if ( obj_prec % enabled ) then
+      beta = 1.0_R8 / sound**2
+      alpha = 0.5_R8 * ( 1.0_R8 - beta * Ur**2 )
+    end if
+    rate = 0.0_R8
+    do mm = 1, nm
+      do d = 1, 3
+        do side = 0, 1
+          ! the face of the member across which lies nb; the face between the two members is left out
+          nb = m(:,mm)
+          nb(d) = nb(d) - 1 + 2 * side
+          if ( nm == 2 ) then
+            if ( all ( nb == m(:, 3 - mm) ) ) cycle
+          end if
+          ! a face to a retired cell is closed
+          if ( all ( nb >= 1 ) .and. all ( nb <= domain % blk(b) % dim ) ) then
+            if ( domain % blk(b) % cut_class(nb(1), nb(2), nb(3)) == 2 ) cycle
+          end if
+          fi = m(:,mm)
+          fi(d) = fi(d) - 1 + side
+          call Cut_Face ( domain, b, d, fi, S, xf )
+          rate = rate + Lambda ( S )
+        end do
+      end do
+      cc = 0
+      if ( allocated ( domain % cut % blk(b) % cell ) ) cc = domain % cut % blk(b) % cell(m(1,mm), m(2,mm), m(3,mm))
+      if ( cc == 0 ) cycle
+      do q = domain % cut % pc_cell_first(cc), domain % cut % pc_cell_first(cc) + domain % cut % pc_cell_count(cc) - 1
+        rate = rate + Lambda ( domain % cut % pc(domain % cut % pc_cell(q)) % S )
+      end do
+    end do
+    dt = huge ( 1.0_R8 )
+    if ( rate > 0.0_R8 ) dt = cfl * 2.0_R8 * domain % blk(b) % cut_uvol(m(1,1), m(2,1), m(3,1)) / rate
+
+  contains
+
+    !> lambda |S| of a face or piece of area vector S
+    real(R8) function Lambda ( Sv )
+      real(R8), intent(in) :: Sv(3)
+      real(R8) :: area, un, c_star
+      area = norm2 ( Sv )
+      Lambda = 0.0_R8
+      if ( area == 0.0_R8 ) return
+      un = abs ( dot_product ( vel, Sv ) ) / area
+      if ( obj_prec % enabled ) then
+        c_star = sqrt ( alpha**2 * un**2 + Ur**2 )
+        Lambda = ( un * ( 1.0_R8 - alpha ) + c_star ) * area
+      else
+        Lambda = ( un + sound ) * area
+      end if
+    end function Lambda
+
+  end function Cut_Cell_dt
+
+
+  !> The line of the cut-overlap mesh in the summary at the end of a run
+  subroutine Cut_Summary ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Mod_MPI, only: mpi_is_root
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    if ( .not. domain % cut % active .or. .not. mpi_is_root ) return
+    write(*,'(A,I0)') ' Cut-overlap: limited least-squares gradients (variable, cell, stage): ', limiter_count
+  end subroutine Cut_Summary
+
+
+  pure function Int_Str ( n ) result ( s )
+    integer, intent(in) :: n
+    character(len=:), allocatable :: s
+    character(len=16) :: buf
+    write ( buf, '(I0)' ) n
+    s = trim(buf)
+  end function Int_Str
+
+end module MOSE_Mod_Cut

@@ -8,6 +8,7 @@ module MOSE_IO_BC
 
   ! BC type counters — populated by Read_BCfile, consumed by Print_BC_Summary
   integer :: nconnect, nwall, ngsi, nSRM, nSRMin, nio, nsym, nper, nchimera, ncoupled, next, nKaffs, nstate
+  integer :: ncut                           ! cut-overlap records (105, 106), at level 1
   integer :: nreac                          ! walls with the surface reactions of a carbon wall (505, 506)
   integer :: n506                           ! walls of the pyrolysing ablator (506), at level 1
   integer :: npyro                          ! records 506 with phi > 0, every level: INPUT/<prefix>pyrolysis.dat is read
@@ -26,6 +27,10 @@ module MOSE_IO_BC
   ! The name of the boundary file that Read_BCfile reads, for the messages that name a line of it: bc.txt, or
   ! bc<level>.txt on a coarse multigrid level, after the phase prefix (at most clen = 16 characters)
   character(len=32) :: bc_name = 'bc.txt'
+
+  ! Check_BC refused the cut-overlap records of the finest level: the files of the coarse levels are not opened, the
+  ! message stays the finest level's
+  logical :: cut_refused = .false.
 
 contains
 
@@ -114,16 +119,23 @@ contains
 
 
   function Check_BC (n, level) result(ios)
-    use MOSE_Config_Types_m, only: obj_io_bc
-    use MOSE_Global_m,       only: MOSE_phase_prefix
+    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid
+    use MOSE_Global_m,       only: MOSE_phase_prefix, model
+    use MOSE_Mod_MPI,        only: mpi_size_
     use IR_Precision,        only: str
     implicit none
     integer, intent(in)  :: n, level
     integer              :: ios
     integer              :: di(5), ti, unitfile, n_proof
     integer              :: c, ci, cii
+    integer              :: n102, n105                ! chimera and cut-overlap records
 
     ios = 0
+    if (level == 1) cut_refused = .false.
+    if (cut_refused) then
+      ios = 1
+      return
+    endif
 
     ! Open file
     if (level == 1) then
@@ -138,6 +150,7 @@ contains
 
     ! Cheak BC file consistency
     ios = 0; n_proof = -1
+    n102 = 0; n105 = 0
     do while (ios==0)
       read( unitfile,*,iostat=ios ) di(1), di(2), di(3), di(4), di(5), ti
       ! Dispatch to skip the right number of extra lines.
@@ -150,21 +163,17 @@ contains
       ! IDs with NO property line:
       !   300 = symmetry | 400 = extrapolation | 409 = forced outlet
       ! IDs with VARIABLE-length property lines:
-      !   102 = chimera | 104 = coupled multi-solver chimera
-      ! IDs refused: 105, 106 = cut-overlap (the run stops at set-up, Read_BCfile is not called)
+      !   102 = chimera | 104 = coupled multi-solver chimera | 105, 106 = cut-overlap (the grammar of 102)
       select case(ti)
       case(101, 103, 201, 301, 302, 401:408, 410, 420, 501:506)
         read( unitfile,*,iostat=ios )
-      case(102, 104)
+      case(102, 104, 105, 106)
+        if (ios == 0 .and. ti == 102) n102 = n102 + 1
+        if (ios == 0 .and. ti >= 105) n105 = n105 + 1
         read( unitfile,*,iostat=ios ) ci, cii
         do c = 1, ci+cii
           read( unitfile,*,iostat=ios )
         enddo
-      case(105, 106)
-        obj_io_bc%error_message = '[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version'
-        close(unitfile)
-        ios = 1
-        return
       end select
       n_proof = n_proof + 1
     enddo
@@ -173,6 +182,29 @@ contains
       obj_io_bc%error_message = '[ERROR] Boundary conditions number ('//str(.true.,n_proof)//') is different than the one of the initial conditions ('//str(.true.,n)//')'
       close(unitfile)
       return
+    endif
+
+    ! Cut-overlap records (105, 106): what this version runs them with
+    if (n105 > 0) then
+      if (n102 > 0) then
+        obj_io_bc%error_message = '[ERROR] MOSE: '//trim(MOSE_phase_prefix)//'bc.txt holds 102 (chimera) records '// &
+          'beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)'
+      else if (obj_multigrid%MGL > 1) then
+        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: '// &
+          '[MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is '//trim(str(.true., obj_multigrid%MGL))
+      else if (mpi_size_ > 1) then
+        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: '// &
+          'this run has '//trim(str(.true., mpi_size_))
+      else if (model > 0) then
+        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not '// &
+          'supported by this version'
+      endif
+      if (n102 > 0 .or. obj_multigrid%MGL > 1 .or. mpi_size_ > 1 .or. model > 0) then
+        cut_refused = .true.
+        ios = 1
+        close(unitfile)
+        return
+      endif
     endif
 
     ! Validation passed: reset ios (non-zero from EOF) to signal success
@@ -236,6 +268,7 @@ contains
       nsym     = 0
       nper     = 0
       nchimera = 0
+      ncut     = 0
       nnozzle  = 0
       ncoupled = 0
       next     = 0
@@ -282,9 +315,14 @@ contains
           bc(i) % Fc = 0d0
 
         ! ─────────────────────────────────────────────────────────────────────
-        ! Chimera overlap BC (102) and coupled multi-solver chimera (104, donors are FUSS cells)
-        case(102, 104)
-          if (level == 1) nchimera = nchimera + 1
+        ! Chimera overlap BC (102), coupled multi-solver chimera (104, donors are FUSS cells) and cut-overlap (105:
+        ! a face of the owner, donors are cells of the cut block; 106: a face of the cut block inside the owner,
+        ! donors are cells of the owner)
+        case(102, 104, 105, 106)
+          if (level == 1) then
+            if (bc(i)%type <= 104) nchimera = nchimera + 1
+            if (bc(i)%type >= 105) ncut = ncut + 1
+          endif
           bc(i)%ni = IEMPTY
           call Next_Line ( unitfile, pline, ios, nline )
           if ( ios == 0 ) read( pline,*,iostat=ios ) (bc(i)%ni(cc),cc=1,2)
@@ -314,7 +352,7 @@ contains
               sum(bc(i)%volume_fraction(bc(i)%ni(1)+1:sum(bc(i)%ni))) < 0.5d0) then
             nzero_chim = nzero_chim + 1
           endif
-          if (bc(i)%type == 102) then
+          if (bc(i)%type /= 104) then
             allocate ( bc(i) % Pg (nprim, 6) )
           else
             if (level == 1) ncoupled = ncoupled + 1
@@ -324,15 +362,6 @@ contains
             allocate ( bc(i) % ext_flux (nprim) )
             bc(i) % ext_flux = 0.0
           endif
-
-        ! ─────────────────────────────────────────────────────────────────────
-        ! Cut-overlap (105, 106): not read by this version. Check_BC stops the run on them before this reading; the stop
-        ! here keeps their donor lines from being read as records
-        case(105, 106)
-          block
-            use MOSE_Mod_MPI, only: mpi_stop_all
-            call mpi_stop_all ( '[ERROR] MOSE: boundary code 105/106 (cut-overlap) is not supported by this version' )
-          end block
 
         ! ─────────────────────────────────────────────────────────────────────
         ! Axisymmetry
@@ -1039,6 +1068,7 @@ contains
     if (nper > 0) write(*,'(A,T35,I0)') '   Periodicity', nper
     if (next > 0) write(*,'(A,T35,I0)') '   Extrapolation', next
     if (nchimera > 0) write(*,'(A,T35,I0)') '   Chimera', nchimera
+    if (ncut > 0) write(*,'(A,T35,I0)') '   Cut-overlap', ncut
     if (ncoupled > 0) write(*,'(A,T35,I0)') '   Coupled wall', ncoupled
     if (nSRM > 0) write(*,'(A,T35,I0)') '   SRM wall', nSRM
     if (nSRMin > 0) write(*,'(A,T35,I0)') '   SRM inflow (as 404)', nSRMin

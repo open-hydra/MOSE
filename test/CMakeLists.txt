@@ -384,7 +384,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "boundary codes 105 and 106 (cut-overlap) stop the run at set-up with their message")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, viscous, chimera beside, multirate: refused at set-up")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
@@ -677,6 +677,11 @@ mose_test(MPIExitCodes
     KIND contract  LABELS implementation 1D
     REQUIRES MPI
     DESC "an input error found by rank 0 stops every rank with exit code 1")
+mose_test(MPICutOverlapRanks
+    DIR mpi/cut-overlap-ranks
+    KIND contract  LABELS implementation 3D
+    REQUIRES MPI
+    DESC "a cut-overlap mesh (105, 106) on two ranks: refused at set-up")
 mose_test(MPIRuntimeInput
     DIR mpi/runtime-input
     KIND contract  LABELS implementation 2D

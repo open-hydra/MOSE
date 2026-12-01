@@ -4,7 +4,7 @@ module MOSE_Mod_Diagnostic
 
   implicit none
   private
-  public :: Compute_Residual, Write_Diagnostic
+  public :: Compute_Residual, Compute_Residual_Cut, Write_Diagnostic
 
 contains
 
@@ -55,6 +55,47 @@ contains
     deallocate ( line )
 
   end subroutine Compute_Residual
+
+
+  !> Compute_Residual on a block of a cut-overlap mesh: its retired cells (cls = 2), filled from the owner and not
+  !> advanced, are left out of the sum
+  subroutine Compute_Residual_Cut ( new, old, n, cls, total )
+    use MOSE_Global_m
+    implicit none
+    integer, intent(in)     :: n(3)
+    real(R8), intent(in)    :: new ( nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc )
+    real(R8), intent(in)    :: old ( nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc )
+    integer(selected_int_kind(2)), intent(in) :: cls ( n(1), n(2), n(3) )
+    real(R8), intent(inout) :: total(nres)
+    ! Local
+    integer :: i, j, k
+    real(R8) :: resn(nres), residuo(nres)
+    real(R8), allocatable :: line(:,:,:)   ! sum over each i line
+
+    allocate ( line(nres, n(2), n(3)) )
+
+    !$omp parallel do private ( i, resn ) collapse (2)
+    do k = 1, n(3)
+    do j = 1, n(2)
+      line(:,j,k) = 0d0
+      do i = 1, n(1)
+        if ( cls(i,j,k) == 2 ) cycle
+        resn(1) = abs ( sum(new(1:nsc,i,j,k) - old(1:nsc,i,j,k)) )  ! delta(rho)
+        resn(2:nres) = abs ( new(nu:nprim,i,j,k) - old(nu:nprim,i,j,k) ) ! delta(...)
+        line(:,j,k) = line(:,j,k) + resn*resn  ! sum ( r(i)**2 )
+      enddo
+    enddo; enddo
+    !$omp end parallel do
+
+    residuo = 0d0
+    do k = 1, n(3)
+    do j = 1, n(2)
+      residuo = residuo + line(:,j,k)
+    enddo; enddo
+    total = total + residuo
+    deallocate ( line )
+
+  end subroutine Compute_Residual_Cut
 
 
   !> Update the orion-field data and write them accordingly to the chosen format (vtk,tecplot)

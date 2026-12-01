@@ -90,7 +90,7 @@ contains
             Ks = domain % bc(i) % ks
             call Yn_Connection ( Im, Jm, Km, Fm, domain % blk(Bm), &
                                  Is, Js, Ks, domain % blk(Bs) )
-          case(102) ! chimera: no donor copy, extend the receiver
+          case(102, 105, 106) ! chimera, cut-overlap: no donor copy, extend the receiver
             Bm = domain % bc(i) % b
             if (.not. is_local_block(Bm)) cycle
             Im = domain % bc(i) % i
@@ -136,7 +136,8 @@ contains
         case default  ! Rientra qui anche chimera
           call BC_Extrapolate_Metrics ( Im, Jm, Km, Fm, domain % blk(Bm), &
                                         domain % bc(i) % Mg, domain % bc(i) % dlg, domain % bc(i) % volg, Bm, &
-                                        chimera = ( domain % bc(i) % type == 102 ) )
+                                        chimera = ( domain % bc(i) % type == 102 .or. domain % bc(i) % type == 105 &
+                                                    .or. domain % bc(i) % type == 106 ) )
       end select
     enddo
     !$omp end do

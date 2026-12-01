@@ -2725,8 +2725,8 @@ contains
       case (502)
         call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
         if ( model == 2 ) call Ghost_SRM_Turbulence ( domain % bc(r), domain % blk(Bm) )
-      case (102)
-        error stop 'MOSE-Multirate: chimera ghost cells are not supported'
+      case (102, 105, 106)
+        error stop 'MOSE-Multirate: chimera and cut-overlap ghost cells are not supported'
       case default
         call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
     end select

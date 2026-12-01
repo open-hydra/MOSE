@@ -29,6 +29,7 @@ contains
     use MOSE_Lib_RotatingFrame,    only: Check_Stationary_Faces
     use MOSE_Mod_Metrics,          only: Setup_Metrics
     use MOSE_Mod_Fluxes,           only: Setup_Quasi2D_W
+    use MOSE_Mod_Cut,              only: Setup_Cut
     use MOSE_IO_Probes,            only: Setup_Probes, Restart_Probes, Drop_Probe_Rows, Drop_Rows_After
     use MOSE_IO_Wall,              only: Initialize_Wall_File, IOwall
     use MOSE_Lib_Ghost,            only: Fill_Ghost_Cell
@@ -197,6 +198,12 @@ contains
     ! Quasi-2D case with symmetry k faces: w = 0 and the z momentum is not integrated (needs ndir, the BC types
     ! and the initial field; before the ghost cells and the coarse multigrid levels are filled)
     call Setup_Quasi2D_W ( simulation%domain(1) )
+
+    ! Cut-overlap mesh (boundary codes 105 and 106, INPUT/<prefix>cut.txt): the cut file, its open volumes and faces,
+    ! the least-squares cells, one state per group (needs the metrics and the initial field; before the ghost cells)
+    setup_error = .false.
+    call Setup_Cut ( simulation%domain(1), setup_error )
+    call Stop_Together ( setup_error, 'cut-overlap error (see above)' )
 
     ! Free heavy arrays on non-local blocks to save memory
     do m = 1, obj_multigrid%MGL
