@@ -43,6 +43,14 @@
 #         of a group hold one state, which the restart reads back as it was
 #         and leaves as it is; a retired cell and the ghost cells of its
 #         boundary faces are filled from the current state of the owner only.
+#         With Navier-Stokes (viscosity 10 Pa s, the table of
+#         test/2D/viscous/mms): B with its walls and its faces x = 0, 1
+#         extrapolated (400), the viscous fluxes of the band faces and the
+#         pieces across a restart. Its 3 records beside a retired cell (the
+#         linear extrapolation from the first two cells reads it) are filled
+#         after the retired cells, but no flux takes their ghost cells: every
+#         face of their cut cells is a band face, whose least-squares stencils
+#         leave ghost cells out, or the closed face to the retired cell.
 #===============================================================================
 set -uo pipefail
 
@@ -327,23 +335,31 @@ else
   status=1
 fi
 # --- D: a cut-overlap mesh, bit for bit -----------------------------------------
-cut_leg() {  # <deck> <state>
+cut_leg() {  # <tag> <deck> <state> <faces> [extra lines]
   local DECKS=$HERE/../cut-overlap/decks COMMON=$HERE/../../common/Air LOCAL=$HERE/bin/MOSE
   local full=$HERE/OUTPUT/cut-$1-full split=$HERE/OUTPUT/cut-$1-split
   source "$DECKS/cases.sh"
-  mkcase "$full" $1 1 symmetry $2 rk3:10 && runcase "$full" 1 || return 1
-  mkcase "$split" $1 1 symmetry $2 rk3:5 && runcase "$split" 1 || return 1
+  mkcase "$full" $2 1 $4 $3 rk3:10 "${5:-}" && runcase "$full" 1 || return 1
+  mkcase "$split" $2 1 $4 $3 rk3:5 "${5:-}" && runcase "$split" 1 || return 1
   sed -i 's/^newrun = true$/newrun = false/' "$split/input.ini"
   runcase "$split" 1 || return 1
   cmp "$full/OUTPUT/field.tec" "$split/OUTPUT/field.tec"
 }
-for c in A20:bump B:bump D:bumpw; do
-  if cut_leg ${c%%:*} ${c#*:}; then
-    echo "  [ok  ] cut-overlap pair ${c%%:*}: five steps, a restart and five more give the solution of ten in one go, byte for byte"
+for c in A20:bump:symmetry B:bump:symmetry D:bumpw:symmetry B-ns:bump:extrapolation; do
+  IFS=: read -r tag st faces <<< "$c"
+  extra=
+  if [[ $tag == B-ns ]]; then
+    TRANSPORT=$HERE/../../2D/viscous/mms/INPUT/transport.dat
+    extra="Y:equations = navier-stokes"
+  fi
+  if cut_leg $tag ${tag%-ns} $st $faces "$extra"; then
+    echo "  [ok  ] cut-overlap pair $tag: five steps, a restart and five more give the solution of ten in one go," \
+         "byte for byte"
   else
-    echo "  [FAIL] cut-overlap pair ${c%%:*}: the restarted solution differs from the run in one go (OUTPUT/cut-${c%%:*}-*)"
+    echo "  [FAIL] cut-overlap pair $tag: the restarted solution differs from the run in one go (OUTPUT/cut-$tag-*)"
     status=1
   fi
+  unset TRANSPORT
 done
 # The part restart-counters, in its own folder, has a CTest test of its own (Restart.Counters).
 exit $status
