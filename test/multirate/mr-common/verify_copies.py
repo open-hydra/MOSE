@@ -2,9 +2,7 @@
 """Per-record and per-cell copies of the multirate integrator (src/lib/numerics/time/explicit/Mod_Multirate.f90) against
 the routines of the single-rate stage they copy, statement by statement (with one level the stage
 calls the block routines themselves, so the one-level identity test does not cover the copies; this test does):
-  SA_Source_Cell   = body of the cell loop of SA_Source_Blk (Lib_Spalart.f90) without the statement that takes the
-                     gradients of the least-squares cells of a cut-overlap mesh (rejected by the multirate), and the
-                     constants of that module;
+  SA_Source_Cell   = body of the cell loop of SA_Source_Blk (Lib_Spalart.f90) and the constants of that module;
   SST_Source_Cell  = body of the cell loop of SST_Blk (Lib_SST.f90) and the constants of that module;
   Ghost_Record      = the select of Ghost_Local_Record (Lib_Ghost.f90, the local records of Fill_Ghost_Cell): the same
                       case labels calling the same ghost routines (Ghost_Wall at the walls and the 400 faces: one set of
@@ -27,7 +25,9 @@ calls the block routines themselves, so the one-level identity test does not cov
                       (Mod_Fluxes.f90), direction by direction, for the faces in a level and (other residual arrays) for
                       the faces between levels.
 And the MPI tags of the multirate (TAG_MR_*) against those of the exchanges of Mod_GhostExchange.f90 (TAG_*): no value
-shared.
+shared. And one copy outside the multirate: SA_Source_Cut (Lib_Spalart.f90), the source of the least-squares cells of a
+cut-overlap mesh, = the body of the cell loop of SA_Source_Blk from its first statement on, without the central
+differences of the velocity, nu~ and density gradients, which the copy reads from the least-squares cells before it.
 Statements are compared after removing comments and blank lines and collapsing blanks; continuation lines are joined.
 Usage: verify_copies.py SRC_DIR   (exit 0 if every copy is identical to its original)"""
 import os
@@ -92,8 +92,7 @@ def main():
             ('SA_Source_Cell', 'lib/physics/turbulence/Lib_Spalart.f90', 'SA_Source_Blk', r'tolerance = 1.d-2',
              'call Co_rotot_Rtot'),
             ('SST_Source_Cell', 'lib/physics/turbulence/Lib_SST.f90', 'SST_Blk', r'cr3 = 1.d0', 'call Co_rotot_Rtot')):
-        o = [x for x in loop_body(os.path.join(src, orig), blk)
-             if not x.startswith('if ( present ( cut ) )')]    # the least-squares cells of a cut-overlap mesh
+        o = loop_body(os.path.join(src, orig), blk)
         decl, c = copy_body(mr, routine, first)
         same = o == c
         print('  %s: %d statements, body of the cell loop of %s: %s' % (routine, len(c), blk,
@@ -135,6 +134,7 @@ def main():
     ok = Check_State_Copy(src, mr) and ok
     ok = Diffusive_Calls(src, mr) and ok
     ok = Tags(src, mr) and ok
+    ok = SA_Cut_Copy(src) and ok
     print('verify_copies: %s' % ('ok' if ok else 'FAIL'))
     return 0 if ok else 1
 
@@ -417,6 +417,25 @@ def Tags(src, mr):
         ' '.join(str(v) for v in sorted(m.values())), ' '.join(str(v) for v in sorted(g.values())),
         'no value shared' if ok else ('SHARED ' + ' '.join(str(v) for v in shared) if shared else 'NOT FOUND')))
     return ok
+
+
+def SA_Cut_Copy(src):
+    """SA_Source_Cut against the body of the cell loop of SA_Source_Blk (Lib_Spalart.f90): the original without the if
+    that takes the velocity gradient and without the statements of the nu~ and density gradients, the copy from its
+    first statement of the cell (call Co_rotot_Rtot) on"""
+    path = os.path.join(src, 'lib', 'physics', 'turbulence', 'Lib_Spalart.f90')
+    o = loop_body(path, 'SA_Source_Blk')
+    a = o.index('Gradvel = gradv(i,j,k) % c') - 1
+    b = next(n for n in range(a, len(o)) if o[n] in ('end if', 'endif'))
+    o = [x for x in o[:a] + o[b + 1:] if not re.match(r'(Gradnit|Gradrho)(\(\d\))? = ', x)]
+    c = loop_body(path, 'SA_Source_Cut')
+    c = c[next(n for n, x in enumerate(c) if x.startswith('call Co_rotot_Rtot')):]
+    same = o == c and len(c) > 0
+    print('  SA_Source_Cut: %d statements, body of the cell loop of SA_Source_Blk without its central differences: %s'
+          % (len(c), 'identical' if same else 'DIFFERENT'))
+    if not same:
+        first_difference(o, c)
+    return same
 
 
 if __name__ == '__main__':
