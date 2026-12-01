@@ -497,11 +497,10 @@ contains
     t1(mod(d, 3) + 1) = 1
     t2 = 0
     t2(mod(d + 1, 3) + 1) = 1
-    associate ( nd => domain % blk(b) % node )
-      xf = 0.25_R8 * ( nd(fi(1), fi(2), fi(3)) % c + nd(fi(1)-t1(1), fi(2)-t1(2), fi(3)-t1(3)) % c &
-                     + nd(fi(1)-t2(1), fi(2)-t2(2), fi(3)-t2(3)) % c &
-                     + nd(fi(1)-t1(1)-t2(1), fi(2)-t1(2)-t2(2), fi(3)-t1(3)-t2(3)) % c )
-    end associate
+    xf = 0.25_R8 * ( domain % blk(b) % node(fi(1), fi(2), fi(3)) % c &
+                   + domain % blk(b) % node(fi(1)-t1(1), fi(2)-t1(2), fi(3)-t1(3)) % c &
+                   + domain % blk(b) % node(fi(1)-t2(1), fi(2)-t2(2), fi(3)-t2(3)) % c &
+                   + domain % blk(b) % node(fi(1)-t1(1)-t2(1), fi(2)-t1(2)-t2(2), fi(3)-t1(3)-t2(3)) % c )
 
   end subroutine Cut_Face
 

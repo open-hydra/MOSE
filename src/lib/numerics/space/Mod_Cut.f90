@@ -64,6 +64,7 @@ contains
         call Open_Geometry ( domain )
         call Setup_Band_Faces ( domain )
         call Consolidate_Groups ( domain )
+        call Mark_Late_Records ( domain )
         domain % cut % active = .true.
       end if
     end if
@@ -110,6 +111,68 @@ contains
     end do
 
   end subroutine Check_Connections
+
+
+  !> The boundary records whose ghost cells Fill_Ghost_Cell fills after the retired cells, from their current fill: a
+  !> record on a retired cell, and a record whose ghost fill (Ghost_Local_Record) reads one: the second cell along the
+  !> direction of the face of a wall or of a linearly extrapolated face (103, 104, 301, 302, 400, 503-506), the second
+  !> and the third of a face extrapolated to second order (502 and the codes of the default branch), the cell next to the
+  !> opposite k face behind a 3-D axis face (200), the source cell one layer deep of a connection (101, 201). The mapped
+  !> inlet (410) stays in the first loop, which its Pg pass follows: of its cell it reads only the quantities its table
+  !> lacks, and no flux takes its ghost cells. The chimera and cut-overlap records (102, 105, 106) have loops of their own.
+  subroutine Mark_Late_Records ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,     only: ndir
+    use MOSE_Parameters_m, only: guide
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer :: r, b, c(3), f, bs, cs(3), fs, l, nl
+    logical :: late
+
+    if ( allocated ( domain % cut % late ) ) deallocate ( domain % cut % late )
+    allocate ( domain % cut % late(domain % nbound), source = .false. )
+    do r = 1, domain % nbound
+      b = domain % bc(r) % b
+      c = [ domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k ]
+      f = domain % bc(r) % f
+      late = Retired ( b, c )
+      select case ( domain % bc(r) % type )
+        case ( 102, 105, 106, 410 )
+          late = .false.
+        case ( 101, 201 )
+          bs = domain % bc(r) % bs
+          cs = [ domain % bc(r) % is, domain % bc(r) % js, domain % bc(r) % ks ]
+          fs = domain % bc(r) % fs
+          if ( domain % blk(bs) % dim((fs + 1) / 2) > 1 ) late = late .or. Retired ( bs, cs + guide(fs,:) )
+        case ( 0, 300, 401:407, 420 )
+          continue
+        case ( 200 )
+          if ( ndir == 3 ) late = late .or. Retired ( b, [ c(1), c(2), domain % blk(b) % dim(3) - c(3) + 1 ] )
+        case ( 103, 104, 301, 302, 400, 503:506 )
+          if ( domain % blk(b) % dim((f + 1) / 2) > 1 ) late = late .or. Retired ( b, c + guide(f,:) )
+        case default
+          nl = min ( 3, domain % blk(b) % dim((f + 1) / 2) )
+          do l = 1, nl - 1
+            late = late .or. Retired ( b, c + l * guide(f,:) )
+          end do
+      end select
+      domain % cut % late(r) = late
+    end do
+
+  contains
+
+    !> The cell (i, j, k) = cc of block bb is a retired cell (.false. outside the cells of the block)
+    logical function Retired ( bb, cc )
+      integer, intent(in) :: bb, cc(3)
+      Retired = .false.
+      if ( bb < 1 .or. bb > domain % nb ) return
+      if ( .not. allocated ( domain % blk(bb) % cut_class ) ) return
+      if ( any ( cc < 1 ) .or. any ( cc > domain % blk(bb) % dim ) ) return
+      Retired = domain % blk(bb) % cut_class(cc(1), cc(2), cc(3)) == 2
+    end function Retired
+
+  end subroutine Mark_Late_Records
 
 
   !> The faces of the retired cells: a retired cell lies wholly inside the owner, so each of its faces lies inside the
@@ -898,14 +961,30 @@ contains
   end function Cut_Cell_dt
 
 
-  !> The line of the cut-overlap mesh in the summary at the end of a run
+  !> The lines of the cut-overlap mesh in the summary at the end of a run: the limiter count, and the boundary records
+  !> whose ghost cells are filled after the retired cells (Mark_Late_Records), on a retired cell or beside one
   subroutine Cut_Summary ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Mod_MPI, only: mpi_is_root
     implicit none
     type(MOSE_domain_type), intent(in) :: domain
+    ! Local
+    integer :: r, non, nbeside
     if ( .not. domain % cut % active .or. .not. mpi_is_root ) return
     write(*,'(A,I0)') ' Cut-overlap: limited least-squares gradients (variable, cell, stage): ', limiter_count
+    non = 0
+    nbeside = 0
+    do r = 1, domain % nbound
+      if ( .not. domain % cut % late(r) ) cycle
+      if ( domain % blk(domain % bc(r) % b) % cut_class(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k) &
+           == 2 ) then
+        non = non + 1
+      else
+        nbeside = nbeside + 1
+      end if
+    end do
+    write(*,'(A,I0,A,I0,A)') ' Cut-overlap: boundary records filled after the retired cells: ', non, &
+                             ' on a retired cell, ', nbeside, ' beside one'
   end subroutine Cut_Summary
 
 

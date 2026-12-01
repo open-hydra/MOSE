@@ -15,7 +15,7 @@ gates' `run.sh`.
 | `Aeq0` | 1, 2 | extrapolation (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties of sizes) |
 | `A0e1e-6` | 1, 2 | extrapolation, symmetry | a layer of cut cells open by 1e-6 |
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
-| `B` | 1 | symmetry, steady | common walls and a sheared owner face; the `106` faces of the cut block |
+| `B` | 1 | symmetry, steady, extrapolation | common walls and a sheared face of the cut block, its `106` faces |
 | `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
 
 Provenance: ATLAS `50dcb4d` (branch `feat/cut-overlap-4-tools`; its BCB is byte-identical to that of `a7f2124`), built

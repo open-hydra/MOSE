@@ -14,6 +14,12 @@ usage: check_cut.py <mode> <case>... [options]
                            part (G regular, G band, H inner) bound 6e-11; band part (G cut, G grouped, H layers 1-2)
                            bound 0.25: the fills of the 105 ghosts are convex blends, first order where a donor is
                            dropped.
+  late <case>...           the boundary records whose ghost cells are filled after the retired cells (the summary line
+                           of run.log, on a retired cell and beside one) against the count from INPUT/bc.txt and
+                           INPUT/cut.txt by the rule of Mark_Late_Records: on a retired cell (not 102, 105, 106, 410);
+                           beside one, the second cell along the face of 103, 104, 301, 302, 400, 503-506, the second
+                           and third of the codes of the default branch (502 among them), the cell next to the opposite
+                           k face of 200 on a 3-D mesh; 101 and 201 are not counted here (a deck with them stops).
   drift <tol> <case>...    the run's totals of mass and energy (own open volumes, retired cells left out) against
                            INPUT/ic.tec: relative drift bound <tol>, the solution finite.
   drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
@@ -208,6 +214,58 @@ def contact(folders):
             verdict(e <= bound, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, bound))
 
 
+def late(folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        cls, dim = {}, {}
+        for key in regions(folder)[0]:
+            d = dim.setdefault(key[0], [0, 0, 0])
+            dim[key[0]] = [max(d[q], key[q + 1]) for q in range(3)]
+        L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+        i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+        for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+            t = L[n].split()
+            cls[tuple(int(v) for v in t[:4])] = int(t[4])
+        ndir = 3 if any(d[2] > 1 for d in dim.values()) else 2
+        guide = {1: (1, 0, 0), 2: (-1, 0, 0), 3: (0, 1, 0), 4: (0, -1, 0), 5: (0, 0, 1), 6: (0, 0, -1)}
+
+        def retired(b, c):
+            return cls.get((b, c[0], c[1], c[2]), 0) == 2
+
+        on = beside = 0
+        for l in open(os.path.join(folder, 'INPUT', 'bc.txt')):
+            t = l.split()
+            if len(t) != 6 or not all(v.lstrip('-').isdigit() for v in t):
+                continue
+            b, c, f, code = int(t[0]), [int(t[1]), int(t[2]), int(t[3])], int(t[4]), int(t[5])
+            if code in (101, 201):
+                verdict(False, '%s: a connection record (%d): not counted by this check' % (name, code))
+                return
+            if code in (102, 105, 106, 410):
+                continue
+            g, n = guide[f], dim[b][(f - 1) // 2]
+            if code in (103, 104, 301, 302, 400) or 503 <= code <= 506:
+                read = [1] if n > 1 else []
+            elif code in (0, 300, 420) or 401 <= code <= 407:
+                read = []
+            elif code == 200:
+                read = []
+                if ndir == 3 and retired(b, [c[0], c[1], dim[b][2] - c[2] + 1]):
+                    read = None
+            else:
+                read = [q for q in (1, 2) if q < n]
+            if retired(b, c):
+                on += 1
+            elif read is None or any(retired(b, [c[a] + q * g[a] for a in range(3)]) for q in read):
+                beside += 1
+        line = [l for l in open(os.path.join(folder, 'run.log'), errors='replace')
+                if 'boundary records filled after the retired cells' in l]
+        got = line[-1].split(':')[-1].split() if line else []
+        ok = len(got) >= 7 and got[0] == str(on) and got[5] == str(beside)
+        verdict(ok, '%s: records filled after the retired cells: MOSE "%s", the files %d on a retired cell, %d '
+                'beside one' % (name, ' '.join(got) if got else 'no summary line', on, beside))
+
+
 def totals(cv, reg, geo, rn):
     m = en = 0.0
     for kk, val in cv.items():
@@ -353,6 +411,8 @@ if __name__ == '__main__':
         freestream(a[1:])
     elif mode == 'contact':
         contact(a[1:])
+    elif mode == 'late':
+        late(a[1:])
     elif mode == 'drift':
         drift(float(a[1]), a[2:])
     elif mode == 'drift-vs':
