@@ -514,6 +514,11 @@ mose_test(Cut.KnownAnswer
     KIND exact  LABELS numerics unit 3D
     ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
     DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells")
+mose_test(Cut.FileChecks
+    DIR checks/cut-overlap/file-checks
+    KIND contract  LABELS numerics unit 3D
+    ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
+    DESC "cut file: a cut cell open by one half within 1e-9 accepted in no group, below refused, group ids of the whole mesh")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy

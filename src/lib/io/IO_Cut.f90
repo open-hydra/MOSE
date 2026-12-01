@@ -13,10 +13,11 @@
 !> class and group arrays of the blocks, and checks it: the version; every block, cell and face index; that the cells a
 !> piece or a retired line names have that class in CELLS; that every group is two face neighbours of one block, one with
 !> less than half of its volume open and one with half or more; that every cut cell with less than half of its volume open
-!> is in a group; that the donors of a retired cell are cells of their block or of its first layer of ghost cells across
-!> one face; and that every cut cell closes: the area vectors of its faces, outward (the open ones of the file, the whole
-!> ones of the mesh), minus those of its pieces, which point out of the owner into the cell, sum to at most 1e-9 h^2, h the
-!> cube root of the volume of the whole cell. It takes the volumes and the area vectors of the whole cells, so it runs
+!> is in a group (the last two within 1e-9 of one half: an open fraction of 0.5 up to round-off is not small); that the
+!> donors of a retired cell are cells of their block or of its first layer of ghost cells across one face; and that every
+!> cut cell closes: the area vectors of its faces, outward (the open ones of the file, the whole ones of the mesh), minus
+!> those of its pieces, which point out of the owner into the cell, sum to at most 1e-9 h^2, h the cube root of the volume
+!> of the whole cell. It takes the volumes and the area vectors of the whole cells, so it runs
 !> after Setup_Metrics and before they are replaced by the open ones.
 module MOSE_IO_Cut
   use iso_fortran_env, only: R8 => real64
@@ -28,6 +29,9 @@ module MOSE_IO_Cut
   public :: Read_Cut_File
 
   real(R8), parameter :: closure_tol = 1.0e-9_R8      ! closure of a cut cell, in h^2
+  ! The merging threshold of cut cells is an open fraction of 0.5 (the writer merges below 0.5 - 1e-12); the fraction is
+  ! recomputed here from the printed volumes, so the checks that a fraction is not below it carry this band
+  real(R8), parameter :: merge_band = 1.0e-9_R8
   integer,  parameter :: llen_cut = 1024
 
 contains
@@ -48,11 +52,20 @@ contains
     integer  :: u, ios, l, ver, n, p, c, f, r, q, b, d, i, j, k, nd, g, ng, m
     integer  :: ia(9), nbf(domain%nb), idx(3), lo(3), hi(3)
     real(R8) :: ra(6), w
-    integer, allocatable :: gid_map(:), gcount(:), gline(:,:)
+    integer, allocatable :: fid(:), gl(:), gfile(:), gcount(:), gline(:,:)
     logical, allocatable :: has_ret(:)
+    type(MOSE_cut_type)  :: empty
 
     msg = ''
     name = trim(MOSE_phase_prefix)//'cut.txt'
+
+    ! ---- what an earlier reading left
+    domain % cut = empty
+    do b = 1, domain % nb
+      if ( allocated(domain % blk(b) % cut_class) ) deallocate ( domain % blk(b) % cut_class )
+      if ( allocated(domain % blk(b) % cut_group) ) deallocate ( domain % blk(b) % cut_group )
+      if ( allocated(domain % blk(b) % cut_bface) ) deallocate ( domain % blk(b) % cut_bface )
+    end do
 
     open ( newunit = u, file = path, status = 'old', action = 'read', iostat = ios )
     if ( ios /= 0 ) then
@@ -106,10 +119,7 @@ contains
         allocate ( domain % blk(b) % cut_group(dm(1), dm(2), dm(3)), source = 0 )
       end associate
     end do
-    allocate ( gid_map(n), source = 0 )
-    allocate ( gcount(n), source = 0 )
-    allocate ( gline(2,n), source = 0 )
-    ng = 0
+    allocate ( fid(n), source = 0 )
     do c = 1, n
       if ( .not. Next_Line ( ) ) return
       read ( line, *, iostat = ios ) ia(1:6), ra(1:4)
@@ -132,24 +142,36 @@ contains
         return
       end if
       domain % cut % blk(b) % cell(ia(2), ia(3), ia(4)) = c
-      ! Groups: the ids of the file, numbered here in the order they first appear
-      g = 0
-      if ( ia(6) /= 0 ) then
-        if ( ia(6) < 0 .or. ia(6) > n ) then
-          call Inconsistent ( 'group '//Int_Str(ia(6))//' is not between 1 and the number of lines of CELLS, '//Int_Str(n) )
-          return
-        end if
-        if ( gid_map(ia(6)) == 0 ) then
-          ng = ng + 1
-          gid_map(ia(6)) = ng
-        end if
-        g = gid_map(ia(6))
-        gcount(g) = gcount(g) + 1
-        if ( gcount(g) <= 2 ) gline(gcount(g), g) = c
+      ! the group id of the file (0: none), numbered below
+      if ( ia(6) < 0 ) then
+        call Inconsistent ( 'group '//Int_Str(ia(6))//' is negative' )
+        return
       end if
-      domain % cut % cl(c) = MOSE_cut_cell_type ( c = ia(1:4), class = ia(5), group = g, vol = ra(1), xc = ra(2:4) )
+      fid(c) = ia(6)
+      domain % cut % cl(c) = MOSE_cut_cell_type ( c = ia(1:4), class = ia(5), group = 0, vol = ra(1), xc = ra(2:4) )
       domain % blk(b) % cut_class(ia(2), ia(3), ia(4)) = int(ia(5), I1)
-      domain % blk(b) % cut_group(ia(2), ia(3), ia(4)) = g
+    end do
+    ! Groups: the ids of the file (numbered over the whole mesh, so not 1..ng here) in increasing order, numbered 1..ng;
+    ! gfile(g) the id of the file, gline(:,g) its first two lines of CELLS in file order, gcount(g) its number of lines
+    gl = pack ( [( c, c = 1, n )], fid /= 0 )
+    call Sort_Lines ( fid, gl )
+    allocate ( gfile(size(gl)), gcount(size(gl)), gline(2,size(gl)), source = 0 )
+    ng = 0
+    do q = 1, size(gl)
+      c = gl(q)
+      if ( ng == 0 ) then
+        ng = 1
+        gfile(ng) = fid(c)
+      else if ( fid(c) /= gfile(ng) ) then
+        ng = ng + 1
+        gfile(ng) = fid(c)
+      end if
+      gcount(ng) = gcount(ng) + 1
+      if ( gcount(ng) <= 2 ) gline(gcount(ng), ng) = c
+      domain % cut % cl(c) % group = ng
+      associate ( cc => domain % cut % cl(c) % c )
+        domain % blk(cc(1)) % cut_group(cc(2), cc(3), cc(4)) = ng
+      end associate
     end do
 
     ! ---- FACES
@@ -308,6 +330,7 @@ contains
     end do
 
     ! ---- groups: two face neighbours of one block, one with less than half of its volume open, one with half or more
+    !      (within merge_band)
     allocate ( domain % cut % grp(ng) )
     do g = 1, ng
       if ( .not. Pair_Ok ( g ) ) then
@@ -317,13 +340,13 @@ contains
       end if
     end do
 
-    ! ---- a cut cell with less than half of its volume open is in a group
+    ! ---- a cut cell with less than half of its volume open (by more than merge_band) is in a group
     do c = 1, size(domain % cut % cl)
       associate ( cl => domain % cut % cl(c) )
         if ( cl % class /= 1 .or. cl % group /= 0 ) cycle
         w = cl % vol / domain % blk(cl % c(1)) % vol(cl % c(2), cl % c(3), cl % c(4))
-        if ( w < 0.5_R8 ) then
-          msg = '[ERROR] MOSE: '//name//': cut cell '//Cell_Str(cl % c)//' has open fraction '//Real_Str(w, '(F6.4)')// &
+        if ( w < 0.5_R8 - merge_band ) then
+          msg = '[ERROR] MOSE: '//name//': cut cell '//Cell_Str(cl % c)//' has open fraction '//Real_Str(w, '(F12.10)')// &
                 ' below 0.5 and no group'
           return
         end if
@@ -431,7 +454,7 @@ contains
     !> The id of the file of the group numbered g here
     integer function Group_Id ( g )
       integer, intent(in) :: g
-      Group_Id = findloc ( gid_map, g, dim = 1 )
+      Group_Id = gfile(g)
     end function Group_Id
 
     !> Group g: a pair as the file must give it; then its holder, partner, volume and centroid
@@ -448,9 +471,9 @@ contains
         if ( c1 % class == 2 .or. c2 % class == 2 ) return
         fr(1) = merge ( c1 % vol / domain % blk(c1 % c(1)) % vol(c1 % c(2), c1 % c(3), c1 % c(4)), 1.0_R8, c1 % class == 1 )
         fr(2) = merge ( c2 % vol / domain % blk(c2 % c(1)) % vol(c2 % c(2), c2 % c(3), c2 % c(4)), 1.0_R8, c2 % class == 1 )
-        ! one cut cell below one half, the other at or above it
-        if ( .not. ( ( c1 % class == 1 .and. fr(1) < 0.5_R8 .and. fr(2) >= 0.5_R8 ) .or. &
-                     ( c2 % class == 1 .and. fr(2) < 0.5_R8 .and. fr(1) >= 0.5_R8 ) ) ) return
+        ! one cut cell below one half, the other at or above it within merge_band
+        if ( .not. ( ( c1 % class == 1 .and. fr(1) < 0.5_R8 .and. fr(2) >= 0.5_R8 - merge_band ) .or. &
+                     ( c2 % class == 1 .and. fr(2) < 0.5_R8 .and. fr(1) >= 0.5_R8 - merge_band ) ) ) return
         ! the holder: the lower (k, j, i)
         s = 1
         do qq = 4, 2, -1
@@ -519,6 +542,44 @@ contains
     write ( buf, '(I0)' ) n
     s = trim(buf)
   end function Int_Str
+
+  !> Sort the lines idx of CELLS by their group id key(idx), lines of one id in file order (heap sort on the pair)
+  subroutine Sort_Lines ( key, idx )
+    integer, intent(in)    :: key(:)
+    integer, intent(inout) :: idx(:)
+    integer :: n, i, last, t
+    n = size(idx)
+    do i = n / 2, 1, -1
+      call Sift ( i, n )
+    end do
+    do last = n, 2, -1
+      t = idx(1)
+      idx(1) = idx(last)
+      idx(last) = t
+      call Sift ( 1, last - 1 )
+    end do
+  contains
+    logical function Before ( a, b )
+      integer, intent(in) :: a, b
+      Before = key(a) < key(b) .or. ( key(a) == key(b) .and. a < b )
+    end function Before
+    subroutine Sift ( first, last )
+      integer, intent(in) :: first, last
+      integer :: root, child, tt
+      root = first
+      do while ( 2 * root <= last )
+        child = 2 * root
+        if ( child < last ) then
+          if ( Before ( idx(child), idx(child+1) ) ) child = child + 1
+        end if
+        if ( .not. Before ( idx(root), idx(child) ) ) return
+        tt = idx(root)
+        idx(root) = idx(child)
+        idx(child) = tt
+        root = child
+      end do
+    end subroutine Sift
+  end subroutine Sort_Lines
 
   pure function Real_Str ( x, fmt ) result ( s )
     real(R8), intent(in)         :: x

@@ -9,9 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Cut-overlap meshes (boundary codes `105`, `106`), not yet in the solve: the reader of the cut file
-  `INPUT/<prefix>cut.txt` with its checks (closure of the cut cells, groups, indices), the positions and least-squares
+  `INPUT/<prefix>cut.txt` with its checks (closure of the cut cells, groups, indices; an open fraction of 0.5 within
+  1e-9 is not below the merging threshold; group ids as numbered over the whole mesh), the positions and least-squares
   gradients of the cells next to the cut, and the convective and viscous fluxes of its pieces and open faces; tests
-  `Cut.CellCentroid`, `Cut.KnownAnswer`. A `bc.txt` with `105` or `106` still stops the run at set-up.
+  `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`. A `bc.txt` with `105` or `106` still stops the run at set-up.
 
 ### Changed
 
