@@ -119,7 +119,7 @@ contains
 
 
   function Check_BC (n, level) result(ios)
-    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid
+    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot
     use MOSE_Global_m,       only: MOSE_phase_prefix, model
     use MOSE_Mod_MPI,        only: mpi_size_
     use IR_Precision,        only: str
@@ -198,8 +198,12 @@ contains
       else if (model > 0) then
         obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not '// &
           'supported by this version'
+      else if (obj_rot%enabled) then
+        ! the frame velocity of a face is taken at the mean of its nodes, not at the centroid of its open part
+        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not '// &
+          'supported by this version'
       endif
-      if (n102 > 0 .or. obj_multigrid%MGL > 1 .or. mpi_size_ > 1 .or. model > 0) then
+      if (n102 > 0 .or. obj_multigrid%MGL > 1 .or. mpi_size_ > 1 .or. model > 0 .or. obj_rot%enabled) then
         cut_refused = .true.
         ios = 1
         close(unitfile)

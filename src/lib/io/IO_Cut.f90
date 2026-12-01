@@ -318,6 +318,23 @@ contains
         domain % cut % ret(r) % donor(q,:) = ia(6:9)
         domain % cut % ret(r) % w(q) = w
       end do
+      ! the weights: trilinear in the cells of the owner, each in [0, 1], their sum 1 to 1e-12
+      do q = 1, nd
+        w = domain % cut % ret(r) % w(q)
+        if ( .not. ( w >= 0.0_R8 .and. w <= 1.0_R8 ) ) then
+          msg = '[ERROR] MOSE: '//name//' retired cell '//Cell_Str(ia(1:4))//': weight '//Int_Str(q)//' is '// &
+                Real_Str(w, '(ES9.2)')//', not in [0, 1]'
+          close ( u )
+          return
+        end if
+      end do
+      w = sum ( domain % cut % ret(r) % w ) - 1.0_R8
+      if ( .not. ( abs ( w ) <= 1.0e-12_R8 ) ) then
+        msg = '[ERROR] MOSE: '//name//' retired cell '//Cell_Str(ia(1:4))//': its weights do not sum to 1: sum - 1 = '// &
+              Real_Str(w, '(ES9.2)')//' (tolerance 1e-12)'
+        close ( u )
+        return
+      end if
     end do
     close ( u )
 
