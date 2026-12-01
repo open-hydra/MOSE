@@ -280,8 +280,8 @@ mose_test(Conservation
     DESC "closed slip-wall box conserves mass to round-off")
 mose_test(OpenMPEquiv
     DIR checks/openmp-equiv
-    KIND identity  LABELS implementation 1D
-    DESC "1 against 4 threads, bit for bit: Sod tube and a chimera case")
+    KIND identity  LABELS implementation 1D 3D
+    DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and two cut-overlap decks")
 mose_test(Restart
     DIR checks/restart
     KIND identity  LABELS implementation 1D
@@ -505,6 +505,26 @@ mose_test(Cut.KnownAnswer
     KIND exact  LABELS numerics unit 3D
     ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
     DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells")
+mose_test(Cut.FreeStream
+    DIR checks/cut-overlap/free-stream
+    KIND invariant  LABELS numerics 3D
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one")
+mose_test(Cut.LinearContact
+    DIR checks/cut-overlap/linear-contact
+    KIND exact  LABELS numerics 3D
+    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it")
+mose_test(Cut.Conservation
+    DIR checks/cut-overlap/conservation
+    KIND invariant  LABELS numerics 3D
+    DESC "cut-overlap decks of ATLAS in closed boxes: mass and energy conserved to round-off over ten RK3 steps")
+mose_test(Cut.SmallCells
+    DIR checks/cut-overlap/small-cells
+    KIND robustness  LABELS numerics 3D
+    DESC "a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps")
+mose_test(Cut.Steady
+    DIR checks/cut-overlap/steady
+    KIND invariant  LABELS numerics 3D
+    DESC "steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D

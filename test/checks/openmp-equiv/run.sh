@@ -15,6 +15,12 @@
 #  the ghost cell of their common edge and read it back for the viscous
 #  stencil of their face; in one parallel loop those would be unordered writes
 #  of one location by different threads.
+#
+#  Cut-overlap: the pairs A20 (the owner rotated in the cube) and D (the wedge)
+#  of test/checks/cut-overlap/decks at level 1 in a box closed by slip walls, a
+#  bump at rest, 10 RK3 steps, with OMP_NUM_THREADS=1 and =4: the two solution
+#  files must be bit-for-bit identical (the band faces and pieces summed in an
+#  order that does not depend on the threads).
 #===============================================================================
 set -uo pipefail
 
@@ -111,4 +117,24 @@ else
   echo "OpenMP-equiv: FAIL — chimera, 1 vs 4 threads differ"
   status=1
 fi
+
+# --- cut-overlap: the pairs A20 and D of test/checks/cut-overlap/decks --------
+for c in A20:bump D:bumpw; do
+  deck=${c%%:*}
+  ( DECKS=$HERE/../cut-overlap/decks; COMMON=$HERE/$COMMON; source "$DECKS/cases.sh"
+    mkcase "$HERE/OUTPUT/cut-$deck" $deck 1 symmetry ${c#*:} rk3:10 ) || { status=1; continue; }
+  for n in 1 4; do
+    ( cd "OUTPUT/cut-$deck" && OMP_NUM_THREADS=$n "$HERE/$LOCAL" > "solve_omp$n.log" 2>&1 )
+    if [[ ! -f "OUTPUT/cut-$deck/OUTPUT/field.tec" ]]; then
+      echo "OpenMP-equiv: FAIL — no field.tec for cut-overlap $deck, OMP=$n"; status=1; continue 2
+    fi
+    mv "OUTPUT/cut-$deck/OUTPUT/field.tec" "OUTPUT/cut_${deck}_omp$n.tec"
+  done
+  if cmp -s "OUTPUT/cut_${deck}_omp1.tec" "OUTPUT/cut_${deck}_omp4.tec"; then
+    echo "OpenMP-equiv: ok — cut-overlap $deck, 1 vs 4 threads bit-identical"
+  else
+    echo "OpenMP-equiv: FAIL — cut-overlap $deck, 1 vs 4 threads differ"
+    status=1
+  fi
+done
 exit $status
