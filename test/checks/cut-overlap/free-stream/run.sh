@@ -11,8 +11,8 @@
 #  A0e1e-6 (on D and B a uniform cross flow is not a free stream: the wedge,
 #  the walls). Per region, max |R| V / (F h^2) at most 3.7e-12: the closure of
 #  every cell and group through its fluxes. At rest, the smallest step of the
-#  groups and of the cut cells in no group, each at least 0.35 of the smallest
-#  regular step of the block (check_cut.py says why 0.35).
+#  groups and of the cut cells in no group, each at least 0.25 of the smallest
+#  regular step of the block (check_cut.py says why 0.25).
 #===============================================================================
 set -uo pipefail
 

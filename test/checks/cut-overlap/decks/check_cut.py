@@ -40,15 +40,18 @@ usage: check_cut.py <mode> <case>... [options]
                            most <bound>.
 
 The step ratio (freestream, at rest): the smallest step of the groups and of the cut cells in no group, each against the
-smallest step of the regular cells of the same block (G regular and G band), at least 0.35. Why 0.35: at rest every face
+smallest step of the regular cells of the same block (G regular and G band), at least 0.25. Why 0.25: at rest every face
 carries the sound speed c, so a cell's step is cfl 2 V / (c times the area of its faces and pieces). A regular cube of
 side h has 2 h^3 / (6 h^2). A cut cell in no group keeps at least half its volume (below one half it is grouped); its
-faces keep at most their whole area, 6 h^2, and one plane of the owner's boundary crosses it in at most sqrt(3) h^2 of
-pieces; so its step is at least 0.5 x 6 / (6 + sqrt(3)) = 0.39 of the regular one. A group holds at least the volume of
-one whole cell under at most ten faces plus the pieces, 6 / (10 + sqrt(3)) = 0.51. The smallest step sets the step of
-a time-accurate run: the bound keeps the cut from dividing it by more than about three. A cell at an edge or a corner
-of the owner is crossed by two or three of its planes, where the same argument gives less (0.32 for two): printed with
-the minimum are the area of the pieces of the cell that sets it and the number of faces of the owner they lie on.
+faces keep at most their whole area, 6 h^2, and each plane of the owner's boundary that crosses it adds at most
+sqrt(3) h^2 of pieces (the largest section of a cube is sqrt(2) h^2: a loose bound); so its step is at least
+0.5 x 6 / (6 + n sqrt(3)) of the regular one with n planes: 0.39 for one (a face of the owner), 0.32 for two (an
+edge), 0.268 for three (a corner). The bound is below the corner's. A group is not bounded so: its volume is at least
+about one half of a cell (the partner's), under at most ten faces plus the pieces, 3 / (10 + 2 sqrt(3)) = 0.22, while the
+pieces of a member shrink with its volume; its figure is measured, smallest 0.81 (A20 at level 2), and held to the same
+0.25. The smallest step sets the step of a time-accurate run: the bound keeps the cut from dividing it by more than
+four. Printed with the minimum are the area of the pieces of the cell that sets it and the number of faces of the owner
+they lie on.
 Standard library only.
 """
 import math
@@ -198,8 +201,8 @@ def freestream(folders):
             area = sum(npc.get(c, (0, 0.0, set()))[1] for c in cells)
             faces = set().union(*[npc.get(c, (0, 0.0, set()))[2] for c in cells])
             ratio = dt / min(regular)[0]
-            verdict(ratio >= 0.35, '%s: smallest step of %s / smallest regular step = %.4f at %s (pieces %.3f h^2 on %d '
-                    'faces of H) (bound 0.35)' % (name, 'the groups' if r == 'G grouped' else 'the cut cells in no group',
+            verdict(ratio >= 0.25, '%s: smallest step of %s / smallest regular step = %.4f at %s (pieces %.3f h^2 on %d '
+                    'faces of H) (bound 0.25)' % (name, 'the groups' if r == 'G grouped' else 'the cut cells in no group',
                                                  ratio, kk, area / geo[kk]['h'] ** 2, len(faces)))
 
 
