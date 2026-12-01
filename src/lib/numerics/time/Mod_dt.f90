@@ -26,10 +26,13 @@ contains
     ! Local
     integer  :: i, j, k, b
     integer  :: ncut, ecut                  ! cut-overlap mesh: a cell of the step of the cut, its entry in band
-    integer  :: mcut(3,2)                   ! its members
+    integer  :: mcut(3,2), mm               ! its members
     logical  :: cut_dt                      ! a block of a cut-overlap mesh
-    real(R8) :: dtcell, dtglobal, dtglobal_mpi, dstiff
-    real(R8) :: rc, er(3), cen(3)
+    real(R8) :: rate_vc                     ! its viscous rate of the open geometry (Cut_Cell_dt)
+    real(R8) :: diff(2), diff_c(2), stiff_c ! D_max and s_h of a member (compute), the largest of the members, and the
+                                            ! largest stiffness bound
+    real(R8) :: dtcell, dtglobal, dtglobal_mpi, dstiff, dtmember
+    real(R8) :: rc, er(3)
     logical  :: explicit_sources, wedge
 
     dtglobal = domain % dtglobal
@@ -53,7 +56,7 @@ contains
       ! their own here (Cut_Cell_dt below)
       cut_dt = allocated ( domain % blk(b) % cut_class )
       !$omp parallel
-      !$omp do collapse(3) private ( dtcell, dstiff, rc, er, cen ), reduction ( min : dtglobal )
+      !$omp do collapse(3) private ( dtcell, dstiff, rc, er ), reduction ( min : dtglobal )
       do k = 1, domain % blk(b) % dim(3)
       do j = 1, domain % blk(b) % dim(2)
       do i = 1, domain % blk(b) % dim(1)
@@ -66,17 +69,7 @@ contains
                                                                 sum ( domain%blk(b)%P(1:nsc,i,j,k) ), &
                                                                 domain%blk(b)%yn(i,j,k), domain%blk(b)%k_rough(i,j,k) )
 
-        ! Wedge: distance of the cell centre (mean of the nodes) from the x axis and radial unit vector
-        rc = 0d0
-        er = 0d0
-        if ( wedge ) then
-          cen = 0.125d0 * ( domain%blk(b)%node(i  ,j  ,k  )%c + domain%blk(b)%node(i-1,j  ,k  )%c + &
-                            domain%blk(b)%node(i  ,j-1,k  )%c + domain%blk(b)%node(i-1,j-1,k  )%c + &
-                            domain%blk(b)%node(i  ,j  ,k-1)%c + domain%blk(b)%node(i-1,j  ,k-1)%c + &
-                            domain%blk(b)%node(i  ,j-1,k-1)%c + domain%blk(b)%node(i-1,j-1,k-1)%c )
-          rc = sqrt ( cen(2)**2 + cen(3)**2 )
-          if ( rc > 0d0 ) er = [ 0d0, cen(2), cen(3) ] / rc
-        end if
+        call wedge_axis ( b, i, j, k, rc, er )
 
         ! Compute local cell dt according to CFL and VNN numbers
         call compute ( rhoi = domain%blk(b)%p(1:nsc,i,j,k), &
@@ -99,15 +92,50 @@ contains
         dtglobal = min ( dtcell, dtglobal )
 
       enddo; enddo; enddo
-      ! Cut-overlap mesh: the step of a group (both members) or of a cut cell, from its open faces and pieces
+      ! Cut-overlap mesh: the step of a group (both members) or of a cut cell, from its open faces and pieces; in a
+      ! viscous run with the viscous rate of its open geometry (Cut_Cell_dt) times the largest diffusivity of its
+      ! members, and the largest of their wedge terms and stiffness bounds (compute on each member, its own metric)
       if ( cut_dt ) then
         if ( allocated ( domain % cut % blk(b) % dtc ) ) then
-          !$omp do private ( ncut, ecut, mcut, dtcell ), reduction ( min : dtglobal )
+          !$omp do private ( ncut, ecut, mcut, dtcell, mm, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er, dtmember ), &
+          !$omp& reduction ( min : dtglobal )
           do ncut = 1, size(domain % cut % blk(b) % dtc)
             ecut = domain % cut % blk(b) % dtc(ncut)
-            dtcell = Cut_Cell_dt ( domain, b, ecut, cfl )
-            if ( domain%iter < rampa_iter ) dtcell = dtcell * domain%iter / rampa_iter
             mcut = domain % cut % blk(b) % band(ecut) % m
+            if ( model > 0 ) then
+              dtcell = Cut_Cell_dt ( domain, b, ecut, cfl, rate_vc )
+              diff_c = 0d0
+              stiff_c = 0d0
+              do mm = 1, domain % cut % blk(b) % band(ecut) % nm
+                associate ( ci => mcut(1,mm), cj => mcut(2,mm), ck => mcut(3,mm) )
+                  dstiff = 0d0
+                  if ( explicit_sources ) dstiff = RANS_Stiffness_Bound ( domain%blk(b)%P(nt:nt+nRANS-1,ci,cj,ck), &
+                                                                          sum ( domain%blk(b)%P(1:nsc,ci,cj,ck) ), &
+                                                                          domain%blk(b)%yn(ci,cj,ck), &
+                                                                          domain%blk(b)%k_rough(ci,cj,ck) )
+                  call wedge_axis ( b, ci, cj, ck, rc, er )
+                  call compute ( rhoi = domain%blk(b)%p(1:nsc,ci,cj,ck), &
+                                 Ur = domain%blk(b)%Ur(ci,cj,ck), &
+                                 vel = domain%blk(b)%p(nu:nw,ci,cj,ck), &
+                                 p = domain%blk(b)%p(np,ci,cj,ck), &
+                                 rans_ = domain%blk(b)%P(nt:nprim,ci,cj,ck), &
+                                 met = domain%blk(b)%m(ci,cj,ck)%c, &
+                                 rc = rc, er = er, &
+                                 stiff = dstiff, &
+                                 dtmin = dtmember, &
+                                 cfl = cfl, &
+                                 vnn = vnn, &
+                                 diff = diff )
+                end associate
+                diff_c = max ( diff_c, diff )
+                stiff_c = max ( stiff_c, dstiff )
+              end do
+              dtcell = 1d0 / ( 1d0 / dtcell + ( diff_c(1) * rate_vc + 0.25d0 * diff_c(2) ) / vnn )
+              if ( stiff_c > 0d0 ) dtcell = 1d0 / ( 1d0 / dtcell + stiff_c )
+            else
+              dtcell = Cut_Cell_dt ( domain, b, ecut, cfl )
+            end if
+            if ( domain%iter < rampa_iter ) dtcell = dtcell * domain%iter / rampa_iter
             domain % blk(b) % dtlocal(mcut(1,1), mcut(2,1), mcut(3,1)) = dtcell
             if ( domain % cut % blk(b) % band(ecut) % nm == 2 ) domain % blk(b) % dtlocal(mcut(1,2), mcut(2,2), mcut(3,2)) = dtcell
             dtglobal = min ( dtcell, dtglobal )
@@ -125,7 +153,28 @@ contains
     domain % dtglobal = dtglobal_mpi
 
     contains
-      
+
+      ! Wedge: the distance rc of the centre of the cell (i, j, k) of block b (the mean of its nodes) from the x axis and
+      ! the radial unit vector er; 0 and 0 when the mesh is no wedge
+      subroutine wedge_axis ( b, i, j, k, rc, er )
+        integer, intent(in)   :: b, i, j, k
+        real(R8), intent(out) :: rc, er(3)
+        ! Local
+        real(R8) :: cen(3)
+
+        rc = 0d0
+        er = 0d0
+        if ( wedge ) then
+          cen = 0.125d0 * ( domain%blk(b)%node(i  ,j  ,k  )%c + domain%blk(b)%node(i-1,j  ,k  )%c + &
+                            domain%blk(b)%node(i  ,j-1,k  )%c + domain%blk(b)%node(i-1,j-1,k  )%c + &
+                            domain%blk(b)%node(i  ,j  ,k-1)%c + domain%blk(b)%node(i-1,j  ,k-1)%c + &
+                            domain%blk(b)%node(i  ,j-1,k-1)%c + domain%blk(b)%node(i-1,j-1,k-1)%c )
+          rc = sqrt ( cen(2)**2 + cen(3)**2 )
+          if ( rc > 0d0 ) er = [ 0d0, cen(2), cen(3) ] / rc
+        end if
+
+      end subroutine wedge_axis
+
       ! Local time step of a cell, one additive rule for convection and diffusion (Hundsdorfer 2000, notes on the
       ! numerical solution of advection-diffusion-reaction equations, sec. 9.3 and 6; Arnone, Liou, Povinelli 1993,
       ! NASA TM-106373, eq. 26-28):
@@ -165,7 +214,8 @@ contains
       ! 1/dt += d, so that dt d <= 1. A forward-Euler stage then keeps nu~, k and omega positive, and so do Heun and
       ! RK3, convex combinations of forward-Euler stages (Hundsdorfer 2000, sec. 6.2, theorem 6.4 and the explicit
       ! trapezoidal rule; C.-W. Shu, S. Osher, J. Comput. Phys. 77, 1988).
-      subroutine compute ( rhoi, Ur, vel, p, rans_, met, rc, er, stiff, dtmin, cfl, vnn )
+      ! diff (optional, viscous runs): D_max and the wedge term s_h of the cell, for the step of a cut cell or a group
+      subroutine compute ( rhoi, Ur, vel, p, rans_, met, rc, er, stiff, dtmin, cfl, vnn, diff )
         use MOSE_Global_m
         use MOSE_Config_Types_m, only: obj_prec, obj_sim_param, obj_rans
         use FLINT_Lib_Thermodynamic
@@ -176,6 +226,7 @@ contains
         real(R8), intent(in)  :: rc, er(3)  ! wedge: distance of the cell centre from the x axis (else 0), radial direction
         real(R8), intent(in)  :: stiff    ! bound of the stiffness of the explicit turbulence sources, 0 without [1/s]
         real(R8), intent(out) :: dtmin
+        real(R8), intent(out), optional :: diff(2)
         ! Local
         real(R8), parameter :: sigma_SA = 2d0/3d0   ! diffusion constant of Spalart-Allmaras (Lib_Spalart.f90)
         integer  :: d, T_i, Tint(2)
@@ -287,6 +338,7 @@ contains
         end if
 
         dtmin = 1d0 / ( rate_c / cfl + ( Dmax * rate_v + 0.25d0 * s_h ) / vnn )
+        if ( present ( diff ) ) diff = [ Dmax, s_h ]
 
         if ( stiff > 0d0 ) dtmin = 1d0 / ( 1d0 / dtmin + stiff )
 
