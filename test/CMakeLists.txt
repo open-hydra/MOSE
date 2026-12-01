@@ -426,7 +426,7 @@ mose_test(OutputFiles.WallOutputResidual
 mose_test(OutputFiles.CutClass
     DIR checks/output-files/cut-class
     KIND contract  LABELS implementation 3D
-    DESC "cut_class ends the solution of a cut-overlap mesh with the class of cut.txt, absent without a cut")
+    DESC "cut_class ends the solution of a cut-overlap mesh with the class of cut.txt, absent without a cut, the wall file zero on retired cells")
 mose_test(OutputFiles.ProbePosition
     DIR checks/output-files/probe-position
     KIND exact  LABELS implementation 2D

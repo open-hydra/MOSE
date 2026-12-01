@@ -279,6 +279,11 @@ contains
           Km = domain % bc(i) % k
           Fm = domain % bc(i) % f
 
+          ! A retired cell of a cut-overlap mesh: no wall flux (BC_Fluxes leaves its records out), zeros in the file
+          if ( allocated ( domain % blk(Bm) % cut_class ) ) then
+            if ( domain % blk(Bm) % cut_class(Im,Jm,Km) == 2 ) cycle
+          end if
+
           ! The wall flux routines below are called for the wall properties (Ovar)
           ! only, but they also add the wall flux to the residual of the wall cell.
           ! The diagnostic output, written next, prints that residual: keep it and

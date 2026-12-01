@@ -112,7 +112,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `OutputFiles.VtkNames` | contract | VTK outputs are well-formed XML with the right names and times | 0.4 |
 | `OutputFiles.VtkRawFormat` | contract | vtk raw solutions hold raw appended data | 0.2 |
 | `OutputFiles.WallOutputResidual` | invariant | wall output does not change the residual | 1.0 |
-| `OutputFiles.CutClass` | contract | cut_class ends the solution of a cut-overlap mesh with the class of cut.txt, absent without a cut | 2.5 |
+| `OutputFiles.CutClass` | contract | cut_class ends the solution of a cut-overlap mesh with the class of cut.txt, absent without a cut, the wall file zero on retired cells | 2.5 |
 | `OutputFiles.ProbePosition` | exact | probes given by position take the nearest cell | 0.1 |
 | `ViscousPatch.ViscousOpenPatch` | exact | patch test next to inlets and outlets | 2.5 |
 | `QCR2000Stress` | unit | QCR2000 constitutive relation | <0.1 |
