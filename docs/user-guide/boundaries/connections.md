@@ -75,9 +75,13 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) has open fraction <f> below 0.5 and no group
 [ERROR] MOSE: <prefix>cut.txt: group <id> is not a pair of face neighbours of one block, one with an open fraction below 0.5 and one with 0.5 or more
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is a retired cell
+[ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is a ghost cell of the cut block
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): weight <q> is <w>, not in [0, 1]
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): its weights do not sum to 1: sum - 1 = <x> (tolerance 1e-12)
 [ERROR] MOSE: <prefix>bc.txt record <n> (106): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>bc.txt record <n> (106): donor (<hb>, <hi>, <hj>, <hk>) is a retired cell
+[ERROR] MOSE: <prefix>bc.txt record <n> (106): donor (<hb>, <hi>, <hj>, <hk>) is a ghost cell of the cut block
 [ERROR] MOSE: <prefix>bc.txt record <n> (<105 or 106>): donor (<b>, <i>, <j>, <k>) is not a cell of a block of the mesh
 [ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is not a cell of block <b>
 [ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is a retired cell or a group partner (a group is named by its holder)
