@@ -129,6 +129,7 @@ contains
     integer              :: di(5), ti, unitfile, n_proof
     integer              :: c, ci, cii
     integer              :: n102, n105                ! chimera and cut-overlap records
+    character(len=:), allocatable :: cut_msg          ! why this version does not run the cut-overlap records
 
     ios = 0
     if (level == 1) cut_refused = .false.
@@ -184,23 +185,25 @@ contains
       return
     endif
 
-    ! Cut-overlap records (105, 106): what this version runs them with
+    ! Cut-overlap records (105, 106): what this version runs them with; refused exactly when a message is set
     if (n105 > 0) then
+      cut_msg = ''
       if (n102 > 0) then
-        obj_io_bc%error_message = '[ERROR] MOSE: '//trim(MOSE_phase_prefix)//'bc.txt holds 102 (chimera) records '// &
+        cut_msg = '[ERROR] MOSE: '//trim(MOSE_phase_prefix)//'bc.txt holds 102 (chimera) records '// &
           'beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)'
       else if (obj_multigrid%MGL > 1) then
-        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: '// &
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: '// &
           '[MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is '//trim(str(.true., obj_multigrid%MGL))
       else if (mpi_size_ > 1) then
-        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: '// &
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: '// &
           'this run has '//trim(str(.true., mpi_size_))
       else if (obj_rot%enabled) then
         ! the frame velocity of a face is taken at the mean of its nodes, not at the centroid of its open part
-        obj_io_bc%error_message = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not '// &
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not '// &
           'supported by this version'
       endif
-      if (n102 > 0 .or. obj_multigrid%MGL > 1 .or. mpi_size_ > 1 .or. obj_rot%enabled) then
+      if (len(cut_msg) > 0) then
+        obj_io_bc%error_message = cut_msg
         cut_refused = .true.
         ios = 1
         close(unitfile)
