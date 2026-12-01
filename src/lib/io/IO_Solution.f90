@@ -372,8 +372,9 @@ contains
   end function Ic_Supports_Zone_Filter
 
 
-  !> Output setup
-  subroutine Setup_Output_Solution ( IOfield )
+  !> Output setup. cut: a cut-overlap mesh, whose solutions end with cut_class (0 a cell of no cut, 1 a cut cell,
+  !> 2 a retired cell, as the cut file gives them; a restart reads the primitive variables only)
+  subroutine Setup_Output_Solution ( IOfield, cut )
     use IR_Precision
     use MOSE_Config_Types_m, only: obj_multigrid, obj_io
     use MOSE_Global_m
@@ -383,6 +384,7 @@ contains
     use strings, only: parse
     implicit none
     type(ORION_data), intent(inout) :: IOfield(obj_multigrid%MGL)
+    logical, intent(in), optional   :: cut
     ! Local
     integer :: b, i, m
 
@@ -441,6 +443,13 @@ contains
     endif
     if (obj_io%write_transport .and. (nrans>0)) then
       obj_io%Ovarnames = trim(obj_io%Ovarnames)//' "mut"'   ! eddy viscosity
+      obj_io%Onvar = obj_io%Onvar + 1
+    endif
+    ! Cut-overlap mesh: the class of each cell
+    obj_io%write_cut_class = .false.
+    if ( present(cut) ) obj_io%write_cut_class = cut
+    if ( obj_io%write_cut_class ) then
+      obj_io%Ovarnames = trim(obj_io%Ovarnames)//' "cut_class"'
       obj_io%Onvar = obj_io%Onvar + 1
     endif
     ! Composition
@@ -630,7 +639,7 @@ contains
 
 
   !> Output variables of one block: primitives, then T and the optional thermo,
-  !> transport and eddy-viscosity ones, in the order of obj_io%Ovarnames.
+  !> transport and eddy-viscosity ones, and cut_class on a cut-overlap mesh, in the order of obj_io%Ovarnames.
   !> Needs the full block (P with ghosts, metrics, wall distance): call it on the owner.
   subroutine Fill_Output_Vars ( blk, nijk, out )
     use MOSE_Advanced_Types_m
@@ -681,6 +690,11 @@ contains
                                 k_rough=blk%k_rough(i,j,k))
           pv = pv +1; out(nprim+pv,i,j,k) = mut
         end if
+      endif
+      if (obj_io%write_cut_class) then
+        pv = pv + 1
+        out(nprim+pv,i,j,k) = 0.0_R8P
+        if (allocated(blk%cut_class)) out(nprim+pv,i,j,k) = real(blk%cut_class(i,j,k), R8P)
       endif
     enddo; enddo; enddo
 

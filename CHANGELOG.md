@@ -18,7 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `InputChecks.CutOverlap`, `MPICutOverlapRanks`, `Restart`
   (three pairs, bit for bit), and on decks written by ATLAS (`test/checks/cut-overlap/decks`) `Cut.FreeStream`,
   `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`, `Cut.Steady`, `Cut.Order` and the cut-overlap legs of
-  `OpenMPEquiv`. See
+  `OpenMPEquiv`. The solution files end with `cut_class`, the class of each cell (test `OutputFiles.CutClass`); a
+  coupling takes `blk(b)%cut_class`, `domain%cut%active`, `Cut_Holder` and `Cut_Group_Volume` (`MOSE_Lib_Cut`, test
+  `Cut.Publics`). See
   [Cut-overlap](docs/user-guide/boundaries/connections.md#cut-overlap-105-106).
 
 ### Changed
