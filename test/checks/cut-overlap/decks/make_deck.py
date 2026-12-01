@@ -13,6 +13,9 @@ usage:
         of the owner: H layer 1, H layer 2 (the cells 1 and 2 from its 105 faces), H inner.
   make_deck.py atlas <deck> <r> <faces> <dir>
         the BCB deck (mesh.tec, input.ini, phase.txt, inflow.dat for steady) that wrote the files of <deck>-r<r>/
+  make_deck.py transport-linear <file>
+        the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
+        LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
 decks (G the cut block, H the owner; r the level, 12 r cells of G per unit length):
   A20      G the unit cube, H a box of 0.5 x 0.4 x 0.4 of cells 0.8 h_G rotated by 20, 15 and 10 degrees about x, y, z
            around (0.5137, 0.4871, 0.5063)
@@ -38,8 +41,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
   linnut (at rest, uniform density and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ =
-  LINNUT_A + LINNUT_G . x, linear); a state name ending in +nut: that state with the column rhoNuTilde, rho NUT0
-  (1 + 20 f), f the fraction of the bump (bump, bumpw; uniform for the other states);
+  LINNUT_A + LINNUT_G . x, linear), lintemp (at rest, uniform density, the temperature LINT_T0 + LINT_G . x, linear,
+  so the pressure too), linvelt (the velocity of linvel with the density and temperature of lintemp); a state name
+  ending in +nut: that state with the column rhoNuTilde, rho NUT0 (1 + 20 f), f the fraction of the bump (bump, bumpw;
+  uniform for the other states);
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
@@ -57,6 +62,9 @@ RHO, P = 1.2, 1.0e5
 LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
 LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
 LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                       # nu~ (m2/s), its gradient (m/s)
+RG = 8314.46261815324 / 28.970418                                                     # test/common/Air
+LINT_T0, LINT_G = P / (RHO * RG), (40.0, -30.0, 20.0)                                 # K at the origin, K/m
+LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (k: that of test/2D/viscous/mms)
 NUT0 = 50.0                                                                          # m2/s
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
@@ -342,6 +350,9 @@ def state(name, x):
         return [RHO, 0.0, 0.0, 0.0, P]
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
+    if name in ('lintemp', 'linvelt'):
+        u = state('linvel', x)[1:4] if name == 'linvelt' else [0.0, 0.0, 0.0]
+        return [RHO] + u + [RHO * RG * (LINT_T0 + sum(LINT_G[d] * x[d] for d in range(3)))]
     raise SystemExit('unknown state ' + name)
 
 
@@ -410,6 +421,14 @@ def exact_fills_x(src, dst, Hb, Gb, hpos, gpos):
         out.append(L[n])
         n += 1
     open(dst, 'w').write('\n'.join(out))
+
+
+def transport_linear(path):
+    with open(path, 'w') as f:
+        f.write('TITLE = "Transport Properties"\nVARIABLES = "Temperature", "Viscosity", "Conductivity"\n')
+        f.write('ZONE T="Air"\nI=10000, F=POINT\n')
+        for t in range(1, 10001):
+            f.write('%.1f %.17e %.17e\n' % (t, LINT_MU0 * t / LINT_T0, LINT_K0 * t / LINT_T0))
 
 
 def case(name, r, faces, sname, cdir):
@@ -519,5 +538,7 @@ if __name__ == '__main__':
         case(a[1], int(a[2]), a[3], a[4], a[5])
     elif len(a) == 5 and a[0] == 'atlas':
         atlas(a[1], int(a[2]), a[3], a[4])
+    elif len(a) == 2 and a[0] == 'transport-linear':
+        transport_linear(a[1])
     else:
         raise SystemExit(__doc__)

@@ -795,7 +795,8 @@ contains
   !> Viscous flux through a face or piece of area vector S between the cells L, on the side S points from, and R: the
   !> gradient is the mean of their gradients gL and gR of the viscous variables (Visc_State), corrected along the line
   !> between their positions xL and xR so that its component there is the difference of their viscous variables QL and QR
-  !> at those positions, g + [(QR - QL) - g . d] d / |d|^2 with d = xR - xL; the state of the face is the mean of PL and PR;
+  !> at those positions, g + [(QR - QL) - g . d] d / |d|^2 with d = xR - xL; the state of the face is the mean of PL and PR,
+  !> the states of the two sides at the point of the face where the flux is taken (its centroid);
   !> the flux is Compute_Diffusive_Flux's, along S: the side of L takes -Flux and the side of R +Flux, as in Diffusive_Flux.
   !> A closed face (S = 0) carries none. waldis, k_rough: the wall distance and roughness of the face.
   subroutine Cut_Viscous_Flux ( PL, PR, QL, QR, gL, gR, xL, xR, S, waldis, k_rough, Sc, Sct, Prt, Prl, soot_enabled, Flux )
