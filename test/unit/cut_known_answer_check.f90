@@ -1,12 +1,16 @@
 !> Known-answer check of the fluxes of a cut-overlap mesh (boundary codes 105 and 106; MOSE_IO_Cut, MOSE_Lib_Cut).
 !>
-!> Usage: cut_known_answer_check <directory>, which holds ic.tec (the blocks) and cut.txt (the cut) of a cut-overlap pair,
-!> as test/checks/cut-overlap/known-answer/make_case.py writes them. The cut file is read and checked (Read_Cut_File), the
+!> Usage: cut_known_answer_check <directory> [read], the directory holding ic.tec (the blocks), cut.txt (the cut) and
+!> positions.txt (optional) of a cut-overlap pair, as test/checks/cut-overlap/known-answer/make_case.py writes them. With
+!> read, the program stops once the cut file is read and checked, and says whether it is accepted (exit status 0) or
+!> refused (the [ERROR] line, exit status not 0); the open fractions of the cut cells in no group are printed in both
+!> modes. Otherwise the cut file is read and checked (Read_Cut_File) twice, the second reading giving the same, the
 !> least-squares cells are set up (Setup_Cut_Band), and every cell takes the exact value of a field at the position it
-!> stands for (Cut_Cell_Position; the ghost cells of the owner across one face at the position extrapolated from the two
-!> cells next to them): no ghost cell is filled. The gas: one species of constant cp, viscosity and conductivity growing
-!> with the temperature (tables of one kelvin, linear between them). Then, on every piece and on every face of the cut
-!> cells and of the groups (the faces between two members of one group left out, the closed ones carry nothing):
+!> stands for: the closed form of positions.txt (Cut_Cell_Position where the file is absent); the ghost cells of the owner
+!> across one face at the position extrapolated from the two cells next to them. The gas: one species of constant cp,
+!> viscosity and conductivity growing with the temperature (tables of one kelvin, linear between them). Then, on every
+!> piece and on every face of the cut cells and of the groups (the faces between two members of one group left out, the
+!> closed ones carry nothing):
 !>   1. viscous flux of a linear velocity at uniform temperature, against tau . S (a constant stress tensor), within 1e-10
 !>      of |tau| |S| (the energy component: (tau . S) . u at the point where the flux takes its state, within 1e-10 of
 !>      |tau| |S| |u|);
@@ -19,6 +23,12 @@
 !>      the three axes of the flux per unit area of the state at the centre of the box);
 !>   4. a control: the viscous flux of a quadratic velocity must miss tau . S (at the point of the state) by more than 1e-6
 !>      of |tau| |S| somewhere: the checks above compare something.
+!>   5. the viscous flux of every piece with UNEQUAL gradients on its two sides (the linear velocity's plus two different
+!>      perturbations): against tau(G') . S, G' the mean of the two gradients with its component along the line of the two
+!>      cells replaced by the difference of their states over their distance, within 1e-10 of |tau| |S| (the correction
+!>      of Cut_Viscous_Flux, which the linear fields above leave at zero);
+!>   6. the positions: Cut_Cell_Position of every cell against positions.txt, within 1e-13 of the cube root of the volume
+!>      of the cell.
 !> The point where a flux takes its state: the centroid of a piece; on a face the mean of the positions of its two cells,
 !> as the face takes the mean of their states.
 program cut_known_answer_check
@@ -39,7 +49,7 @@ program cut_known_answer_check
   use Lib_ORION_data
   use Lib_Tecplot,             only: tec_read_structured_multiblock
   implicit none
-  real(R8), parameter :: tol_visc = 1.0e-10_R8, tol_inv = 1.0e-12_R8, ctl_min = 1.0e-6_R8
+  real(R8), parameter :: tol_visc = 1.0e-10_R8, tol_inv = 1.0e-12_R8, ctl_min = 1.0e-6_R8, tol_pos = 1.0e-13_R8
   real(R8), parameter :: cp0 = 1004.5_R8, wm0 = 28.97_R8, mu0 = 1.8e-5_R8, T0 = 290.0_R8, Pr0 = 0.71_R8
   real(R8), parameter :: Sc = 0.7_R8, Sct = 0.9_R8, Prt = 0.9_R8, Prl = 0.0_R8
   ! the fields: velocity gradient, velocity, density and pressure
@@ -51,13 +61,23 @@ program cut_known_answer_check
   type(ORION_data)       :: IOfield
   type(MOSE_domain_type) :: domain
   character(len=1024)    :: dir
+  character(len=16)      :: arg
+  logical                :: read_only
   character(len=:), allocatable :: msg
-  integer  :: err, nfail, nact, field
-  real(R8) :: worst(8), wctl(2)
-  character(len=60) :: what(8)
+  integer  :: err, nfail, nact, field, n1st(5)
+  real(R8) :: worst(10), wctl(2)
+  character(len=60) :: what(10)
+  real(R8), allocatable :: xcf(:,:,:,:,:)
+  logical  :: have_pos
 
-  if ( command_argument_count() /= 1 ) then
-    write(*,'(A)') 'usage: cut_known_answer_check <directory with ic.tec and cut.txt>'
+  read_only = .false.
+  if ( command_argument_count() == 2 ) then
+    call get_command_argument ( 2, arg )
+    read_only = trim(arg) == 'read'
+  end if
+  if ( command_argument_count() < 1 .or. command_argument_count() > 2 .or. &
+       ( command_argument_count() == 2 .and. .not. read_only ) ) then
+    write(*,'(A)') 'usage: cut_known_answer_check <directory with ic.tec and cut.txt> [read]'
     error stop 2
   end if
   call get_command_argument ( 1, dir )
@@ -86,6 +106,19 @@ program cut_known_answer_check
     write(*,'(A)') 'CutKnownAnswer: FAILED: the cut file is refused'
     error stop 1
   end if
+  call Fractions ( )
+  if ( read_only ) then
+    write(*,'(A)') 'CutKnownAnswer: the cut file is accepted'
+    stop
+  end if
+  n1st = Cut_Sizes ( )
+  call Read_Cut_File ( domain, trim(dir)//'/cut.txt', msg )
+  if ( len(msg) > 0 .or. any ( Cut_Sizes ( ) /= n1st ) ) then
+    if ( len(msg) > 0 ) write(*,'(A)') msg
+    write(*,'(A)') 'CutKnownAnswer: FAILED: a second reading of the cut file does not give the first'
+    error stop 1
+  end if
+  write(*,'(A)') ' cut file read a second time: the same'
   call Setup_Cut_Band ( domain, msg )
   if ( len(msg) > 0 ) then
     write(*,'(A)') msg
@@ -93,6 +126,7 @@ program cut_known_answer_check
     error stop 1
   end if
   call Counts ( )
+  call Read_Positions ( )
 
   nfail = 0
   worst = 0.0_R8
@@ -104,6 +138,8 @@ program cut_known_answer_check
   what(6) = 'convective, linear density: pieces'
   what(7) = 'convective, linear density: faces'
   what(8) = 'control, quadratic velocity: pieces and faces'
+  what(9) = 'viscous, unequal gradients: correction along the line'
+  what(10) = 'positions of the cells against the closed form'
 
   ! 1. linear velocity, uniform temperature
   field = 1
@@ -130,6 +166,10 @@ program cut_known_answer_check
   call Sample ( field )
   call Viscous_Leg ( field, wctl(1), wctl(2) )
   worst(8) = maxval ( wctl )
+  ! 5. unequal gradients on the two sides of every piece
+  call Correction_Leg ( worst(9) )
+  ! 6. the positions
+  if ( have_pos ) call Position_Leg ( worst(10) )
 
   call Verdict ( 1, tol_visc )
   call Verdict ( 2, tol_visc )
@@ -143,6 +183,12 @@ program cut_known_answer_check
   else
     write(*,'(1X,A,T60,ES10.2,A,ES8.1,A)') trim(what(8)), worst(8), '  not above', ctl_min, '  FAILED'
     nfail = nfail + 1
+  end if
+  call Verdict ( 9, tol_visc )
+  if ( have_pos ) then
+    call Verdict ( 10, tol_pos )
+  else
+    write(*,'(1X,A,T60,A)') trim(what(10)), 'not compared: no positions.txt'
   end if
 
   if ( nfail == 0 ) then
@@ -239,6 +285,142 @@ contains
     end do
   end subroutine Counts
 
+  !> The open fractions of the cut cells in no group, as the reader takes them: the open volume of the cut file over the
+  !> volume of the cell
+  subroutine Fractions ( )
+    integer  :: c, nfree, nhalf
+    real(R8) :: w, wmin
+    nfree = 0
+    nhalf = 0
+    wmin = huge(1.0_R8)
+    do c = 1, size(domain % cut % cl)
+      associate ( cl => domain % cut % cl(c) )
+        if ( cl % class /= 1 .or. cl % group /= 0 ) cycle
+        w = cl % vol / domain % blk(cl % c(1)) % vol(cl % c(2), cl % c(3), cl % c(4))
+        nfree = nfree + 1
+        wmin = min ( wmin, w )
+        if ( w == 0.5_R8 ) nhalf = nhalf + 1
+      end associate
+    end do
+    write(*,'(A,I0,A,ES23.16,A,I0)') ' cut cells in no group: ', nfree, ', lowest open fraction ', wmin, &
+      ', open fraction exactly 0.5: ', nhalf
+  end subroutine Fractions
+
+  !> The sizes of what the cut file filled: lines of CELLS, FACES, PIECES and RETIRED, groups
+  function Cut_Sizes ( ) result ( s )
+    integer :: s(5)
+    s = [ size(domain % cut % cl), size(domain % cut % fc), size(domain % cut % pc), size(domain % cut % ret), &
+          size(domain % cut % grp) ]
+  end function Cut_Sizes
+
+  !> The closed-form positions of the cells, positions.txt (block i j k x y z, every cell of every block), if present
+  subroutine Read_Positions ( )
+    integer  :: u, ios, b, i, j, k, nl, nall, mx(3)
+    real(R8) :: x(3)
+    have_pos = .false.
+    open ( newunit = u, file = trim(dir)//'/positions.txt', status = 'old', action = 'read', iostat = ios )
+    if ( ios /= 0 ) return
+    mx = 0
+    nall = 0
+    do b = 1, domain % nb
+      mx = max ( mx, domain % blk(b) % dim )
+      nall = nall + product ( domain % blk(b) % dim )
+    end do
+    allocate ( xcf(3, mx(1), mx(2), mx(3), domain % nb), source = huge(1.0_R8) )
+    nl = 0
+    do
+      read ( u, *, iostat = ios ) b, i, j, k, x
+      if ( ios /= 0 ) exit
+      xcf(:, i, j, k, b) = x
+      nl = nl + 1
+    end do
+    close ( u )
+    if ( nl /= nall ) then
+      write(*,'(A,I0,A,I0,A)') 'CutKnownAnswer: FAILED: positions.txt has ', nl, ' lines, not one per cell (', nall, ')'
+      error stop 1
+    end if
+    have_pos = .true.
+  end subroutine Read_Positions
+
+  !> The position the cell (b, i, j, k) stands for: the closed form when positions.txt is read, Cut_Cell_Position otherwise
+  function Pos ( b, i, j, k ) result ( x )
+    integer, intent(in) :: b, i, j, k
+    real(R8) :: x(3)
+    if ( have_pos ) then
+      x = xcf(:, i, j, k, b)
+    else
+      x = Cut_Cell_Position ( domain, b, i, j, k )
+    end if
+  end function Pos
+
+  !> Cut_Cell_Position of every cell against the closed form, in units of the cube root of the volume of the cell
+  subroutine Position_Leg ( w )
+    real(R8), intent(inout) :: w
+    integer :: b, i, j, k
+    do b = 1, domain % nb
+      do k = 1, domain % blk(b) % dim(3)
+        do j = 1, domain % blk(b) % dim(2)
+          do i = 1, domain % blk(b) % dim(1)
+            w = max ( w, norm2 ( Cut_Cell_Position ( domain, b, i, j, k ) - xcf(:, i, j, k, b) ) &
+                         / domain % blk(b) % vol(i,j,k)**(1.0_R8/3.0_R8) )
+          end do
+        end do
+      end do
+    end do
+  end subroutine Position_Leg
+
+  !> The viscous flux of every piece with unequal gradients on its two sides: the states of the linear velocity at the
+  !> positions of the owner's cell (xL) and of the cut block's (xR), gradients Agrad + E1 and Agrad + E2; against
+  !> tau(G') . S, G' row by row the mean gradient with its component along d = xR - xL replaced by (uR - uL) / |d|
+  subroutine Correction_Leg ( w )
+    real(R8), intent(inout) :: w
+    real(R8), parameter :: E1(3,3) = reshape ( [ 0.05_R8, -0.02_R8, 0.03_R8,   0.01_R8, 0.04_R8, -0.03_R8, &
+                                                 -0.02_R8, 0.02_R8, 0.06_R8 ], [3, 3] )
+    real(R8), parameter :: E2(3,3) = reshape ( [ -0.03_R8, 0.04_R8, 0.01_R8,   0.02_R8, -0.05_R8, 0.02_R8, &
+                                                 0.03_R8, -0.01_R8, -0.02_R8 ], [3, 3] )
+    real(R8) :: PL(nprim), PR(nprim), QL(nprim), QR(nprim), gL(nprim,3), gR(nprim,3), xL(3), xR(3), S(3), Fv(nprim)
+    real(R8) :: dh(3), dist, Gm(3,3), Gcor(3,3), tau(3,3), ts(3), Pm(nprim), mu, kl, rho, T, Tdiff, div
+    integer  :: p, h(4), gcl(4), Tint(2), i
+    do p = 1, size(domain % cut % pc)
+      h = domain % cut % pc(p) % h(1:4)
+      gcl = domain % cut % pc(p) % g
+      S = domain % cut % pc(p) % S
+      xL = domain % cut % blk(h(1)) % own(domain % cut % blk(h(1)) % own_at(h(2), h(3), h(4))) % xc
+      xR = domain % cut % blk(gcl(1)) % band(domain % cut % blk(gcl(1)) % band_at(gcl(2), gcl(3), gcl(4))) % xc
+      PL = State ( 1, xL )
+      PR = State ( 1, xR )
+      call Visc_State ( PL, QL )
+      call Visc_State ( PR, QR )
+      gL = 0.0_R8
+      gR = 0.0_R8
+      gL(nu:nw,:) = Agrad + E1
+      gR(nu:nw,:) = Agrad + E2
+      call Cut_Viscous_Flux ( PL, PR, QL, QR, gL, gR, xL, xR, S, 0.0_R8, 0.0_R8, Sc, Sct, Prt, Prl, .false., Fv )
+      ! the closed form
+      dist = norm2 ( xR - xL )
+      dh = ( xR - xL ) / dist
+      Gm = Agrad + 0.5_R8 * ( E1 + E2 )
+      do i = 1, 3
+        Gcor(i,:) = Gm(i,:) - dot_product ( Gm(i,:), dh ) * dh + ( ( QR(nu-1+i) - QL(nu-1+i) ) / dist ) * dh
+      end do
+      Pm = 0.5_R8 * ( PL + PR )
+      rho = sum ( Pm(1:nsc) )
+      T = Pm(np) / ( rho * Ri_tab(1) )
+      Tint(1) = int(T)
+      Tint(2) = Tint(1) + 1
+      Tdiff = T - Tint(1)
+      call co_k_mi_lam_Wilke_expr ( Pm(1:nsc), rho, Tint, Tdiff, mu, kl )
+      div = Gcor(1,1) + Gcor(2,2) + Gcor(3,3)
+      tau = mu * ( Gcor + transpose(Gcor) )
+      do i = 1, 3
+        tau(i,i) = tau(i,i) - 2.0_R8 / 3.0_R8 * mu * div
+      end do
+      ts = matmul ( tau, S )
+      w = max ( w, maxval ( abs ( Fv(nu:nw) - ts ) ) / ( norm2(tau) * norm2(S) ) )
+      w = max ( w, abs ( Fv(np) - dot_product ( ts, Pm(nu:nw) ) ) / ( norm2(tau) * norm2(S) * norm2(Pm(nu:nw)) ) )
+    end do
+  end subroutine Correction_Leg
+
   !> The exact primitive state of field f at x
   function State ( f, x ) result ( P )
     integer, intent(in)  :: f
@@ -292,7 +474,7 @@ contains
         do k = 1, n(3)
           do j = 1, n(2)
             do i = 1, n(1)
-              blk % P(:,i,j,k) = State ( f, Cut_Cell_Position ( domain, b, i, j, k ) )
+              blk % P(:,i,j,k) = State ( f, Pos ( b, i, j, k ) )
               call Visc_State ( blk % P(:,i,j,k), blk % Visc(:,i,j,k) )
             end do
           end do
@@ -313,8 +495,8 @@ contains
                   q(d) = n(d) + 1
                   r(d) = n(d) - 1
                 end if
-                x1 = Cut_Cell_Position ( domain, b, c(1), c(2), c(3) )
-                x2 = Cut_Cell_Position ( domain, b, r(1), r(2), r(3) )
+                x1 = Pos ( b, c(1), c(2), c(3) )
+                x2 = Pos ( b, r(1), r(2), r(3) )
                 blk % P(:,q(1),q(2),q(3)) = State ( f, 2.0_R8 * x1 - x2 )
               end do
             end do
@@ -445,7 +627,8 @@ contains
           call Visc_Grad ( b, e1, .false., gH, xH, qH )
           call Visc_Grad ( b, e2, .false., gG, xG, qG )
           call Cut_Viscous_Flux ( P1, P2, qH, qG, gH, gG, xH, xG, S, 0.0_R8, 0.0_R8, Sc, Sct, Prt, Prl, .false., Fv )
-          wf = max ( wf, Visc_Defect ( fld, 0.5_R8 * ( xH + xG ), S, Fv ) )
+          wf = max ( wf, Visc_Defect ( fld, 0.5_R8 * ( Pos ( b, n1(1), n1(2), n1(3) ) + Pos ( b, n2(1), n2(2), n2(3) ) ), &
+                                       S, Fv ) )
         end do
       end do
     end do
