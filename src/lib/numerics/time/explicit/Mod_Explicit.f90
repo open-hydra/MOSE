@@ -22,7 +22,7 @@ contains
     use MOSE_Lib_Preconditioning, only: update_derived_variables
     use MOSE_Lib_Chemistry,       only: Chemistry_Newstate, Chemistry_Equilibrium, Chemistry_Failure_Reduce, &
                                         Chemistry_Failed, Chemistry_Failure_Stop
-    use MOSE_Mod_Diagnostic,      only: Compute_Residual
+    use MOSE_Mod_Diagnostic,      only: Compute_Residual, Compute_Residual_Cut
     use MOSE_Mod_MPI,             only: is_local_block, mpi_reduce_sum_r8_array, &
                                         mpi_is_root, mpi_bcast_logical, mpi_bcast_integer
     use MOSE_Mod_Timers,          only: timer_iter_begin, timer_iter_end, timer_report, &
@@ -73,6 +73,11 @@ contains
         do b = 1, domain(level) % nb
           if (.not. is_local_block(b)) cycle                 ! the state of a block lives on the rank that owns it
           if (domain(level)%blk(b)%no_chem) cycle            ! exclude-blocks, as for the finite-rate chemistry below
+          if ( allocated ( domain(level) % blk(b) % cut_class ) ) then
+            call Chemistry_Equilibrium ( domain(level) % blk(b) % P, domain(level) % blk(b) % dim, &
+                                         domain(level) % blk(b) % cut_class )
+            cycle
+          end if
           call Chemistry_Equilibrium ( domain(level) % blk(b) % P, domain(level) % blk(b) % dim )
         enddo
       end if
@@ -102,6 +107,11 @@ contains
         do b = 1, domain(level) % nb
           if (.not. is_local_block(b)) cycle
           if (domain(level)%blk(b)%no_chem) cycle
+          if ( allocated ( domain(level) % blk(b) % cut_class ) ) then
+            call Chemistry_Newstate ( domain(level) % blk(b) % P, domain(level) % blk(b) % dtlocal, &
+                                      domain(level) % blk(b) % dim, b, domain(level) % blk(b) % cut_class )
+            cycle
+          end if
           call Chemistry_Newstate ( domain(level) % blk(b) % P, domain(level) % blk(b) % dtlocal, domain(level) % blk(b) % dim, b )
         enddo
         ! A failed integration in a cell of any rank ends the step here, on every thread and rank, before the fluxes of the
@@ -133,6 +143,12 @@ contains
       res_block = 0.d0
       do b = 1, domain(level) % nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain(level)%blk(b)%cut_class ) ) then
+          call Compute_Residual_Cut ( new=domain(level)%blk(b)%P, old=domain(level)%blk(b)%PO, &
+                                      n=domain(level)%blk(b)%dim, cls=domain(level)%blk(b)%cut_class, &
+                                      total=res_block(:,b) )
+          cycle
+        end if
         call Compute_Residual ( new=domain(level)%blk(b)%P, &
                                 old=domain(level)%blk(b)%PO, &
                                 dt=domain(level)%blk(b)%dtlocal, &
@@ -228,6 +244,7 @@ contains
     use MOSE_Mod_Soot,            only: Soot_Source_Terms
     use MOSE_Lib_SpalartShur,     only: Cell_Velocity_Gradient
     use MOSE_Lib_RotatingFrame,   only: RotatingFrame_Source_Terms
+    use MOSE_Mod_Cut,             only: Cut_Band_Fluxes
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     external :: External_Function
@@ -236,6 +253,7 @@ contains
     call Fill_Ghost_Cell ( domain )                      ! Fill ghost cells
     if (model>0) call Viscous_Variables ( domain )       ! Viscous variables of the cells, for the viscous fluxes
     call Internal_Fluxes ( domain )                      ! Convective and Diffusive fluxes
+    if (domain % cut % active) call Cut_Band_Fluxes ( domain )  ! Cut-overlap mesh: the faces next to the cut
     call BC_Fluxes ( domain )                            ! Boundary fluxes
 
     call External_Function ( domain )                    ! External function (e.g. source terms)

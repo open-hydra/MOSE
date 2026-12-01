@@ -18,6 +18,11 @@ module MOSE_Advanced_Types_m
     real(R8) :: xf(3) = 0.0_R8
   end type MOSE_cut_bface_type
 
+  !> Flags of the faces of a block along one index direction, dir(d) % f's shape (cut-overlap mesh)
+  type :: MOSE_cut_flags_type
+    logical, allocatable :: f(:,:,:)
+  end type MOSE_cut_flags_type
+
   type :: block_type
     integer                                :: dim(3)           ! Number of cells in i-j-k (ghost not included)
     real(R8), allocatable                  :: vol(:,:,:)       ! Cell volume
@@ -36,6 +41,9 @@ module MOSE_Advanced_Types_m
     integer(selected_int_kind(2)), allocatable :: cut_class(:,:,:)
     integer, allocatable                   :: cut_group(:,:,:)
     type(MOSE_cut_bface_type), allocatable :: cut_bface(:)
+    real(R8), allocatable                  :: cut_uvol(:,:,:)  ! volume the update divides by: of the group, of the
+                                                               ! open part of a cut cell, the cell's otherwise
+    type(MOSE_cut_flags_type)              :: cut_bandface(3)  ! faces whose convective flux MOSE_Mod_Cut computes
   end type block_type
 
   type :: bc_type
@@ -212,6 +220,7 @@ module MOSE_Advanced_Types_m
     integer,  allocatable :: nb(:,:)
     real(R8), allocatable :: w(:,:)
     real(R8), allocatable :: xt(:,:)
+    real(R8), allocatable :: g(:,:)          ! the limited gradient of the current stage, (nprim, 3)
   end type MOSE_cut_band_type
 
   type :: MOSE_cut_map_type
@@ -219,12 +228,20 @@ module MOSE_Advanced_Types_m
   end type MOSE_cut_map_type
 
   !> The cut-overlap data of one block: the line of CELLS of each cell and of FACES of each face (0: not listed), the
-  !> least-squares cells of the block as a cut block (band) and as an owner (own), and the entry of each cell in them
+  !> least-squares cells of the block as a cut block (band) and as an owner (own), and the entry of each cell in them.
+  !> Band faces: the faces between two cells of a cut block with a least-squares cell on one side at least, whose
+  !> convective flux MOSE_Mod_Cut computes; bface(:,n) = direction, face index (i, j, k) (between the cells of index n and
+  !> n + 1 along the direction), bS and bxf its area vector and centroid (Cut_Face), bflux its flux of the stage along
+  !> increasing index, bface_at the line of bface of each face (0: none); bcell(:,n) the cells, not retired, with a band
+  !> face; dtc the least-squares cells whose time step is that of the cut (groups, cut cells), by their entry in band
   type :: MOSE_cut_block_type
     integer, allocatable                  :: cell(:,:,:)
     type(MOSE_cut_map_type)               :: face(3)
     integer, allocatable                  :: band_at(:,:,:), own_at(:,:,:)
     type(MOSE_cut_band_type), allocatable :: band(:), own(:)
+    integer,  allocatable                 :: bface(:,:), bcell(:,:), dtc(:)
+    real(R8), allocatable                 :: bS(:,:), bxf(:,:), bflux(:,:)
+    type(MOSE_cut_map_type)               :: bface_at(3)
   end type MOSE_cut_block_type
 
   type :: MOSE_cut_type

@@ -106,7 +106,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `InputChecks.LimiterDefaults` | contract | the declared limiter is the one that runs, set-up warnings say so | 0.2 |
 | `InputChecks.IRSTimeAccurate` | contract | residual smoothing is refused in time-accurate runs | 0.3 |
 | `InputChecks.PrecScope` | contract | prec refused in time-accurate runs, HLLC-PC refused without prec | 0.3 |
-| `InputChecks.CutOverlap` | contract | boundary codes 105 and 106 (cut-overlap) stop the run at set-up with their message | - |
+| `InputChecks.CutOverlap` | contract | cut-overlap meshes (105, 106): cut file and records disagree, two levels, viscous, chimera beside, multirate: refused at set-up | - |
 | `InputChecks.DecompositionMap` | contract | block-to-rank map: valid maps keep the bits, bad maps are refused | 2.3 |
 | `MeshGeometry.WallDistance` | exact | wall distance of the turbulence models on constructed meshes | 3.3 |
 | `MeshGeometry.MeshType` | exact | type of the mesh told by its nodes | 1.7 |
@@ -134,7 +134,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Positivity` | robustness | no negative nu~, k or omega after a stage with levels | 2.5 |
 | `Multirate.Trace` | exact | stage sequence of one macro step against the reference recursion | 0.4 |
 
-#### Medium: 5 s to 100 s (49 tests, 15 min)
+#### Medium: 5 s to 100 s (50 tests, 15 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
@@ -184,6 +184,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `MPIConnectionOrder` | identity, MPI | faces between ranks, sorted and reversed records: same bits, also with a block one cell thick | - |
 | `MPIDecompositionMap` | contract, MPI | block-to-rank map: valid maps are used, bad maps are refused | - |
 | `MPIExitCodes` | contract, MPI | an input error found by rank 0 stops every rank with exit code 1 | - |
+| `MPICutOverlapRanks` | contract, MPI | a cut-overlap mesh (105, 106) on two ranks: refused at set-up | - |
 | `MPIRuntimeInput` | contract, MPI | input.ini read again during a run on several ranks | - |
 | `Multirate.Hybrid` | identity, MPI | multirate on MPI ranks and threads: same bits as 1x1, timers | - |
 | `Multirate.RestartHybrid` | identity, MPI | multirate exact restart on 2 ranks x 2 threads | - |

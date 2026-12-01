@@ -281,8 +281,12 @@ contains
     !> the stencil, the metrics per group of quantities (absent, a disassociated pointer, elsewhere)
     real(R8), target :: Mf(3,3)
     real(R8), pointer, contiguous :: Mfp(:,:), Mg(:,:,:)
+    !> A block of a cut-overlap mesh with faces whose convective flux MOSE_Mod_Cut computes (Cut_Band_Fluxes): the
+    !> face loops leave them out
+    logical :: cut_faces
 
     n = blk % dim
+    cut_faces = allocated ( blk % cut_bandface(1) % f )
 
     ! -----------------------------------------------------------------
     ! Shock-detector
@@ -309,6 +313,9 @@ contains
     do k = 1, n(3)
     do j = 1, n(2)
     do i = 1, n(1) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(1) % f(i,j,k) ) cycle
+      end if
       dl4(-1) = blk % dl(i-1,j,k) % c(1) ; dl4(0) = blk % dl(i  ,j,k) % c(1)
       dl4( 1) = blk % dl(i+1,j,k) % c(1) ; dl4(2) = blk % dl(i+2,j,k) % c(1)
       call Convective_Flux ( dl4,                          &
@@ -365,6 +372,9 @@ contains
     do k = 1, n(3)
     do i = 1, n(1)
     do j = 1, n(2) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(2) % f(i,j,k) ) cycle
+      end if
       dl4(-1) = blk % dl(i,j-1,k) % c(2) ; dl4(0) = blk % dl(i,j  ,k) % c(2)
       dl4( 1) = blk % dl(i,j+1,k) % c(2) ; dl4(2) = blk % dl(i,j+2,k) % c(2)
       call Convective_Flux ( dl4,                          &
@@ -421,6 +431,9 @@ contains
     do j = 1, n(2)
     do i = 1, n(1)
     do k = 1, n(3) - 1
+      if ( cut_faces ) then
+        if ( blk % cut_bandface(3) % f(i,j,k) ) cycle
+      end if
       dl4(-1) = blk % dl(i,j,k-1) % c(3) ; dl4(0) = blk % dl(i,j,k  ) % c(3)
       dl4( 1) = blk % dl(i,j,k+1) % c(3) ; dl4(2) = blk % dl(i,j,k+2) % c(3)
       call Convective_Flux ( dl4,                          &

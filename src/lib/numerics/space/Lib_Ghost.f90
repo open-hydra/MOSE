@@ -106,8 +106,8 @@ contains
         case(502) ! SRM grain: extrapolation; in a RANS run the turbulence variables from the wall values of the grain
           call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
           if ( model == 2 ) call Ghost_SRM_Turbulence ( domain % bc(i), domain % blk(Bm) )
-        case(102)
-          ! Chimera: processed after the donor-cell MPI exchange completes (below)
+        case(102, 105, 106)
+          ! Chimera and cut-overlap: processed after the donor-cell MPI exchange completes (below)
           continue
         case default
           call Ghost_Extrapolate ( Im, Jm, Km, Fm, domain % blk(Bm) )
@@ -176,13 +176,29 @@ contains
                                       domain % blk(Bs), domain % bc(i) % Pg )
     enddo
 
-    ! Chimera ghost fill: all donor data (local and remote) is now current
+    ! Chimera ghost fill: all donor data (local and remote) is now current. The 105 faces of a cut-overlap owner take
+    ! the same blend of their donors, cells of the cut block
     !$omp do schedule (dynamic, 64) private(ii, i)
     do ii = 1, domain % n_local_bc
       i = domain % local_bc_idx(ii)
-      if (domain % bc(i) % type /= 102) cycle
+      if (domain % bc(i) % type /= 102 .and. domain % bc(i) % type /= 105) cycle
       call Ghost_Chimera ( domain % nb, domain % blk, domain % bc(i) )
     enddo
+
+    ! Cut-overlap mesh: the ghost cells of the 106 faces of a cut block and its retired cells, from cells of the owner
+    ! and of the owner's first ghost layer, which the loops above have filled
+    if ( domain % cut % active ) then
+      !$omp do schedule (dynamic, 64) private(ii, i)
+      do ii = 1, domain % n_local_bc
+        i = domain % local_bc_idx(ii)
+        if (domain % bc(i) % type /= 106) cycle
+        call Ghost_Chimera ( domain % nb, domain % blk, domain % bc(i) )
+      enddo
+      !$omp do schedule (dynamic, 64) private(i)
+      do i = 1, size ( domain % cut % ret )
+        call Fill_Retired ( domain % nb, domain % blk, domain % cut % ret(i) )
+      enddo
+    end if
 
     ! Chimera Pg(:,3:6): reads the ghost columns written just above, so it
     ! must stay a separate loop (implicit barrier in between). Each entry
@@ -429,6 +445,40 @@ contains
     enddo
       
   end subroutine Ghost_ZG_Extrapolate
+
+
+  !> A retired cell of a cut block (cut-overlap mesh) from its donors, cells of the owner: the conservative blend of
+  !> Ghost_Chimera with the weights of the cut file
+  subroutine Fill_Retired ( nb, Blk, ret )
+    use FLINT_Lib_Thermodynamic
+    implicit none
+    integer, intent(in)                       :: nb
+    type(MOSE_block_type), intent(inout)      :: Blk(nb)
+    type(MOSE_cut_retired_type), intent(in)   :: ret
+    ! Local
+    integer  :: Bm, Im, Jm, Km, Bs, Is, Js, Ks, c
+    real(R8) :: rho, Rgas, temperature, consi(nprim), consg(nprim)
+
+    Bm = ret % c(1)
+    Im = ret % c(2)
+    Jm = ret % c(3)
+    Km = ret % c(4)
+    call co_rotot_Rtot ( blk(Bm) % P (1:nsc,Im,Jm,Km), rho, Rgas )
+    temperature = EOS( blk(Bm) % P (np,Im,Jm,Km), rho, Rgas)
+    consg = 0.d0
+    do c = 1, ret % nd
+      Bs = ret % donor(c,1)
+      Is = ret % donor(c,2)
+      Js = ret % donor(c,3)
+      Ks = ret % donor(c,4)
+      consi(1:np)       = prim2cons ( blk(Bs) % P (1:np,Is,Js,Ks) )
+      consi(np+1:nprim) = blk(Bs) % P (np+1:nprim,Is,Js,Ks) * sum ( blk(Bs) % P (1:nsc,Is,Js,Ks) )
+      consg = consg + consi * ret % w(c)
+    enddo
+    blk(Bm) % P (1:np,Im,Jm,Km)       = cons2prim ( consg(1:np), temperature )
+    blk(Bm) % P (np+1:nprim,Im,Jm,Km) = consg(np+1:nprim) / sum ( consg(1:nsc) )
+
+  end subroutine Fill_Retired
 
 
   subroutine Ghost_Chimera ( nb, Blk, bc )
