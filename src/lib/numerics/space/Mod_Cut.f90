@@ -396,25 +396,26 @@ contains
 
     do b = 1, domain % nb
       if ( .not. allocated ( domain % cut % blk(b) % band ) ) cycle
-      call Band_Fluxes_Blk ( domain % blk(b), domain % cut % blk(b) )
+      call Band_Fluxes_Blk ( b, domain % blk(b), domain % cut % blk(b) )
     end do
 
   end subroutine Cut_Band_Fluxes
 
 
-  subroutine Band_Fluxes_Blk ( blk, cb )
+  subroutine Band_Fluxes_Blk ( b, blk, cb )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m,           only: nprim
     use MOSE_Lib_Cut,            only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux
     use MOSE_Lib_Reconstruction, only: Reconstruction
     implicit none
+    integer, intent(in)                      :: b
     type(MOSE_block_type), intent(inout)     :: blk
     type(MOSE_cut_block_type), intent(inout) :: cb
     ! Local
-    integer  :: n, d, q, eL, eR, nact, lo(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3)
+    integer  :: n, d, q, eL, eR, nact, lo(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3), ev(2)
     real(R8) :: gl(nprim,3), PL(nprim), PR(nprim), PrL(nprim), PrR(nprim), F(nprim), dl4(-1:2)
 
-    lo = lbound ( blk % P, dim = 1 ) * 0 + [ lbound(blk % P, 2), lbound(blk % P, 3), lbound(blk % P, 4) ]
+    lo = [ lbound(blk % P, 2), lbound(blk % P, 3), lbound(blk % P, 4) ]
     dm = blk % dim
 
     ! gradients (nact: a counter of this call, so that the threads share no counter)
@@ -429,7 +430,7 @@ contains
     end do
 
     ! face fluxes
-    !$omp do schedule(static) private ( n, d, cl, cr, cll, crr, eL, eR, PL, PR, PrL, PrR, F, dl4 )
+    !$omp do schedule(static) private ( n, d, cl, cr, cll, crr, eL, eR, PL, PR, PrL, PrR, F, dl4, ev )
     do n = 1, size(cb % bface, 2)
       if ( all ( cb % bS(:,n) == 0.0_R8 ) ) then
         cb % bflux(:,n) = 0.0_R8
@@ -468,8 +469,16 @@ contains
       else
         PR = PrR
       end if
+      ! a state that is not physical: the call again, with the face, stops the run
+      ev = 0
       call Cut_Interface_Flux ( PL, PR, cb % bS(:,n), blk % beta(cl(1), cl(2), cl(3)), &
-                                blk % Ur(cl(1), cl(2), cl(3)), blk % Ur(cr(1), cr(2), cr(3)), F )
+                                blk % Ur(cl(1), cl(2), cl(3)), blk % Ur(cr(1), cr(2), cr(3)), F, event = ev )
+      if ( any ( ev /= 0 ) ) &
+        call Cut_Interface_Flux ( PL, PR, cb % bS(:,n), blk % beta(cl(1), cl(2), cl(3)), &
+                                  blk % Ur(cl(1), cl(2), cl(3)), blk % Ur(cr(1), cr(2), cr(3)), F, &
+                                  where = 'band face of block '//Int_Str(b)//' between cell ('//Int_Str(cl(1))//', '// &
+                                          Int_Str(cl(2))//', '//Int_Str(cl(3))//') and its +1 neighbour along '// &
+                                          'direction '//Int_Str(d) )
       cb % bflux(:,n) = F
     end do
 
@@ -505,7 +514,7 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: b, n, p, h(5), g(4), eo, eg, m(3)
+    integer  :: b, n, p, h(5), g(4), eo, eg, m(3), ev(2)
     real(R8) :: gl(nprim,3), PH(nprim), PG(nprim), F(nprim)
 
     do b = 1, domain % nb
@@ -519,7 +528,7 @@ contains
       end do
     end do
 
-    !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F )
+    !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F, ev )
     do p = 1, size(domain % cut % pc)
       h = domain % cut % pc(p) % h
       g = domain % cut % pc(p) % g
@@ -530,8 +539,18 @@ contains
                              domain % cut % blk(h(1)) % own(eo) % xc, domain % cut % pc(p) % xp )
       PG = Cut_Reconstruct ( domain % blk(g(1)) % P(:, m(1), m(2), m(3)), domain % cut % blk(g(1)) % band(eg) % g, &
                              domain % cut % blk(g(1)) % band(eg) % xc, domain % cut % pc(p) % xp )
+      ! a state that is not physical: the call again, with the piece, stops the run
+      ev = 0
       call Cut_Interface_Flux ( PH, PG, domain % cut % pc(p) % S, domain % blk(h(1)) % beta(h(2), h(3), h(4)), &
-                                domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(g(1)) % Ur(g(2), g(3), g(4)), F )
+                                domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(g(1)) % Ur(g(2), g(3), g(4)), F, &
+                                event = ev )
+      if ( any ( ev /= 0 ) ) &
+        call Cut_Interface_Flux ( PH, PG, domain % cut % pc(p) % S, domain % blk(h(1)) % beta(h(2), h(3), h(4)), &
+                                  domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(g(1)) % Ur(g(2), g(3), g(4)), F, &
+                                  where = 'piece '//Int_Str(p)//' of the cut file, on face '//Int_Str(h(5))//' of the '// &
+                                          'owner cell ('//Int_Str(h(1))//', '//Int_Str(h(2))//', '//Int_Str(h(3))//', '// &
+                                          Int_Str(h(4))//') (L), in the cut cell ('//Int_Str(g(1))//', '// &
+                                          Int_Str(g(2))//', '//Int_Str(g(3))//', '//Int_Str(g(4))//') (R)' )
       domain % cut % pc(p) % F(:,1) = F
     end do
 
@@ -654,10 +673,12 @@ contains
 
   !> Inviscid local time step of the least-squares cell e of the cut block b, a group or a cut cell:
   !> cfl 2 V / sum_f lambda_f |S_f| over its open faces (the face between the two members of a group left out) and its
-  !> pieces, V its update volume, lambda_f = |u . n_f| + c at its state (with the preconditioning, the rule of Compute_dt)
+  !> pieces, V its update volume, lambda_f = |u . n_f| + c at its state (with the preconditioning, the rule of Compute_dt).
+  !> On a mesh of two directions (ndir = 2) the faces across the third, along which no wave limits the step, are left
+  !> out, as Compute_dt sums over the ndir directions only
   function Cut_Cell_dt ( domain, b, e, cfl ) result ( dt )
     use MOSE_Advanced_Types_m
-    use MOSE_Global_m,           only: nsc, nu, nw, np
+    use MOSE_Global_m,           only: nsc, nu, nw, np, ndir
     use MOSE_Config_Types_m,     only: obj_prec
     use MOSE_Lib_Cut,            only: Cut_Face
     use FLINT_Lib_Thermodynamic, only: co_rotot_Rtot, f_ss
@@ -673,11 +694,10 @@ contains
 
     nm = domain % cut % blk(b) % band(e) % nm
     m = domain % cut % blk(b) % band(e) % m
-    associate ( P => domain % blk(b) % P(:, m(1,1), m(2,1), m(3,1)) )
-      call co_rotot_Rtot ( P(1:nsc), rho, Rgas )
-      sound = f_ss ( P(1:nsc), P(np), rho, Rgas )
-      vel = P(nu:nw)
-    end associate
+    call co_rotot_Rtot ( domain % blk(b) % P(1:nsc, m(1,1), m(2,1), m(3,1)), rho, Rgas )
+    sound = f_ss ( domain % blk(b) % P(1:nsc, m(1,1), m(2,1), m(3,1)), domain % blk(b) % P(np, m(1,1), m(2,1), m(3,1)), &
+                   rho, Rgas )
+    vel = domain % blk(b) % P(nu:nw, m(1,1), m(2,1), m(3,1))
     Ur = domain % blk(b) % Ur(m(1,1), m(2,1), m(3,1))
     if ( obj_prec % enabled ) then
       beta = 1.0_R8 / sound**2
@@ -685,7 +705,7 @@ contains
     end if
     rate = 0.0_R8
     do mm = 1, nm
-      do d = 1, 3
+      do d = 1, ndir
         do side = 0, 1
           ! the face of the member across which lies nb; the face between the two members is left out
           nb = m(:,mm)
