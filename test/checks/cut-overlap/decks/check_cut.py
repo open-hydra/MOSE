@@ -43,6 +43,17 @@ usage: check_cut.py <mode> <case>... [options]
                            <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
                            ghost cells of the 105 faces, convex blends, not exact for a linear field), <exact> in every
                            other region (the pieces and the open faces of the cut cells and groups among them).
+  turbulence <exact> <band> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
+                           uniform density and pressure, no wall: the wall distance 1e8) with Navier-Stokes. The
+                           convective fluxes vanish (no mass flux at rest), so the rate of rho nu~ is the model's
+                           diffusion as MOSE codes it, div((mu + rho nu~) grad nu~) / sigma through the faces and pieces
+                           plus the cell source rho (cb2 / sigma |grad nu~|^2 + P - D) (the density-gradient term zero),
+                           times the point-implicit factor of a steady step: for a linear nu~ with gradient g,
+                           (1 + cb2) / sigma rho |g|^2 + rho (P - D), P and D (round-off at that distance) from the
+                           coded formulas at the cell's nu~. Per region, max over the cells two or more from the outer
+                           faces of G of |rate - exact| V_upd / (F h^2), F = (mu + rho nu~) |g| / sigma the flux through
+                           a face of area h^2. Bound <band> in H layer 1 (the 105 ghost cells in its stencils, convex
+                           blends), <exact> in every other region.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -430,6 +441,69 @@ def viscous(exact, band, pairs):
                     % (name, p, e, r, kk, bound))
 
 
+SA_CB1, SA_CB2, SA_SIGMA, SA_K = 0.1355, 0.622, 2.0 / 3.0, 0.41      # MOSE_Lib_Spalart
+SA_CW2, SA_CW3, SA_CV1 = 0.3, 2.0, 7.1
+SA_CW1 = SA_CB1 / SA_K ** 2 + (1.0 + SA_CB2) / SA_SIGMA
+NO_WALL = 1.0e8                                                     # the wall distance of a mesh without walls
+
+
+def sa_source(rho, mu, nut, d):
+    """production minus destruction of Spalart-Allmaras at rest (no vorticity), as SA_Source_Blk codes them, and the
+    destruction's coefficient of the point-implicit factor"""
+    chi = rho * nut / mu
+    fv1 = chi ** 3 / (chi ** 3 + SA_CV1 ** 3)
+    fv2 = 1.0 - chi / (1.0 + chi * fv1)
+    sbar = nut / (SA_K ** 2 * d ** 2) * fv2
+    st = sbar if sbar >= 0.0 else 0.0
+    if st == 0.0:
+        st = 1e-40
+    r = min(nut / (st * SA_K ** 2 * d ** 2), 10.0)
+    g = r + SA_CW2 * (r ** 6 - r)
+    fw = g * ((1.0 + SA_CW3 ** 6) / (g ** 6 + SA_CW3 ** 6)) ** (1.0 / 6.0)
+    return SA_CB1 * st * nut - SA_CW1 * fw * (nut / d) ** 2, 2.0 * SA_CW1 * fw * nut / d ** 2
+
+
+def turbulence(exact, band, folders):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    g = make_deck.LINNUT_G
+    g2 = sum(v * v for v in g)
+    gn = math.sqrt(g2)
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+        ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+        s0 = ic[(1, 1, 1, 1)]
+        rho = s0[rho_name(n0)]
+        mu = mu_of(folder, s0['p'] / (rho * RG))
+        cons = [n for n in names if n not in ('dt', 'beta')]
+        if len(cons) != 6:
+            verdict(False, '%s: diagnostic.tec holds %d conserved variables, 6 expected' % (name, len(cons)))
+            continue
+        nt = cons[5]
+        worst, src = {}, 0.0
+        for kk, val in cv.items():
+            r = reg[kk]
+            if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
+                continue
+            x = geo[kk]['x']
+            nut = make_deck.LINNUT_A + sum(g[d] * x[d] for d in range(3))
+            pd, cfi = sa_source(rho, mu, nut, NO_WALL)
+            src = max(src, abs(pd) / ((1.0 + SA_CB2) / SA_SIGMA * g2))
+            ex = ((1.0 + SA_CB2) / SA_SIGMA * rho * g2 + rho * pd) / (1.0 + val['dt'] * cfi)
+            e = abs(val[nt] / val['dt'] - ex) * geo[kk]['vu'] / ((mu + rho * nut) * gn / SA_SIGMA * geo[kk]['h'] ** 2)
+            key = r.split(' (side')[0]
+            if key not in worst or e > worst[key][0]:
+                worst[key] = (e, kk)
+        print('  %s: |P - D| / ((1 + cb2) / sigma |g|^2) at most %.1e (no wall)' % (name, src))
+        for key in sorted(worst):
+            e, kk = worst[key]
+            bound = band if key == 'H layer 1' else exact
+            verdict(e <= bound, '%s: %s max |rate - exact| V / (F h^2) = %.2e at %s (bound %g)'
+                    % (name, key, e, kk, bound))
+
+
 # ---------------------------------------------------------------- the vortex tube (make_deck.py's vortexo state)
 def vortex_rho(x, t):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -514,6 +588,8 @@ if __name__ == '__main__':
         rsum(float(a[1]), a[2:])
     elif mode == 'viscous':
         viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
+    elif mode == 'turbulence':
+        turbulence(float(a[1]), float(a[2]), a[3:])
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:

@@ -167,9 +167,9 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `InputChecks.RuntimeInput` | contract | input.ini read again during a run: errors, fixed keys, warn and stop | 24 |
 | `ViscousPatch.ViscousLinearPatch` | exact | patch test of the viscous fluxes: linear fields on any mesh | 6.2 |
 | `ViscousPatch.ViscousWallPatch` | exact | patch test next to walls of prescribed temperature | 12 |
-| `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress | - |
+| `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress, Spalart-Allmaras closure of a linear nu~ | - |
 | `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it | - |
-| `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes): mass and energy conserved to round-off over ten RK3 steps | - |
+| `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps | - |
 | `Cut.ViscousStep` | robustness | cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry | - |
 | `Cut.SmallCells` | robustness | a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps | - |
 | `Multirate.OneLevel` | identity | one level equals the single-rate step, bit for bit, on 33 configurations | 53 |

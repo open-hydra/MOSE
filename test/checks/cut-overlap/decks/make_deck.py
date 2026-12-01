@@ -36,7 +36,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
   started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
-  linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress);
+  linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
+  linnut (at rest, uniform density and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ =
+  LINNUT_A + LINNUT_G . x, linear); a state name ending in +nut: that state with the column rhoNuTilde, rho NUT0
+  (1 + 20 f), f the fraction of the bump (bump, bumpw; uniform for the other states);
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
@@ -53,6 +56,8 @@ PI = 4.0 * math.atan(1.0)
 RHO, P = 1.2, 1.0e5
 LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
 LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
+LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                       # nu~ (m2/s), its gradient (m/s)
+NUT0 = 50.0                                                                          # m2/s
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
 
@@ -306,7 +311,18 @@ def bc_faces(path):
 
 
 # ---------------------------------------------------------------- states
+def bump_f(name, x):
+    c = (0.5, 0.5, 0.5) if name == 'bump' else (0.55, 0.45, 0.0)
+    return 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
+
+
 def state(name, x):
+    if name.endswith('+nut'):
+        s = state(name[:-4], x)
+        f = bump_f(name[:-4], x) if name[:-4] in ('bump', 'bumpw') else 0.0
+        return s + [s[0] * NUT0 * (1.0 + 20.0 * f)]
+    if name == 'linnut':
+        return [RHO, 0.0, 0.0, 0.0, P, RHO * (LINNUT_A + sum(LINNUT_G[d] * x[d] for d in range(3)))]
     if name == 'oblique':
         return [RHO, 60.0, 40.0, 20.0, P]
     if name == 'contact':
@@ -314,8 +330,7 @@ def state(name, x):
     if name == 'contact-x':
         return [0.3 + 1.1 * x[0], 60.0, 0.0, 0.0, P]
     if name in ('bump', 'bumpw'):
-        c = (0.5, 0.5, 0.5) if name == 'bump' else (0.55, 0.45, 0.0)
-        f = 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
+        f = bump_f(name, x)
         return [RHO * (1.0 + f), 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
     if name == 'vortex':
         return vortex(x, 0.0)
@@ -424,11 +439,12 @@ def case(name, r, faces, sname, cdir):
     special = {k for k in cls if cls[k] != 0 or grp[k]}
     rows, svals = [], []
     hpos, gpos = {}, {}
+    nv = len(state(sname, [0.5, 0.5, 0.5]))
     for b, nd in enumerate(blocks, 1):
         nk, nj, ni = len(nd) - 1, len(nd[0]) - 1, len(nd[0][0]) - 1
         two_d = nk == 1
         cutf = [f for f in range(1, 7) if bcf.get((b, f), set()) & {105, 106}]
-        vals = [[] for _ in range(5)]
+        vals = [[] for _ in range(nv)]
         for k in range(1, nk + 1):
             for j in range(1, nj + 1):
                 for i in range(1, ni + 1):
@@ -470,13 +486,14 @@ def case(name, r, faces, sname, cdir):
                         if not grp.get(key, 0) or min(members[grp[key]], key=lambda m: (m[0], m[3], m[2], m[1])) == key:
                             gpos[key] = x[0]
                     s = state(sname, x)
-                    for q in range(5):
+                    for q in range(nv):
                         vals[q].append(s[q])
                     rows.append('%d %d %d %d %s|%.17e %.17e %.17e %.17e %.17e %.17e\n'
                                 % (b, i, j, k, reg, vu, vown, h, x[0], x[1], x[2]))
         svals.append(vals)
     os.makedirs(os.path.join(cdir, 'INPUT'), exist_ok=True)
-    write_mesh(os.path.join(cdir, 'INPUT', 'ic.tec'), blocks, (['rho1', 'u', 'v', 'w', 'p'], svals))
+    write_mesh(os.path.join(cdir, 'INPUT', 'ic.tec'), blocks,
+               (['rho1', 'u', 'v', 'w', 'p'] + ['rhoNuTilde'] * (nv - 5), svals))
     if exact:
         if sname != 'contact-x':
             raise SystemExit('exact fills: the state contact-x only')
