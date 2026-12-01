@@ -81,6 +81,12 @@
 #        cell across them in a least-squares stencil
 #                                                -> "does not span three
 #                                                   directions".
+#  Legs (pair):
+#    32. the first donor of the first retired cell made that retired cell
+#                                                -> "is a retired cell";
+#    33. a 106 record whose donors are a ghost cell of the cut block
+#                                                -> "is a ghost cell of the cut
+#                                                   block".
 #===============================================================================
 set -uo pipefail
 
@@ -96,13 +102,19 @@ MAKE="python3 -B $HERE/../../cut-overlap/known-answer/make_case.py"
 
 MISSING='[ERROR] MOSE: INPUT/bc.txt holds 105/106 records but INPUT/cut.txt is missing'
 PRESENT='[ERROR] MOSE: INPUT/cut.txt is present but INPUT/bc.txt holds no 105/106 record'
-LEVELS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: [MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is 2'
+LEVELS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: '\
+'[MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is 2'
 VISCOUS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version'
 NOGROUP='[ERROR] MOSE: cut.txt: cut cell (1, 3, 4, 4) has open fraction 0.4500000000 below 0.5 and no group'
 VERSION='[ERROR] MOSE: cut.txt: format version 2 is not 1'
-DONOR106='[ERROR] MOSE: bc.txt record 1 (106): donor (2, 1, 1, 10) is not a cell of block 2 or of its first ghost layer across one face'
-DONORRET='[ERROR] MOSE: cut.txt retired cell (1, 4, 4, 4): donor (2, 1, 1, 10) is not a cell of block 2 or of its first ghost layer across one face'
-CHIMERA='[ERROR] MOSE: bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)'
+DONOR106='[ERROR] MOSE: bc.txt record 1 (106): donor (2, 1, 1, 10) is not a cell of block 2 '\
+'or of its first ghost layer across one face'
+DONORRET='[ERROR] MOSE: cut.txt retired cell (1, 4, 4, 4): donor (2, 1, 1, 10) is not a cell of block 2 '\
+'or of its first ghost layer across one face'
+RETDONOR='[ERROR] MOSE: cut.txt retired cell (1, 4, 4, 4): donor (1, 4, 4, 4) is a retired cell'
+GHOST106='[ERROR] MOSE: bc.txt record 1 (106): donor (1, 0, 1, 1) is a ghost cell of the cut block'
+CHIMERA='[ERROR] MOSE: bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: '\
+'a phase uses one of the two (104 is allowed beside either)'
 MULTIRATE='[ERROR] [MOSE-Multirate] cut-overlap: boundary code 105/106 (cut-overlap) is not supported by this version'
 ROTATING='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version'
 
@@ -225,7 +237,8 @@ pair version;       sed -i '1s/^CUT 1/CUT 2/' legs/version/INPUT/cut.txt
 pair index;         awk 'f == 1 { printf "%8d%s\n", 3, substr($0, 9); f = 2; next }
                          /^CELLS/ && f == 0 { f = 1 } { print }' legs/index/INPUT/cut.txt > legs/index/cut.tmp
                     mv legs/index/cut.tmp legs/index/INPUT/cut.txt
-INDEX="[ERROR] MOSE: cut.txt line $(awk '/^CELLS/ { print NR + 1; exit }' legs/index/INPUT/cut.txt): block, cell or face index out of range ($(awk '/^CELLS/ { getline; print $1, $2, $3, $4; exit }' legs/index/INPUT/cut.txt))"
+INDEX="[ERROR] MOSE: cut.txt line $(awk '/^CELLS/ { print NR + 1; exit }' legs/index/INPUT/cut.txt): "\
+"block, cell or face index out of range ($(awk '/^CELLS/ { getline; print $1, $2, $3, $4; exit }' legs/index/INPUT/cut.txt))"
 pair close;         python3 -B - legs/close/INPUT/cut.txt <<'EOP'
 import sys
 p = sys.argv[1]
@@ -252,6 +265,16 @@ pair donorret;      awk 'f == 2 { printf "%8d%8d%8d%8d%s\n", 2, 1, 1, 10, substr
                          f == 1 { f = 2 } /^RETIRED/ && f == 0 { f = 1 } { print }' \
                       legs/donorret/INPUT/cut.txt > legs/donorret/cut.tmp
                     mv legs/donorret/cut.tmp legs/donorret/INPUT/cut.txt
+pair retdonor;      awk 'f == 2 { printf "%8d%8d%8d%8d%s\n", 1, 4, 4, 4, substr($0, 33); f = 3; next }
+                         f == 1 { f = 2 } /^RETIRED/ && f == 0 { f = 1 } { print }' \
+                      legs/retdonor/INPUT/cut.txt > legs/retdonor/cut.tmp
+                    mv legs/retdonor/cut.tmp legs/retdonor/INPUT/cut.txt
+pair ghost106;      awk 'NR == 1 { printf "%8d%8d%8d%8d%8d%8d\n", $1, $2, $3, $4, $5, 106
+                                   printf "%8d%8d\n", 1, 1
+                                   printf "%8d%8d%8d%8d%24.16E\n", 1, 0, 1, 1, 1.0
+                                   printf "%8d%8d%8d%8d%24.16E\n", 1, 0, 1, 1, 1.0
+                                   next } { print }' legs/ghost106/INPUT/bc.txt > legs/ghost106/bc.tmp
+                    mv legs/ghost106/bc.tmp legs/ghost106/INPUT/bc.txt
 # a5 <tag> <b i j k>: the first donor line of the first 105 record of the pair's bc.txt names that cell
 a5() {
   awk -v c="$2" 'BEGIN { split(c, q, " ") }
@@ -385,7 +408,8 @@ pair weights105
 awk 'f == 2 { printf "%s%24.16E\n", substr($0, 1, 32), 0.5; f = 3; next }
      f == 1 { f = 2 } NF == 6 && $6 == 105 && f == 0 { f = 1 } { print }' legs/weights105/INPUT/bc.txt > legs/weights105/bc.tmp
 mv legs/weights105/bc.tmp legs/weights105/INPUT/bc.txt
-echo "[ERROR] MOSE: bc.txt record $(first105 weights105) (105): the weights of ghost layer 1 do not sum to 1: sum - 1 = -5.00E-01 (tolerance 1e-12)" \
+echo "[ERROR] MOSE: bc.txt record $(first105 weights105) (105): the weights of ghost layer 1 do not sum to 1: "\
+"sum - 1 = -5.00E-01 (tolerance 1e-12)" \
   > legs/weights105/expected.txt
 pair weightsret;    python3 -B - legs/weightsret <<'EOP'
 import sys
@@ -459,6 +483,8 @@ refused index "$INDEX";       verdict index $? "a cell of block 3: refused"
 refused_as close;             verdict close $? "a piece 1e-8 h^2 off: refused ($(< legs/close/expected.txt))"
 refused donor106 "$DONOR106"; verdict donor106 $? "a 106 donor four layers beyond H: refused"
 refused donorret "$DONORRET"; verdict donorret $? "a retired donor four layers beyond H: refused"
+refused retdonor "$RETDONOR"; verdict retdonor $? "a retired cell's donor that is a retired cell: refused"
+refused ghost106 "$GHOST106"; verdict ghost106 $? "a 106 donor in the ghost layer of the cut block: refused"
 donor retired105 "1 4 4 4" "is a retired cell or a group partner (a group is named by its holder)"
 donor partner105 "$PARTNERCELL" "is a retired cell or a group partner (a group is named by its holder)"
 donor donorblock "1 9 1 1" "is not a cell of block 1"
@@ -467,18 +493,23 @@ refused_as retired105;        verdict retired105 $? "a 105 donor that is retired
 refused_as partner105;        verdict partner105 $? "a 105 donor that is the partner ($PARTNERCELL) of a group: refused"
 refused_as donorblock;        verdict donorblock $? "a 105 donor beyond the cells of G: refused"
 refused_as donormesh;         verdict donormesh $? "a 105 donor in block 3: refused"
-refused_as pieceoff;          verdict pieceoff $? "a piece on a face of H that is not a 105 record: refused ($(< legs/pieceoff/expected.txt))"
+refused_as pieceoff;          verdict pieceoff $? \
+  "a piece on a face of H that is not a 105 record: refused ($(< legs/pieceoff/expected.txt))"
 refused chimera "$CHIMERA";   verdict chimera $? "a 102 record beside the 105 records: refused"
 refused_text multirate "$MULTIRATE"; verdict multirate $? "the multirate integrator: refused at its first step"
 refused rotating "$ROTATING"; verdict rotating $? "a rotating frame: refused"
-refused_as ownerpiece;        verdict ownerpiece $? "a piece under the neighbouring cell of H: refused ($(< legs/ownerpiece/expected.txt))"
+refused_as ownerpiece;        verdict ownerpiece $? \
+  "a piece under the neighbouring cell of H: refused ($(< legs/ownerpiece/expected.txt))"
 refused_as listedopen;        verdict listedopen $? "an open face of a retired cell: refused ($(< legs/listedopen/expected.txt))"
 refused_as hole;              verdict hole $? "an active cell beside a retired one: refused ($(< legs/hole/expected.txt))"
-refused_as unlisted;          verdict unlisted $? "a closed face of a retired cell left out of FACES: refused ($(< legs/unlisted/expected.txt))"
+refused_as unlisted;          verdict unlisted $? \
+  "a closed face of a retired cell left out of FACES: refused ($(< legs/unlisted/expected.txt))"
 refused_as connection;        verdict connection $? "a periodic record on a retired cell: refused"
 refused_as weights105;        verdict weights105 $? "a 105 ghost layer whose weights sum to 0.5: refused"
-refused_as weightsret;        verdict weightsret $? "a negative weight of a retired cell: refused ($(< legs/weightsret/expected.txt))"
-refused_as flatwedge;         verdict flatwedge $? "a wedge one cell thick without its 200 faces: refused ($(< legs/flatwedge/expected.txt))"
+refused_as weightsret;        verdict weightsret $? \
+  "a negative weight of a retired cell: refused ($(< legs/weightsret/expected.txt))"
+refused_as flatwedge;         verdict flatwedge $? \
+  "a wedge one cell thick without its 200 faces: refused ($(< legs/flatwedge/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 

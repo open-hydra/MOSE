@@ -10,9 +10,9 @@ gates' `run.sh`.
 
 | Deck | Levels | Faces | What |
 |---|---|---|---|
-| `A20` | 1, 2 | extrapolation, symmetry, periodic | the owner rotated by 20, 15, 10 degrees in the cube, every edge and corner inside |
+| `A20` | 1, 2 | extrapolation, symmetry, periodic | the owner rotated by 20, 15, 10 degrees, every edge and corner inside G |
 | `A20` | 3, 4 | periodic | the levels 3 and 4 of `Cut.Order` |
-| `Aeq0` | 1, 2 | extrapolation (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties of sizes) |
+| `Aeq0` | 1, 2 | extrapolation (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties) |
 | `A0e1e-6` | 1, 2 | extrapolation, symmetry | a layer of cut cells open by 1e-6 |
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
 | `B` | 1 | symmetry, steady, extrapolation | common walls and a sheared face of the cut block, its `106` faces |

@@ -286,6 +286,17 @@ contains
                     'block '//Int_Str(d(1))//' or of its first ghost layer across one face'
               return
             end if
+            ! not a retired cell (filled after the 106 ghosts) nor a ghost cell of the cut block, the record's
+            if ( nout == 0 ) then
+              if ( Is_Retired ( d ) ) then
+                msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (106): donor ('//what//') is a retired cell'
+                return
+              end if
+            else if ( d(1) == bc % b ) then
+              msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (106): donor ('//what//') is a ghost cell of '// &
+                    'the cut block'
+              return
+            end if
           end if
         end do
         ! the weights, ghost layer by ghost layer
@@ -386,6 +397,13 @@ contains
     end do
 
   contains
+
+    logical function Is_Retired ( c4 )
+      integer, intent(in) :: c4(4)
+      Is_Retired = .false.
+      if ( .not. allocated ( domain % blk(c4(1)) % cut_class ) ) return
+      Is_Retired = domain % blk(c4(1)) % cut_class(c4(2), c4(3), c4(4)) == 2
+    end function Is_Retired
 
     logical function Is_Retired_Or_Partner ( c4 )
       integer, intent(in) :: c4(4)

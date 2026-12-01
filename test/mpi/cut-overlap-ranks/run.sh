@@ -61,7 +61,9 @@ if [[ $rc -eq 1 && ! -f OUTPUT/field.tec ]] && grep -a -q -F -- "$TEXT" OUTPUT/r
   echo "CutOverlapRanks: all checks passed"
   exit 0
 fi
-echo "  [FAIL] the pair on 2 ranks: exit code $rc (required 1), message $(grep -a -q -F -- "$TEXT" OUTPUT/ranks.log && echo found || echo missing) (see OUTPUT/ranks.log)"
+found=missing
+grep -a -q -F -- "$TEXT" OUTPUT/ranks.log && found=found
+echo "  [FAIL] the pair on 2 ranks: exit code $rc (required 1), message $found (see OUTPUT/ranks.log)"
 grep -a -m2 -E 'ERROR|STOP' OUTPUT/ranks.log | sed 's/^ */        /'
 echo "CutOverlapRanks: FAILED"
 exit 1
