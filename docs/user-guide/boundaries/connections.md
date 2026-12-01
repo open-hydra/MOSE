@@ -36,7 +36,9 @@ MOSE then advances:
   a cut cell its flux; a closed face carries none. Next to the cut the states of these faces come from least-squares
   gradients limited by Barth and Jespersen;
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
-  cells of G, as blends with the weights of the files.
+  cells of G, as blends with the weights of the files, at the start of each stage; then the ghost cells of the boundary
+  faces of the retired cells (a wall or a wedge face of G) from the retired cells. Each fill takes the current state of
+  its donors only: a restart reproduces the run in one go, bit for bit.
 
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)

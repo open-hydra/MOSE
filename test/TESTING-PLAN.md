@@ -83,7 +83,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
 | `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and two cut-overlap decks | 1.2 |
-| `Restart` | identity | split run plus restart equals the straight run, every format, probes | 1.6 |
+| `Restart` | identity | split run plus restart equals the straight run, every format, probes, three cut-overlap pairs | 1.6 |
 | `Restart.Counters` | identity | a restart carries every counter: numbered outputs, histories, probes | 4.2 |
 | `TimeIntegration.TimeControl` | order | second order in time with a time-dependent inlet, time tables, stop rules | 3.2 |
 | `TimeIntegration.Quasi2DSymmetry` | invariant | symmetry faces of quasi-2-D and 1-D cases: round-off in w does not grow | 4.6 |
@@ -231,7 +231,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |
-| Cut-overlap meshes (105, 106) | ◐ | the cut file and its checks: `Cut.FileChecks`, `InputChecks.CutOverlap`; fluxes of pieces and open faces: `Cut.CellCentroid`, `Cut.KnownAnswer`; on decks written by ATLAS: free stream and the step of the cut `Cut.FreeStream`, a linear contact `Cut.LinearContact`, conservation `Cut.Conservation`, cells open by 1e-6 `Cut.SmallCells`, a steady flow `Cut.Steady`, accuracy against the one block `Cut.Order`; 1 against 4 threads `OpenMPEquiv`; the refusal of more than one rank `MPICutOverlapRanks` | viscous fluxes, grid levels and MPI ranks (refused at set-up) |
+| Cut-overlap meshes (105, 106) | ◐ | the cut file and its checks: `Cut.FileChecks`, `InputChecks.CutOverlap`; fluxes of pieces and open faces: `Cut.CellCentroid`, `Cut.KnownAnswer`; on decks written by ATLAS: free stream and the step of the cut `Cut.FreeStream`, a linear contact `Cut.LinearContact`, conservation `Cut.Conservation`, cells open by 1e-6 `Cut.SmallCells`, a steady flow `Cut.Steady`, accuracy against the one block `Cut.Order`; 1 against 4 threads `OpenMPEquiv`; restart `Restart`; the refusal of more than one rank `MPICutOverlapRanks` | viscous fluxes, grid levels and MPI ranks (refused at set-up) |
 | Axisymmetric wedge, rotational periodicity | ☑ | `WedgeAxisStep`, `Connections.SectorRadial`, `.SectorViscous` | — |
 | Multirate integrator | ☑ | the `Multirate.*` tests: identity, conservation, order, shocks, restart, input, MPI | — |
 | Multigrid cycle (FAS) | ◐ | `cycle = none` with the other keys set is the solver without the cycle: `TimeIntegration.MultigridNoneInert`; the cycle from `cycle-start` and the RANS equations in it from `cycle-turbulence-start`: `TimeIntegration.MultigridStart`; restart and ranks × threads with the cycle: `Restart.Counters`, `MPIBitIdentity`; a cycle that cannot work stops, at the set-up and at a reading of `input.ini`, and the grid level in the shell line: `TimeIntegration.MultigridChecks`; the same converged skin friction as the grid sequencing on the laminar flat plate, both within the tolerance of Blasius, in at most half the iterations: `FlatPlateLaminar.FAS` | the convergence of the cycle on the RANS cases (measured outside ctest: V&V page Multigrid Cycles (FAS)) |
@@ -254,7 +254,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 
 | Capability | | Tests | Missing |
 |---|---|---|---|
-| Restart | ☑ | every format, counters included: `Restart`, `Restart.Counters`, `MPIRestart`; binary Tecplot needs TecIO | `MPIRestart` in vtk raw only |
+| Restart | ☑ | every format, counters included: `Restart`, `Restart.Counters`, `MPIRestart`; three cut-overlap pairs: `Restart`; binary Tecplot needs TecIO | `MPIRestart` in vtk raw only |
 | Input and exit codes | ☑ | `InputChecks.*`, `BoundaryConditions.BCInput`, `MPIExitCodes`, `MPIRuntimeInput` | — |
 | Output files | ◐ | `OutputFiles.*` | round trip of the formats |
 | Parallelism | ☑ | `OpenMPEquiv`, `Multirate.Threads`; ranks × threads: `MPIBitIdentity`, `MPIBoundaryRecords`, `MPIVertexStencil`, `Multirate.Hybrid`; `MPIThreadFunnel` | — |
