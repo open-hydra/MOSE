@@ -362,6 +362,21 @@ contains
       end if
     end do
 
+    ! ---- the member of a group that is not cut: its volume in the file is the cell's (the group's volume and centroid
+    !      are built from the file's figures)
+    do c = 1, size(domain % cut % cl)
+      associate ( cl => domain % cut % cl(c) )
+        if ( cl % class /= 0 .or. cl % group == 0 ) cycle
+        w = domain % blk(cl % c(1)) % vol(cl % c(2), cl % c(3), cl % c(4))
+        if ( .not. ( abs ( cl % vol - w ) <= 1.0e-9_R8 * w ) ) then
+          msg = '[ERROR] MOSE: '//name//': cell '//Cell_Str(cl % c)//' of group '//Int_Str(Group_Id(cl % group))// &
+                ' is not cut and its volume '//Real_Str(cl % vol, '(ES12.5)')//' is not the cell''s, '// &
+                Real_Str(w, '(ES12.5)')//' (tolerance 1e-9 relative)'
+          return
+        end if
+      end associate
+    end do
+
     ! ---- groups: two face neighbours of one block, one with less than half of its volume open, one with half or more
     !      (within merge_band)
     allocate ( domain % cut % grp(ng) )

@@ -99,6 +99,12 @@
 #                                                   5.00E-09 h^2" (the figure
 #                                                   in sqrt(V / t); in V^(2/3)
 #                                                   it would read 5e-7).
+#  Leg (the pair A20 of test/checks/cut-overlap/decks at level 1):
+#    36. the first member of a group that is not cut given the volume 0 in
+#        CELLS (the group's volume and centroid are built from the file's
+#        figures)                                -> "is not cut and its volume
+#                                                   0.00000E+00 is not the
+#                                                   cell's" (1e-9 relative).
 #===============================================================================
 set -uo pipefail
 
@@ -415,6 +421,26 @@ mv legs/flatwedge/bc.tmp legs/flatwedge/INPUT/bc.txt
 ini legs/flatwedge/input.ini RK3 euler
 echo '[ERROR] MOSE: cut-overlap: the least-squares stencil of cell (1, 6, 2, 1) does not span three directions' \
   > legs/flatwedge/expected.txt
+# the first member of a group that is not cut (class 0, group not 0), its volume 0 in CELLS (A20 at level 1)
+( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+  mkcase "$HERE/legs/partnervol" A20 1 extrapolation uniform res ) > /dev/null
+ini legs/partnervol/input.ini RK3 euler
+python3 - legs/partnervol <<'EOP'
+import sys
+d = sys.argv[1]
+p = d + '/INPUT/cut.txt'
+lines = open(p).read().split('\n')
+i = next(n for n, l in enumerate(lines) if l.startswith('CELLS')) + 1
+n = next(n for n in range(i, len(lines)) if lines[n].split()[4] == '0' and lines[n].split()[5] != '0')
+t = lines[n].split()
+v = float(t[6])
+t[6] = '%.16E' % 0.0
+lines[n] = ' '.join(t)
+open(p, 'w').write('\n'.join(lines))
+open(d + '/expected.txt', 'w').write(
+    "[ERROR] MOSE: cut.txt: cell (%s) of group %s is not cut and its volume 0.00000E+00 is not the cell's, %.5E "
+    "(tolerance 1e-9 relative)\n" % (', '.join(t[:4]), t[5], v))
+EOP
 # the plane one cell thick, its first piece moved along its largest component by 1e-10 h^2 (thin) and by 5e-9 h^2
 # (thinref; expected.txt: the line naming its cut cell) (h = 1/12, the side of the square cells of G: sqrt(V / t))
 for t in thin:1.0e-10 thinref:5.0e-9; do
@@ -547,6 +573,8 @@ refused_as flatwedge;         verdict flatwedge $? \
 ran thin;                     verdict thin $? "a plane one cell thick with a closure of 1e-10 h^2 in ATLAS's scale: runs"
 refused_as thinref;           verdict thinref $? \
   "the same plane with a closure of 5e-9 h^2: refused ($(< legs/thinref/expected.txt))"
+refused_as partnervol;        verdict partnervol $? \
+  "a group's member that is not cut with the volume 0: refused ($(< legs/partnervol/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
