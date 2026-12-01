@@ -10,7 +10,8 @@ usage: check_cut.py <mode> <case>... [options]
                            of the cell in units of h^2. Bound 3.7e-12, every region. At rest also the step ratio below.
   contact <case>...        one residual of a linear density carried by a uniform flow at uniform pressure:
                            |d rho/dt + u . grad rho| / |u . grad rho| per region, over the cells two or more from the
-                           outer faces of G (closer, the extrapolated faces' zero gradient enters the stencils). Exact
+                           outer faces of G (closer, a stencil holds a ghost cell of an outer face, whose linear
+                           extrapolation of T and p is not linear in rho, or the face's flux of the cell). Exact
                            part (G regular, G band, H inner) bound 6e-11; band part (G cut, G grouped, H layers 1-2)
                            bound 0.25: the fills of the 105 ghosts are convex blends, first order where a donor is
                            dropped.

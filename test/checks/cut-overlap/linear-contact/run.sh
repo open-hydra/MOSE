@@ -8,7 +8,14 @@
 #  m/s at p = 1e5 Pa; D (the wedge) at levels 1 and 2 with rho = 0.3 + 1.1 x
 #  carried along the axis. HLLC, van Leer, one residual (a steady forward-Euler
 #  step): |d rho/dt + u . grad rho| / |u . grad rho| over the cells two or more
-#  from the outer faces of G. Exact where the stencils hold the cells of one
+#  from the outer faces of G. Two, not three: a cell's residual reads cells at
+#  most two away along an index line (the four cells of the stencil of each of
+#  its faces; at a band face the neighbour's gradient, whose stencil is one
+#  cell wide), so from two on no stencil holds a ghost cell of an outer face (a
+#  400 ghost extrapolates T and p linearly: rho = p / (R T) is not linear in
+#  rho) and no cell takes an outer face's flux (the cell's own state); a third
+#  layer would leave out cells that no part of the boundary reaches.
+#  Exact where the stencils hold the cells of one
 #  block (G regular, G band, H beyond its second layer): at most 6e-11. Next to
 #  the cut (cut cells, groups, H's first two layers): at most 0.25, the
 #  ghost cells of the owner's 105 faces being convex blends of the cells of G.
