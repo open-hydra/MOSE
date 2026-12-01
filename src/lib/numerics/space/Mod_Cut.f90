@@ -63,6 +63,7 @@ contains
       if ( len(msg) == 0 ) then
         call Open_Geometry ( domain )
         call Setup_Band_Faces ( domain )
+        call Setup_Band_Ghosts ( domain )
         call Consolidate_Groups ( domain )
         call Mark_Late_Records ( domain )
         domain % cut % active = .true.
@@ -111,6 +112,46 @@ contains
     end do
 
   end subroutine Check_Connections
+
+
+  !> The ghost cells that bound the limiter of a least-squares cell of a cut block besides its stencil (e % gb): the first
+  !> layer across each 106 face of its members. The 106 ghosts are filled from the owner, which holds the flow beyond that
+  !> face; the stencil and the gradient leave them out (their position is the fill's, not a cell's of the block). On the
+  !> owner's side nothing changes: its gradient is the regular limited slope along each index line, whose neighbour
+  !> across a 105 face is that face's ghost cell already.
+  subroutine Setup_Band_Ghosts ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Parameters_m, only: guide
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer :: r, b, c(3), f, e, pass
+    integer, allocatable :: ng(:)
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % band ) ) cycle
+      allocate ( ng(size(domain % cut % blk(b) % band)), source = 0 )
+      do pass = 1, 2
+        do r = 1, domain % nbound
+          if ( domain % bc(r) % type /= 106 .or. domain % bc(r) % b /= b ) cycle
+          c = [ domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k ]
+          f = domain % bc(r) % f
+          e = domain % cut % blk(b) % band_at(c(1), c(2), c(3))
+          if ( e <= 0 ) cycle
+          ng(e) = ng(e) + 1
+          if ( pass == 2 ) domain % cut % blk(b) % band(e) % gb(:, ng(e)) = c - guide(f,:)
+        end do
+        if ( pass == 1 ) then
+          do e = 1, size(ng)
+            if ( ng(e) > 0 ) allocate ( domain % cut % blk(b) % band(e) % gb(3, ng(e)) )
+          end do
+          ng = 0
+        end if
+      end do
+      deallocate ( ng )
+    end do
+
+  end subroutine Setup_Band_Ghosts
 
 
   !> The boundary records whose ghost cells Fill_Ghost_Cell fills after the retired cells, from their current fill: a
