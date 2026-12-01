@@ -639,7 +639,8 @@ contains
   !> The cell (hb, hi, hj, hk) that holds the state of the cell (b, i, j, k), for a coupling that reads and writes one cell
   !> per group: the holder of its group (of the two members, the one of lowest (k, j, i)) for a member of a group; the
   !> cell itself for any other cell, and on a mesh without a cut file; hb = hi = hj = hk = 0 for a retired cell, which
-  !> holds no state of its own (it takes the owner's).
+  !> holds no state of its own (it takes the owner's). (b, i, j, k): a cell of a block of this rank, 1 <= i, j, k <= dim;
+  !> on a cut-overlap mesh a ghost index reads the class and group arrays out of their bounds.
   pure subroutine Cut_Holder ( domain, b, i, j, k, hb, hi, hj, hk )
     use MOSE_Advanced_Types_m, only: MOSE_domain_type
     implicit none
@@ -672,10 +673,11 @@ contains
   end subroutine Cut_Holder
 
 
-  !> The volume the update of the cell (b, i, j, k) divides by: for a member of a group, the volume of the group (the open
-  !> volume of its cut cell plus the volume of the other member); for a cut cell in no group, its open volume; for any
-  !> other cell, and on a mesh without a cut file, the volume of the cell. A retired cell, which is not updated: the
-  !> volume of the cell.
+  !> The volume the update of the cell (b, i, j, k) divides by: for a member of a group, the volume of the group (the
+  !> volumes of its two members as the cut file gives them: the open volume of a cut member); for a cut cell in no
+  !> group, its open volume; for any other cell, and on a mesh without a cut file, the volume of the cell. A retired cell,
+  !> which is not updated: the volume of the cell. (b, i, j, k): a cell of a block of this rank, 1 <= i, j, k <= dim; on
+  !> a cut-overlap mesh a ghost index reads the class and group arrays out of their bounds.
   pure function Cut_Group_Volume ( domain, b, i, j, k ) result ( v )
     use MOSE_Advanced_Types_m, only: MOSE_domain_type
     implicit none
