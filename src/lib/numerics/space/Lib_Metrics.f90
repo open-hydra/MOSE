@@ -620,9 +620,10 @@ contains
       if ( present(det1) ) then
         if ( det1 /= 0d0 ) write(*,'(A,ES12.4)') ' [ERROR]   det of the first cell next to the face: ', det1
         write(*,'(A)') ' [ERROR]   The ghost cells take the edge across the face of the first cell, and their edges along the'
-        write(*,'(A)') ' [ERROR]   face are extrapolated: behind a chimera face (102), whose viscous flux takes its metric, the'
-        write(*,'(A)') ' [ERROR]   first layer turns over where those edges change sharply across the first cell (on a plane'
-        write(*,'(A)') ' [ERROR]   2-D mesh, growing 3 times or more); behind any face a layer of zero size stops too.'
+        write(*,'(A)') ' [ERROR]   face are extrapolated: behind a chimera face (102) or a cut-overlap face (105, 106), whose'
+        write(*,'(A)') ' [ERROR]   viscous flux takes its metric, the first layer turns over where those edges change sharply'
+        write(*,'(A)') ' [ERROR]   across the first cell (on a plane 2-D mesh, growing 3 times or more); behind any face a'
+        write(*,'(A)') ' [ERROR]   layer of zero size stops too.'
         write(*,'(A)') ' [ERROR]   Remedy: index lines that change smoothly across the first two node layers at that face.'
       else
         write(*,'(A)') ' [ERROR]   Check the mesh, or the precision of the restart file.'
@@ -2288,7 +2289,8 @@ contains
     type(MOSE_vector_3D_type), intent(out)    :: dlg(2)
     real(R8), intent(out)                :: volg(2)
     integer, intent(in)                  :: b     ! the block, for the stop message of Compute_Metric_Tensor
-    logical, intent(in)                  :: chimera   ! a chimera face (102): the sign of the first layer is checked
+    logical, intent(in)                  :: chimera   ! a chimera or cut-overlap face (102, 105, 106): the sign of the
+                                                      ! first layer is checked
     ! Local
     integer :: g, loc(5), d, x(3)
     real(R8) :: d1, rr
@@ -2310,7 +2312,7 @@ contains
     x = [Im, Jm, Km]
     if ( mod(Fm,2) == 1 ) x(d) = x(d) - 1
     if ( blk % dir(d) % f(x(1),x(2),x(3)) % a == 0d0 ) d1 = 0d0
-    ! Behind a face that is not a chimera face no flux reads the metric of the first layer: no check of its sign
+    ! Behind a face that is not a chimera or cut-overlap face no flux reads the metric of the first layer: no check of its sign
     ! either, as for the second layer (docs/theory/numerics.md, metrics of the ghost cells)
     if ( .not. chimera ) d1 = 0d0
 
