@@ -548,12 +548,13 @@ contains
   end subroutine Consolidate_Groups
 
 
-  !> The band faces of every cut block (MOSE_cut_block_type) and the flags of the convective face loops, the gradient
-  !> arrays of the least-squares cells, the cells whose step is that of the cut
+  !> The band faces of every cut block (MOSE_cut_block_type) and the flags of the face loops, the gradient arrays of the
+  !> least-squares cells, the cells whose step is that of the cut; in a viscous run the position of the side of a band
+  !> face that is no least-squares cell
   subroutine Setup_Band_Faces ( domain )
     use MOSE_Advanced_Types_m
-    use MOSE_Global_m, only: nprim
-    use MOSE_Lib_Cut,  only: Cut_Face
+    use MOSE_Global_m, only: nprim, model
+    use MOSE_Lib_Cut,  only: Cut_Face, Cut_Cell_Position
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
@@ -564,6 +565,7 @@ contains
       if ( .not. allocated ( domain % cut % blk(b) % own ) ) cycle
       do n = 1, size(domain % cut % blk(b) % own)
         allocate ( domain % cut % blk(b) % own(n) % g(nprim, 3), source = 0.0_R8 )
+        if ( model > 0 ) allocate ( domain % cut % blk(b) % own(n) % gv(nprim, 3), source = 0.0_R8 )
       end do
     end do
 
@@ -573,6 +575,7 @@ contains
         dm = blk % dim
         do n = 1, size(cb % band)
           allocate ( cb % band(n) % g(nprim, 3), source = 0.0_R8 )
+          if ( model > 0 ) allocate ( cb % band(n) % gv(nprim, 3), source = 0.0_R8 )
         end do
         ! the faces between two cells of the block with a least-squares cell on one side
         nf = 0
@@ -610,6 +613,16 @@ contains
             end do
           end do
         end do
+        if ( model > 0 ) then
+          allocate ( cb % bxo(3, nf), source = 0.0_R8 )
+          do n = 1, nf
+            d = cb % bface(1, n)
+            c = cb % bface(2:4, n)
+            if ( cb % band_at(c(1), c(2), c(3)) /= 0 ) c(d) = c(d) + 1
+            if ( cb % band_at(c(1), c(2), c(3)) /= 0 ) cycle
+            cb % bxo(:, n) = Cut_Cell_Position ( domain, b, c(1), c(2), c(3) )
+          end do
+        end if
         ! the cells, not retired, with a band face
         do nc = 0, 1
           n = 0
@@ -652,12 +665,14 @@ contains
   end subroutine Setup_Band_Faces
 
 
-  !> The convective fluxes of the band faces of every cut block, after Internal_Fluxes (whose face loops leave them out),
-  !> inside the parallel region of the stage: the limited least-squares gradient of every least-squares cell, then the flux
-  !> of every band face (a least-squares side takes its state at the centroid of the face, P_c + g . (x_f - x_c); a regular
-  !> side the state of the regular reconstruction, Reconstruction on its four cells along the index line), then each cell
-  !> adds its band faces, direction by direction, the lower face first. No cell is written by two threads, and the order
-  !> of the sums does not depend on the number of threads.
+  !> The fluxes of the band faces of every cut block, after Internal_Fluxes (whose face loops leave them out), inside the
+  !> parallel region of the stage: the limited least-squares gradient of every least-squares cell (and in a viscous run
+  !> the unlimited one of its viscous variables), then the flux of every band face (a least-squares side takes its state
+  !> at the centroid of the face, P_c + g . (x_f - x_c); a regular side the state of the regular reconstruction,
+  !> Reconstruction on its four cells along the index line; the viscous flux, Cut_Viscous_Flux, from the states of the two
+  !> cells and their gradients, a regular side's by central differences), then each cell adds its band faces, direction
+  !> by direction, the lower face first. No cell is written by two threads, and the order of the sums does not depend on
+  !> the number of threads.
   subroutine Cut_Band_Fluxes ( domain )
     use MOSE_Advanced_Types_m
     implicit none
@@ -675,19 +690,30 @@ contains
 
   subroutine Band_Fluxes_Blk ( b, blk, cb )
     use MOSE_Advanced_Types_m
-    use MOSE_Global_m,           only: nprim
-    use MOSE_Lib_Cut,            only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux
-    use MOSE_Lib_Reconstruction, only: Reconstruction
+    use MOSE_Global_m,            only: nprim, model
+    use MOSE_Config_Types_m,      only: obj_rans, obj_soot, obj_sim_param
+    use MOSE_Base_Types_m,        only: MOSE_tensor_3D_type
+    use MOSE_Lib_Cut,             only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux, &
+                                        Cut_Viscous_Flux
+    use MOSE_Lib_Reconstruction,  only: Reconstruction
+    use MOSE_Lib_Stencil_Metrics, only: Source_Metrics
     implicit none
-    integer, intent(in)                      :: b
-    type(MOSE_block_type), intent(inout)     :: blk
-    type(MOSE_cut_block_type), intent(inout) :: cb
+    integer, intent(in)                          :: b
+    type(MOSE_block_type), intent(inout), target :: blk
+    type(MOSE_cut_block_type), intent(inout)     :: cb
     ! Local
-    integer  :: n, d, q, eL, eR, nact, lo(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3), ev(2)
+    integer  :: n, d, q, eL, eR, nact, lo(3), lov(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3), ev(2)
+    integer  :: mL(3), mR(3)
     real(R8) :: gl(nprim,3), PL(nprim), PR(nprim), PrL(nprim), PrR(nprim), F(nprim), dl4(-1:2)
+    real(R8) :: Fv(nprim), gvL(nprim,3), gvR(nprim,3), xL(3), xR(3)
+    type(MOSE_tensor_3D_type), pointer :: Mi(:,:,:)   ! cell metric (Source_Metrics), for a regular side's gradient
 
     lo = [ lbound(blk % P, 2), lbound(blk % P, 3), lbound(blk % P, 4) ]
     dm = blk % dim
+    if ( model > 0 ) then
+      lov = [ lbound(blk % Visc, 2), lbound(blk % Visc, 3), lbound(blk % Visc, 4) ]
+      call Source_Metrics ( blk, Mi )
+    end if
 
     ! gradients (nact: a counter of this call, so that the threads share no counter)
     !$omp do schedule(static) private ( n, m, gl, nact ) reduction ( + : limiter_count )
@@ -698,10 +724,15 @@ contains
       call Cut_Limit_Gradient ( cb % band(n), blk % P, lo, blk % beta(m(1), m(2), m(3)), gl, nact )
       limiter_count = limiter_count + nact
       cb % band(n) % g = gl
+      if ( model > 0 ) then
+        call Cut_LS_Gradient ( cb % band(n), blk % Visc, lov, gl )
+        cb % band(n) % gv = gl
+      end if
     end do
 
     ! face fluxes
-    !$omp do schedule(static) private ( n, d, cl, cr, cll, crr, eL, eR, PL, PR, PrL, PrR, F, dl4, ev )
+    !$omp do schedule(static) private ( n, d, cl, cr, cll, crr, eL, eR, PL, PR, PrL, PrR, F, dl4, ev, Fv, gvL, gvR, xL, xR, &
+    !$omp&                              mL, mR )
     do n = 1, size(cb % bface, 2)
       if ( all ( cb % bS(:,n) == 0.0_R8 ) ) then
         cb % bflux(:,n) = 0.0_R8
@@ -750,6 +781,37 @@ contains
                                   where = 'band face of block '//Int_Str(b)//' between cell ('//Int_Str(cl(1))//', '// &
                                           Int_Str(cl(2))//', '//Int_Str(cl(3))//') and its +1 neighbour along '// &
                                           'direction '//Int_Str(d) )
+      ! the viscous flux (none between the two members of a group, which add their residuals); the side of L takes -Fv,
+      ! the side of R +Fv, and the sums below add bflux to L and take it from R. A least-squares side: the viscous
+      ! variables of the cell (its holder) at its position; a regular side: its own at its centroid
+      if ( model > 0 .and. .not. ( eL > 0 .and. eL == eR ) ) then
+        if ( eL > 0 ) then
+          mL = cb % band(eL) % m(:,1)
+          gvL = cb % band(eL) % gv
+          xL = cb % band(eL) % xc
+        else
+          mL = cl
+          gvL = Regular_Visc_Gradient ( blk, Mi(cl(1), cl(2), cl(3)) % c, cl )
+          xL = cb % bxo(:,n)
+        end if
+        if ( eR > 0 ) then
+          mR = cb % band(eR) % m(:,1)
+          gvR = cb % band(eR) % gv
+          xR = cb % band(eR) % xc
+        else
+          mR = cr
+          gvR = Regular_Visc_Gradient ( blk, Mi(cr(1), cr(2), cr(3)) % c, cr )
+          xR = cb % bxo(:,n)
+        end if
+        call Cut_Viscous_Flux ( blk % P(:, cl(1), cl(2), cl(3)), blk % P(:, cr(1), cr(2), cr(3)), &
+                                blk % Visc(:, mL(1), mL(2), mL(3)), blk % Visc(:, mR(1), mR(2), mR(3)), &
+                                gvL, gvR, xL, xR, cb % bS(:,n), &
+                                0.5_R8 * ( blk % yn(cl(1), cl(2), cl(3)) + blk % yn(cr(1), cr(2), cr(3)) ), &
+                                0.5_R8 * ( blk % k_rough(cl(1), cl(2), cl(3)) + blk % k_rough(cr(1), cr(2), cr(3)) ), &
+                                obj_sim_param % Sc, obj_rans % Sct, obj_rans % Prt, obj_sim_param % Prl, obj_soot % enabled, &
+                                Fv )
+        F = F - Fv
+      end if
       cb % bflux(:,n) = F
     end do
 
@@ -774,32 +836,68 @@ contains
   end subroutine Band_Fluxes_Blk
 
 
-  !> The inviscid fluxes of the pieces, F(:,1) (what each adds to its owner's cell; its cut cell takes the opposite),
-  !> inside the parallel region of the stage, after Cut_Band_Fluxes (the gradients of the cut blocks): the gradient of
-  !> every owner's cell that holds pieces (Cut_Owner_Gradient), then every piece, the owner's side at its centroid
-  !> P_H + g_H . (x_p - x_H), the cut side P_G + g_G . (x_p - x_G)
-  subroutine Cut_Piece_Fluxes ( domain )
+  !> The Cartesian gradient of the viscous variables of the cell c, no least-squares cell, beside a band face: central
+  !> differences along the three index directions through its metric Mc (row d: the gradient of the index coordinate d)
+  function Regular_Visc_Gradient ( blk, Mc, c ) result ( g )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: nprim
-    use MOSE_Lib_Cut,  only: Cut_Owner_Gradient, Cut_Reconstruct, Cut_Interface_Flux
+    implicit none
+    type(MOSE_block_type), intent(in) :: blk
+    real(R8), intent(in)              :: Mc(3,3)
+    integer, intent(in)               :: c(3)
+    real(R8)                          :: g(nprim,3)
+    ! Local
+    real(R8) :: gi(nprim,3)
+    integer  :: d, cp(3), cm(3)
+
+    do d = 1, 3
+      cp = c
+      cp(d) = c(d) + 1
+      cm = c
+      cm(d) = c(d) - 1
+      gi(:,d) = 0.5_R8 * ( blk % Visc(:, cp(1), cp(2), cp(3)) - blk % Visc(:, cm(1), cm(2), cm(3)) )
+    end do
+    g = matmul ( gi, Mc )
+
+  end function Regular_Visc_Gradient
+
+
+  !> The fluxes of the pieces, F(:,1) inviscid and in a viscous run F(:,2) viscous (what each adds to its owner's cell;
+  !> its cut cell takes the opposite), inside the parallel region of the stage, after Cut_Band_Fluxes (the gradients of
+  !> the cut blocks): the gradient of every owner's cell that holds pieces (Cut_Owner_Gradient; in a viscous run also the
+  !> least-squares gradient of its viscous variables, over cells of the owner only), then every piece, the owner's side at
+  !> its centroid P_H + g_H . (x_p - x_H), the cut side P_G + g_G . (x_p - x_G); the viscous flux (Cut_Viscous_Flux)
+  !> from these two states and the viscous variables and gradients of the two cells at their positions
+  subroutine Cut_Piece_Fluxes ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,       only: nprim, model
+    use MOSE_Config_Types_m, only: obj_rans, obj_soot, obj_sim_param
+    use MOSE_Lib_Cut,        only: Cut_Owner_Gradient, Cut_Reconstruct, Cut_Interface_Flux, Cut_LS_Gradient, &
+                                   Cut_Viscous_Flux
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: b, n, p, h(5), g(4), eo, eg, m(3), ev(2)
-    real(R8) :: gl(nprim,3), PH(nprim), PG(nprim), F(nprim)
+    integer  :: b, n, p, h(5), g(4), eo, eg, m(3), ev(2), lov(3)
+    real(R8) :: gl(nprim,3), PH(nprim), PG(nprim), F(nprim), Fv(nprim)
 
     do b = 1, domain % nb
       if ( .not. allocated ( domain % cut % blk(b) % own ) ) cycle
+      if ( model > 0 ) lov = [ lbound(domain % blk(b) % Visc, 2), lbound(domain % blk(b) % Visc, 3), &
+                               lbound(domain % blk(b) % Visc, 4) ]
       !$omp do schedule(static) private ( n, m, gl )
       do n = 1, size(domain % cut % blk(b) % own)
         m = domain % cut % blk(b) % own(n) % m(:,1)
         call Cut_Owner_Gradient ( domain % blk(b), m, domain % cut % blk(b) % own(n), &
                                   domain % blk(b) % beta(m(1), m(2), m(3)), gl )
         domain % cut % blk(b) % own(n) % g = gl
+        if ( model > 0 ) then
+          call Cut_LS_Gradient ( domain % cut % blk(b) % own(n), domain % blk(b) % Visc, lov, gl )
+          domain % cut % blk(b) % own(n) % gv = gl
+        end if
       end do
     end do
 
-    !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F, ev )
+    !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F, ev, Fv )
     do p = 1, size(domain % cut % pc)
       h = domain % cut % pc(p) % h
       g = domain % cut % pc(p) % g
@@ -823,6 +921,21 @@ contains
                                           Int_Str(h(4))//') (L), in the cut cell ('//Int_Str(g(1))//', '// &
                                           Int_Str(g(2))//', '//Int_Str(g(3))//', '//Int_Str(g(4))//') (R)' )
       domain % cut % pc(p) % F(:,1) = F
+      if ( model > 0 ) then
+        ! the owner's side (L) takes -Fv
+        call Cut_Viscous_Flux ( PH, PG, domain % blk(h(1)) % Visc(:, h(2), h(3), h(4)), &
+                                domain % blk(g(1)) % Visc(:, m(1), m(2), m(3)), &
+                                domain % cut % blk(h(1)) % own(eo) % gv, domain % cut % blk(g(1)) % band(eg) % gv, &
+                                domain % cut % blk(h(1)) % own(eo) % xc, domain % cut % blk(g(1)) % band(eg) % xc, &
+                                domain % cut % pc(p) % S, &
+                                0.5_R8 * ( domain % blk(h(1)) % yn(h(2), h(3), h(4)) + &
+                                           domain % blk(g(1)) % yn(g(2), g(3), g(4)) ), &
+                                0.5_R8 * ( domain % blk(h(1)) % k_rough(h(2), h(3), h(4)) + &
+                                           domain % blk(g(1)) % k_rough(g(2), g(3), g(4)) ), &
+                                obj_sim_param % Sc, obj_rans % Sct, obj_rans % Prt, obj_sim_param % Prl, obj_soot % enabled, &
+                                Fv )
+        domain % cut % pc(p) % F(:,2) = - Fv
+      end if
     end do
 
   end subroutine Cut_Piece_Fluxes

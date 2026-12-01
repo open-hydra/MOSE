@@ -227,6 +227,7 @@ module MOSE_Advanced_Types_m
     real(R8), allocatable :: w(:,:)
     real(R8), allocatable :: xt(:,:)
     real(R8), allocatable :: g(:,:)          ! the limited gradient of the current stage, (nprim, 3)
+    real(R8), allocatable :: gv(:,:)         ! viscous runs: the gradient of the viscous variables, unlimited, (nprim, 3)
   end type MOSE_cut_band_type
 
   type :: MOSE_cut_map_type
@@ -247,6 +248,8 @@ module MOSE_Advanced_Types_m
     type(MOSE_cut_band_type), allocatable :: band(:), own(:)
     integer,  allocatable                 :: bface(:,:), bcell(:,:), dtc(:)
     real(R8), allocatable                 :: bS(:,:), bxf(:,:), bflux(:,:)
+    real(R8), allocatable                 :: bxo(:,:)   ! viscous runs: the position of the side of a band face that is
+                                                        ! no least-squares cell (its 24-tetrahedron centroid)
     type(MOSE_cut_map_type)               :: bface_at(3)
   end type MOSE_cut_block_type
 

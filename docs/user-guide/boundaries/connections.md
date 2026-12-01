@@ -34,7 +34,10 @@ MOSE then advances:
   one cell (the two members take one state, with the volume of the group);
 - across each piece one flux, added to the cell of H and taken from the cut cell; across the open part of each face of
   a cut cell its flux; a closed face carries none. Next to the cut the states of these faces come from least-squares
-  gradients limited by Barth and Jespersen;
+  gradients limited by Barth and Jespersen. With viscous terms each of these faces and pieces also carries the viscous
+  flux (and the diffusion of species, turbulence variables and soot) from the unlimited least-squares gradients of its
+  two cells, their mean corrected along the line between the two cells to the difference of their values (central
+  differences on a cell beyond the cells next to the cut);
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as blends with the weights of the files, at the start of each stage; then, from the retired cells, the
   ghost cells of every boundary face whose fill takes one: the faces of the retired cells (a wall or a wedge face of G)
@@ -51,13 +54,12 @@ group or a cut cell takes the time step of its open faces and pieces. At the end
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
 file of a steady run both members of a group show the residual of the group.
 
-This version runs a cut-overlap mesh with the Euler equations (`equations = euler`), one grid level and one MPI process
+This version runs a cut-overlap mesh with the Euler or the Navier-Stokes equations, one grid level and one MPI process
 (OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed) and without a rotating frame
 (`rotational-frame = rigid-body`: the frame velocity of a face is taken at the mean of its nodes, not at the centroid
 of its open part). Otherwise it stops at set-up with one of:
 
 ```text
-[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: [MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is <n>
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: this run has <n>

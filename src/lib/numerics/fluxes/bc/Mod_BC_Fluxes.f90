@@ -121,6 +121,8 @@ contains
 
             case (105) ! cut-overlap, a face of the owner: the fluxes of its pieces
               domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + Cut_Piece_Residual_H ( domain, i, 1 )
+              if (model>0) &
+                domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + Cut_Piece_Residual_H ( domain, i, 2 )
 
             case (106) ! cut-overlap, a face of the cut block inside the owner: no flux
 
@@ -401,6 +403,7 @@ contains
 
     ! Cut-overlap mesh: the cut cells take the opposite of the fluxes of their pieces
     if ( cut ) call Cut_Piece_Residual_G ( domain, 1 )
+    if ( cut .and. model > 0 ) call Cut_Piece_Residual_G ( domain, 2 )
 
     ! The lines of the gas entering through 400 faces at this stage, before the source terms and the update of the cells
     ! (after the implicit barrier of the last loop above: the loops over the records have no nowait)
