@@ -16,8 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cells next to the cut; one flux per piece and per open face; groups advanced as one cell; retired cells and the ghost
   cells of `105`/`106` faces filled from the other block; the time step of groups and cut cells (its viscous part from
   the width of the open cell). Tests
-  `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `InputChecks.CutOverlap`, `MPICutOverlapRanks`, `Restart`
-  (three pairs, bit for bit), and on decks written by ATLAS (`test/checks/cut-overlap/decks`) `Cut.FreeStream`,
+  `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `Cut.FillOrder`, `InputChecks.CutOverlap`,
+  `MPICutOverlapRanks`, `Restart` (three pairs, bit for bit), and on decks written by ATLAS
+  (`test/checks/cut-overlap/decks`) `Cut.FreeStream`,
   `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`, `Cut.ViscousStep`, `Cut.Steady`, `Cut.Order` and the
   cut-overlap legs of `OpenMPEquiv`. The solution files end with `cut_class`, the class of each cell, and the wall file
   holds zeros on the walls of the retired cells (test `OutputFiles.CutClass`); a coupling takes `blk(b)%cut_class`,

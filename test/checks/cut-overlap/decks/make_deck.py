@@ -13,6 +13,10 @@ usage:
         of the owner: H layer 1, H layer 2 (the cells 1 and 2 from its 105 faces), H inner.
   make_deck.py atlas <deck> <r> <faces> <dir>
         the BCB deck (mesh.tec, input.ini, phase.txt, inflow.dat for steady) that wrote the files of <deck>-r<r>/
+  make_deck.py periodic-k <case dir>
+        B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
+        (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
+        face (a connection takes whole faces), 400 elsewhere; INPUT/bc.txt rewritten
   make_deck.py transport-linear <file>
         the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
         LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
@@ -423,6 +427,34 @@ def exact_fills_x(src, dst, Hb, Gb, hpos, gpos):
     open(dst, 'w').write('\n'.join(out))
 
 
+def periodic_k(d):
+    zones = [l for l in open(d + '/INPUT/ic.tec') if l.lstrip().startswith('ZONE')]
+    nk = int(zones[1].split('K=')[1].split(',')[0]) - 1
+    L = open(d + '/INPUT/cut.txt').read().split('\n')
+    i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+    ret = {tuple(int(v) for v in L[n].split()[:4]) for n in range(i + 1, i + 1 + int(L[i].split()[1]))
+           if L[n].split()[4] == '2'}
+    i = next(n for n, l in enumerate(L) if l.startswith('FACES'))
+    listed = {tuple(int(v) for v in L[n].split()[:5]) for n in range(i + 1, i + 1 + int(L[i].split()[1]))}
+    out, n = [], 0
+    for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+        t = l.split()
+        out.append(l)
+        if len(t) == 6 and t[0] == '2' and t[4] in ('5', '6') and t[5] == '400':
+            b, ci, cj, ck, f = (int(v) for v in t[:5])
+            if (2, ci, cj, 1) in ret or (2, ci, cj, nk) in ret:
+                continue
+            if (2, 3, ci, cj, 0) in listed or (2, 3, ci, cj, nk) in listed:
+                continue
+            out[-1] = '%8d%8d%8d%8d%8d%8d' % (b, ci, cj, ck, f, 201)
+            out.append('%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (2, ci, cj, nk + 1 - ck, 11 - f, 1, 0, 0, 1))
+            n += 1
+    open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+    if n == 0:
+        sys.exit('periodic-k: no record joined')
+    print('periodic-k: %d records of 201' % (2 * n))
+
+
 def transport_linear(path):
     with open(path, 'w') as f:
         f.write('TITLE = "Transport Properties"\nVARIABLES = "Temperature", "Viscosity", "Conductivity"\n')
@@ -538,6 +570,8 @@ if __name__ == '__main__':
         case(a[1], int(a[2]), a[3], a[4], a[5])
     elif len(a) == 5 and a[0] == 'atlas':
         atlas(a[1], int(a[2]), a[3], a[4])
+    elif len(a) == 2 and a[0] == 'periodic-k':
+        periodic_k(a[1])
     elif len(a) == 2 and a[0] == 'transport-linear':
         transport_linear(a[1])
     else:

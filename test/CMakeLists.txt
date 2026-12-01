@@ -40,6 +40,9 @@ list(APPEND _MOSE_TEST_ENV "MOSE_MMS_BIN=$<TARGET_FILE:MOSE_mms>")
 # evaluation of its residual, then bc%u_face of its inflow records; found through MOSE_FACEVEL_BIN.
 add_fortran_executable(inlet_face_velocity_check unit/inlet_face_velocity.f90)
 list(APPEND _MOSE_TEST_ENV "MOSE_FACEVEL_BIN=$<TARGET_FILE:inlet_face_velocity_check>")
+# The idempotence check of the ghost fill of a cut-overlap mesh, test/unit/cut_fill_check.f90: the set-up of the solver
+# on a case folder, then two fills (Cut.FillOrder finds it through MOSE_CUT_FILL_BIN)
+add_fortran_executable(cut_fill_check unit/cut_fill_check.f90)
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -556,6 +559,11 @@ mose_test(Cut.Connections
     COMMAND cut_connections_check
     KIND unit  LABELS numerics unit
     DESC "cut-overlap connection records: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused, a face the cut file lists refused")
+mose_test(Cut.FillOrder
+    DIR checks/cut-overlap/fill
+    KIND invariant  LABELS numerics unit 3D
+    ENV "MOSE_CUT_FILL_BIN=$<TARGET_FILE:cut_fill_check>"
+    DESC "cut-overlap ghost fill on the box with walls and its periodic variant: a second fill at once changes no ghost cell, retired cell or connection array")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D
