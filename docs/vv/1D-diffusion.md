@@ -1,28 +1,21 @@
 # Unity-Lewis Diffusion
 
-A one-dimensional, multicomponent **diffusion-only** test: a quiescent CH$_4$ /
-air mixture with a sharp temperature and composition front that relaxes purely by
-molecular transport. With no convective forcing, the case isolates the
-**species and thermal diffusion** closure of the [viscous
-fluxes](../theory/physics/governing-equations/index.md) — diffusion coefficients, mixture
-conductivity, and the inter-species enthalpy flux — from the rest of the solver.
+A quiescent CH$_4$ / air mixture with a front of temperature and composition relaxes by
+molecular transport alone. With $Sc = Pr = 1$ the Lewis number is 1: heat and every species
+diffuse with the same coefficient $\mu/\rho$. The case verifies the **viscosity of the
+mixture, the species fluxes, the conductivity and the enthalpy carried by the species**.
 
-This page uses a **unity Lewis number** ($Le = 1$) closure, which makes every
-species and thermal diffusivity equal to $\mu/\rho$ and admits an exact
-apples-to-apples Cantera reference. For the temperature- and composition-dependent
-**mixture-averaged** closure, see [Multicomponent
-Diffusion](1D-multicomponent-diffusion.md).
+**Result:** MOSE converges with second order to an independent solution of the governing
+equations, in temperature and in every mass fraction.
 
-Because there is no analytical solution for a real multicomponent mixture, MOSE
-is validated against an **independent low-Mach unity-Lewis solver built on
-Cantera** (GRI-3.0 thermodynamics and transport). The reference solves the *same*
-physics on the *same* grid, so any discrepancy is purely numerical.
+The [Multicomponent Diffusion](1D-multicomponent-diffusion.md) case has the same geometry
+and states, with a diffusion coefficient for each species.
 
 ---
 
 ## Problem setup
 
-A periodic domain of length $L = 0.05$ m at uniform pressure $p = 101325$ Pa and
+A periodic domain of length $L = 0.05$ m at uniform initial pressure $p_0 = 101325$ Pa and
 zero velocity. The initial temperature and species mass fractions follow a smooth
 Gaussian front between an **oxidizer** state at the domain centre and a **fuel**
 state in the far field,
@@ -44,58 +37,74 @@ the oxidizer side ($f=0$ at the centre), subscript $f$ the fuel side
 Density follows from the ideal-gas EoS, $\rho = p\,W_{\rm mix}/(R_u T)$ with
 $1/W_{\rm mix} = \sum_k Y_k/W_k$, and partial densities $\rho_k = Y_k\rho$. The
 $\sim\!4{:}1$ temperature ratio gives a $\sim\!4{:}1$ density ratio across the
-front — the key feature of this case (see below).
+front, so the gas expands and contracts as heat diffuses.
 
-200 cells, laminar Navier–Stokes, $Sc = Pr = 1$. **Scheme**: HLLC, MUSCL with the Van Leer limiter.
+Laminar Navier–Stokes on 50, 100 and 200 cells, $Sc = Pr = 1$. **Scheme**: HLLC, MUSCL with the Van Leer limiter.
 
-## Unity Lewis number and the reference solution
+## Governing equations
 
-The transport closure is set to **unity Lewis number** ($Le = Sc/Pr = 1$) by
-imposing $Sc = 1$ and the laminar override $Pr_l = 1$ (see [diffusive
-fluxes](../theory/physics/governing-equations/index.md)). This makes every species diffusivity and
-the thermal diffusivity equal to $\mu/\rho$:
+The closure sets the diffusion coefficient and the conductivity from the mixture viscosity
+$\mu$ (Wilke's rule), with $Sc = Pr = 1$:
 
 $$
 D_k = \frac{\mu}{\rho\,Sc} = \frac{\mu}{\rho}, \qquad
-\kappa = \frac{\mu\,c_p}{Pr_l} = \mu\,c_p .
+\kappa = \frac{\mu\,c_p}{Pr} = \mu\,c_p .
 $$
 
-Under $Le = 1$ the species mass fractions and the specific enthalpy obey the
-*same* scalar diffusion equation with coefficient $\mu$ — the standard collapse
-$\kappa\nabla T - \sum_k h_k \mathbf{j}_k = \rho D\,\nabla h = \mu\,\nabla h$.
-MOSE carries exactly this: its diffusive energy flux includes the inter-species
-enthalpy term $\rho\sum_k D_k(\nabla Y_k)h_k$ alongside $\kappa\nabla T$.
-
-## Dilatation velocity
-
-The reference is **not** a zero-velocity diffusion model. With a $4{:}1$ density
-contrast, the gas expands and contracts as heat diffuses, inducing a
-**dilatational velocity** that advects the scalars — precisely what MOSE's
-compressible solver generates. At constant thermodynamic pressure, continuity and
-the ideal-gas EoS fix the velocity divergence (low-Mach constraint):
+All species share one coefficient, so the mass fluxes $\mathbf{j}_k = -\mu\nabla Y_k$ sum to
+zero without a correction. The heat flux becomes a gradient of the enthalpy:
 
 $$
-\nabla\!\cdot\mathbf{u}
-= \frac{D\ln T}{Dt} - \frac{D\ln W}{Dt}
-= \frac{L_h - \sum_k h_k L_{Y_k}}{\rho\,c_p\,T}
-+ \frac{W}{\rho}\sum_k \frac{L_{Y_k}}{W_k},
+\mathbf{q} = -\kappa\,\nabla T + \sum_k h_k\,\mathbf{j}_k = -\mu\,\nabla h .
 $$
 
-where $L_{Y_k} = \partial_x(\mu\,\partial_x Y_k)$ and $L_h =
-\partial_x(\mu\,\partial_x h)$ are the diffusion operators. In 1D periodic this is
-integrated directly for the face velocity (the mean is removed, i.e. $p_0$ is
-held fixed), and the partial densities are advected conservatively so that $\rho =
-\sum_k \rho Y_k$ keeps continuity satisfied automatically.
+This takes both parts of $\mathbf{q}$, the conduction and the enthalpy carried by the
+species.
 
-!!! warning
-    Omitting this velocity leaves a systematic $\sim\!10\%$ gap at the front centre
-    (MOSE diffuses *more*); including it closes the gap to $\sim\!1\%$, confirming the
-    discrepancy is the compressible transport physics.
+## Reference solution
 
-## Results and verification
+The reference is the solver of the
+[Multicomponent Diffusion](1D-multicomponent-diffusion.md#reference-solution) case, with
+this closure: low Mach number, Fourier pseudo-spectral in space, adaptive fifth-order
+Runge–Kutta in time. It shares the gas data with MOSE, and no discretisation. It
+evaluates the conduction and the species enthalpy separately and does not use
+$\mathbf{q} = -\mu\nabla h$.
 
-Temperature and CH$_4$ mass-fraction profiles at $t = 50, 100, 150, 200$ ms.
-Solid lines are MOSE; open circles are the Cantera low-Mach reference.
+The box is closed, so its pressure changes: it falls by 98 Pa in the first 10 ms.
+
+Two checks show that the reference is converged at 10 ms:
+
+| Check | Result |
+|---|---:|
+| Largest difference of $T$ between 128 and 256 points | $2\times10^{-5}$ K |
+| Relative change of the internal energy of the box, which the solver does not impose | $1.5\times10^{-8}$ |
+
+## Results
+
+### Grid convergence
+
+RMS errors against the reference at 10 ms, when the front is steepest. The mean pressure
+column is the difference between the means.
+
+| Cells | $T$ [K] | Mean pressure [Pa] | $Y_{\mathrm{CH_4}}$ | $Y_{\mathrm{H_2O}}$ | $Y_{\mathrm{N_2}}$ | $Y_{\mathrm{O_2}}$ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 50  | 2.17 | 3.68 | $5.03\times10^{-4}$ | $2.35\times10^{-4}$ | $3.93\times10^{-4}$ | $1.25\times10^{-4}$ |
+| 100 | 0.638 | 0.80 | $1.44\times10^{-4}$ | $6.70\times10^{-5}$ | $1.12\times10^{-4}$ | $3.56\times10^{-5}$ |
+| 200 | 0.170 | 0.17 | $3.79\times10^{-5}$ | $1.77\times10^{-5}$ | $2.96\times10^{-5}$ | $9.38\times10^{-6}$ |
+| **Order, 100 to 200** | **1.91** | | **1.92** | **1.92** | **1.92** | **1.92** |
+
+The test detects an error of 2 % in either coefficient. These are MOSE runs with one number
+changed, against the reference with $Sc = Pr = 1$:
+
+| MOSE run | Order of $T$ | Order of $Y_k$ | Error of $T$, 200 cells [K] | Error of the mean pressure, 200 cells [Pa] |
+|---|---:|---:|---:|---:|
+| $Sc = Pr = 1$ | 1.91 | 1.92 | 0.17 | 0.17 |
+| $Sc = 1.02$ | 1.78 | 0.65–0.66 | 0.19 | 2.74 |
+| $Pr = 1.02$ | 0.59 | 1.27–1.28 | 0.90 | −2.66 |
+
+### Profiles
+
+Profiles on 200 cells at 50, 100, 150 and 200 ms. Lines: MOSE. Circles: reference.
 
 <figure>
   --8<-- "docs/vv/images/diffusion_T.svg"
@@ -105,11 +114,22 @@ Solid lines are MOSE; open circles are the Cantera low-Mach reference.
   --8<-- "docs/vv/images/diffusion_CH4.svg"
 </figure>
 
-The reference markers sit on the MOSE curves at every time and every location —
-the hot centre, the steep flanks, and the far field. The centre values track to
-about $1\%$ throughout:
+<figure>
+  --8<-- "docs/vv/images/diffusion_N2.svg"
+</figure>
 
-| $t$ [ms] | $T$ centre (MOSE / Cantera) [K] | $Y_{\mathrm{CH_4}}$ centre (MOSE / Cantera) |
-|---:|---:|---:|
-| 50  | 745 / 742 | 0.123 / 0.124 |
-| 200 | 556 / 555 | 0.164 / 0.164 |
+Values in the cell next to the centre, and RMS error of $T$ over the domain:
+
+| $t$ [ms] | $T$ (MOSE / reference) [K] | $Y_{\mathrm{CH_4}}$ | $Y_{\mathrm{N_2}}$ | RMS error of $T$ [K] |
+|---:|---:|---:|---:|---:|
+|  50 | 745.09 / 744.72 | 0.12267 / 0.12275 | 0.66227 / 0.66221 | 0.111 |
+| 100 | 641.39 / 641.18 | 0.14528 / 0.14533 | 0.64463 / 0.64459 | 0.068 |
+| 150 | 589.39 / 589.25 | 0.15666 / 0.15669 | 0.63575 / 0.63573 | 0.049 |
+| 200 | 556.60 / 556.49 | 0.16381 / 0.16383 | 0.63017 / 0.63015 | 0.037 |
+
+The error falls with time as the front spreads.
+
+## Scope
+
+The gas tables are common to MOSE and the reference: the case verifies the closure and its
+discretisation, and does not validate the property data or the assumption $Le = 1$.
