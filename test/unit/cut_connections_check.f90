@@ -1,11 +1,12 @@
 !> Unit check of Check_Connections (src/lib/numerics/space/Mod_Cut.f90), the set-up refusal of the connection records of
-!> a cut-overlap mesh on a retired cell.
+!> a cut-overlap mesh on a retired cell or on a face that the cut file lists.
 !>
 !> One block of 2 x 1 x 3 cells, the classes of its cells set by hand, one record at a time. On a 3-D mesh (ndir = 3) a
 !> 200 face joins its cell to the cell next to the opposite k face of the block, and the record of face 6 computes the
 !> flux of the pair once for both: a retired cell on one side only is refused, whichever side the record stands on;
 !> two retired cells, or none, pass. On a wedge (ndir = 2) a 200 face is the cell's own image, and passes. A 201 record
-!> on a retired cell, on either side, is refused (a connection's faces lie outside the owner).
+!> on a retired cell, on either side, is refused (a connection's faces lie outside the owner). A face of either kind
+!> that the cut file lists (FACES: a face of a cut cell that is not whole) is refused too, unless both ends are retired.
 !>   1. 200 on face 6 of (1, 1, 1, 3), cut; (1, 1, 1, 1) retired      -> refused, naming (1, 1, 1, 3) and (1, 1, 1, 1)
 !>   2. 200 on face 5 of (1, 1, 1, 1), retired; (1, 1, 1, 3) cut      -> refused, the same two cells
 !>   3. 200 on face 6 of (1, 2, 1, 3), both ends retired              -> passes
@@ -13,6 +14,10 @@
 !>   5. case 1 on a wedge (ndir = 2)                                  -> passes
 !>   6. 201 from (1, 1, 1, 3) face 6 to (1, 2, 1, 2), retired         -> refused, naming (1, 2, 1, 2)
 !>   7. 201 from (1, 2, 1, 2), retired, to (1, 1, 1, 3)               -> refused, naming (1, 2, 1, 2)
+!>   8. 200 on face 6 of (1, 1, 1, 3), that face listed               -> refused, naming face 6 of (1, 1, 1, 3)
+!>   9. 200 on face 6 of (1, 1, 1, 3), face 5 of (1, 1, 1, 1) listed  -> refused, naming face 5 of (1, 1, 1, 1)
+!>  10. 201 from (1, 1, 1, 3) face 6 to face 5 of (1, 2, 1, 1), listed -> refused, naming face 5 of (1, 2, 1, 1)
+!>  11. case 9 with both ends retired                                 -> passes
 program cut_connections_check
   use MOSE_Advanced_Types_m, only: MOSE_domain_type
   use MOSE_Global_m,         only: ndir
@@ -25,6 +30,7 @@ program cut_connections_check
                                         'k faces of a 3-D mesh: a retired cell takes no flux'
   character(len=*), parameter :: r201 = '(201) joins the retired cell (1, 2, 1, 2): the faces of a connection lie '// &
                                         'outside the owner'
+  character(len=*), parameter :: listed = ', which the cut file lists (FACES): a connection takes whole faces'
 
   domain % nb = 1
   allocate ( domain % blk(1) )
@@ -56,12 +62,30 @@ program cut_connections_check
   call check ( 6, pre//r201 )
   call record ( 201, [2, 1, 2], 5, [1, 1, 3] )
   call check ( 7, pre//r201 )
+  ! the faces of block 1 along k that the cut file lists: face index 0 (below k = 1) to 3 (above k = 3)
+  allocate ( domain % cut % blk(1) )
+  allocate ( domain % cut % blk(1) % face(3) % at(1:2, 1:1, 0:3), source = 0 )
+  call classes ( retired = [0, 0, 0,  0, 0, 0] )
+  domain % cut % blk(1) % face(3) % at(1, 1, 3) = 1
+  call record ( 200, [1, 1, 3], 6 )
+  call check ( 8, pre//'(200) lies on face 6 of the cut cell (1, 1, 1, 3)'//listed )
+  domain % cut % blk(1) % face(3) % at = 0
+  domain % cut % blk(1) % face(3) % at(1, 1, 0) = 1
+  call check ( 9, pre//'(200) lies on face 5 of the cut cell (1, 1, 1, 1)'//listed )
+  domain % cut % blk(1) % face(3) % at = 0
+  domain % cut % blk(1) % face(3) % at(2, 1, 0) = 1
+  call record ( 201, [1, 1, 3], 6, [2, 1, 1] )
+  call check ( 10, pre//'(201) lies on face 5 of the cut cell (1, 2, 1, 1)'//listed )
+  domain % cut % blk(1) % face(3) % at = 0
+  domain % cut % blk(1) % face(3) % at(1, 1, 0) = 1
+  call classes ( retired = [1, 1, 1,  1, 1, 3] )
+  call record ( 200, [1, 1, 3], 6 )
+  call check ( 11, '' )
 
   if ( nfail == 0 ) then
     write(*,'(A)') 'CutConnections: all checks passed'
   else
-    write(*,'(A,I0,A)') 'CutConnections: FAILED (', nfail, ' checks): a connection record that joins a retired cell'// &
-      ' is not refused as the rule says'
+    write(*,'(A,I0,A)') 'CutConnections: FAILED (', nfail, ' checks): a connection record is not refused as the rule says'
     error stop 1
   end if
 
@@ -78,7 +102,7 @@ contains
     end do
   end subroutine classes
 
-  !> Record 1: type code on face f of cell c of block 1, its other side s (connections)
+  !> Record 1: type code on face f of cell c of block 1, its other side s on the face opposite f (connections)
   subroutine record ( code, c, f, s )
     integer, intent(in)           :: code, c(3), f
     integer, intent(in), optional :: s(3)
@@ -92,11 +116,13 @@ contains
     domain % bc(1) % is = 0
     domain % bc(1) % js = 0
     domain % bc(1) % ks = 0
+    domain % bc(1) % fs = 0
     if ( present(s) ) then
       domain % bc(1) % bs = 1
       domain % bc(1) % is = s(1)
       domain % bc(1) % js = s(2)
       domain % bc(1) % ks = s(3)
+      domain % bc(1) % fs = 11 - f
     end if
   end subroutine record
 

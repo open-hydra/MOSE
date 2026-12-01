@@ -83,7 +83,9 @@ contains
   !> 3-D mesh a 200 face joins its cell to the cell next to the opposite k face of the block (a sector turned by its
   !> angle, or translated), and the record of face 6 computes the flux of the pair once and gives it to both cells: a
   !> retired cell on one side only would leave the other cell's face without its flux or its share lost; the set-up stops
-  !> on it too (two retired cells take none).
+  !> on it too (two retired cells take none). A face of either kind that the cut file lists (a face of a cut cell that is
+  !> not whole) stops the set-up as well: the two sides' open areas can differ, and the flux of a connection is that of
+  !> whole faces.
   subroutine Check_Connections ( domain, bcname, msg )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: ndir
@@ -92,7 +94,7 @@ contains
     character(len=*), intent(in)               :: bcname
     character(len=:), allocatable, intent(out) :: msg
     ! Local
-    integer :: r, side, c(4), o(4)
+    integer :: r, side, c(4), o(4), f
 
     msg = ''
     do r = 1, domain % nbound
@@ -101,26 +103,44 @@ contains
           if ( ndir /= 3 .or. bc % b < 1 .or. bc % b > domain % nb ) cycle
           c = [ bc % b, bc % i, bc % j, bc % k ]
           o = [ bc % b, bc % i, bc % j, domain % blk(bc % b) % dim(3) - bc % k + 1 ]
-          if ( Retired ( c ) .eqv. Retired ( o ) ) cycle
-          if ( Retired ( c ) ) then
-            o = c
-            c(4) = domain % blk(bc % b) % dim(3) - bc % k + 1
+          if ( Retired ( c ) .neqv. Retired ( o ) ) then
+            if ( Retired ( c ) ) then
+              o = c
+              c(4) = domain % blk(bc % b) % dim(3) - bc % k + 1
+            end if
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (200) joins the cell '//Cell_Str(c)// &
+                  ' to the retired cell '//Cell_Str(o)//' across the k faces of a 3-D mesh: a retired cell takes no flux'
+            return
           end if
-          msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (200) joins the cell '//Cell_Str(c)// &
-                ' to the retired cell '//Cell_Str(o)//' across the k faces of a 3-D mesh: a retired cell takes no flux'
-          return
+          if ( Retired ( c ) ) cycle
+          if ( Listed ( c, bc % f ) ) then
+            msg = Partly_Closed ( 200, c, bc % f )
+            return
+          end if
+          if ( Listed ( o, 11 - bc % f ) ) then
+            msg = Partly_Closed ( 200, o, 11 - bc % f )
+            return
+          end if
+          cycle
         end if
         if ( bc % type /= 101 .and. bc % type /= 201 ) cycle
         do side = 1, 2
           if ( side == 1 ) then
             c = [ bc % b, bc % i, bc % j, bc % k ]
+            f = bc % f
           else
             c = [ bc % bs, bc % is, bc % js, bc % ks ]
+            f = bc % fs
           end if
-          if ( .not. Retired ( c ) ) cycle
-          msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') joins the retired '// &
-                'cell '//Cell_Str(c)//': the faces of a connection lie outside the owner'
-          return
+          if ( Retired ( c ) ) then
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') joins the retired '// &
+                  'cell '//Cell_Str(c)//': the faces of a connection lie outside the owner'
+            return
+          end if
+          if ( Listed ( c, f ) ) then
+            msg = Partly_Closed ( bc % type, c, f )
+            return
+          end if
         end do
       end associate
     end do
@@ -136,6 +156,28 @@ contains
       if ( any ( c4(2:4) < 1 ) .or. any ( c4(2:4) > domain % blk(c4(1)) % dim ) ) return
       Retired = domain % blk(c4(1)) % cut_class(c4(2), c4(3), c4(4)) == 2
     end function Retired
+
+    !> Face ff (1 to 6) of the cell (b, i, j, k) = c4 is listed in FACES of the cut file (.false. outside the mesh)
+    logical function Listed ( c4, ff )
+      integer, intent(in) :: c4(4), ff
+      integer :: d, fi(3)
+      Listed = .false.
+      if ( c4(1) < 1 .or. c4(1) > domain % nb .or. ff < 1 .or. ff > 6 ) return
+      if ( .not. allocated ( domain % cut % blk ) ) return
+      if ( any ( c4(2:4) < 1 ) .or. any ( c4(2:4) > domain % blk(c4(1)) % dim ) ) return
+      d = ( ff + 1 ) / 2
+      if ( .not. allocated ( domain % cut % blk(c4(1)) % face(d) % at ) ) return
+      fi = c4(2:4)
+      if ( mod ( ff, 2 ) == 1 ) fi(d) = fi(d) - 1
+      Listed = domain % cut % blk(c4(1)) % face(d) % at(fi(1), fi(2), fi(3)) /= 0
+    end function Listed
+
+    function Partly_Closed ( code, c4, ff ) result ( str )
+      integer, intent(in) :: code, c4(4), ff
+      character(len=:), allocatable :: str
+      str = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(code)//') lies on face '//Int_Str(ff)// &
+            ' of the cut cell '//Cell_Str(c4)//', which the cut file lists (FACES): a connection takes whole faces'
+    end function Partly_Closed
 
     function Cell_Str ( c4 ) result ( str )
       integer, intent(in) :: c4(4)
