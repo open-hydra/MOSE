@@ -4,8 +4,8 @@
 #
 #  A mesh with boundary codes 105/106 (cut-overlap) runs with its cut file
 #  INPUT/cut.txt, on one grid level and one MPI process (the rank leg is the
-#  test MPICutOverlapRanks), without viscous terms and without chimera (102)
-#  records, and its cut file and records must agree. Anything else stops the
+#  test MPICutOverlapRanks), without chimera (102) records, and its cut file
+#  and records must agree. Anything else stops the
 #  run at set-up with exit code 1, its [ERROR] line (the whole line, compared
 #  as a string; computed from the files where it names a record, a cell or a
 #  figure) and no solution. A leg that runs ends with exit code 0, a solution
@@ -22,10 +22,10 @@
 #     2. code 106, no cut.txt                    -> the same;
 #     3. no 105/106 record, a cut.txt            -> "cut.txt is present";
 #     4. code 105, two grid levels (no bc2.txt)  -> the grid-level message;
-#     5. code 105, Navier-Stokes (the gas of common/Air-viscous)
-#                                                -> the viscous message;
 #     6. the tube as it is                       -> runs (control).
 #  Legs (pair):
+#     5. the pair with Navier-Stokes (the gas of common/Air-viscous)
+#                                                -> runs two steps;
 #     7. the pair as written                     -> runs two steps;
 #     8. the faces of H on mid-planes of the cells of G: cut cells open by
 #        exactly one half and in no group        -> runs two steps;
@@ -116,7 +116,6 @@ MISSING='[ERROR] MOSE: INPUT/bc.txt holds 105/106 records but INPUT/cut.txt is m
 PRESENT='[ERROR] MOSE: INPUT/cut.txt is present but INPUT/bc.txt holds no 105/106 record'
 LEVELS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: '\
 '[MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is 2'
-VISCOUS='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version'
 NOGROUP='[ERROR] MOSE: cut.txt: cut cell (1, 3, 4, 4) has open fraction 0.4500000000 below 0.5 and no group'
 VERSION='[ERROR] MOSE: cut.txt: format version 2 is not 1'
 DONOR106='[ERROR] MOSE: bc.txt record 1 (106): donor (2, 1, 1, 10) is not a cell of block 2 '\
@@ -235,14 +234,14 @@ tube code106 106
 tube present 400;   : > legs/present/INPUT/cut.txt
 tube levels 105;    ini legs/levels/input.ini RK3 euler $'\n[MOSE-Multigrid]\nlevels = 2'
                     sed -i 's/^time-accurate = true/time-accurate = false/' legs/levels/input.ini
-tube viscous 105;   ini legs/viscous/input.ini RK3 navier-stokes
-                    for f in phase.txt thermo.dat transport.dat; do ln -sf "$VISCOUS_GAS/$f" "legs/viscous/INPUT/$f"; done
 tube sod 400
 tube rotating 105;  ini legs/rotating/input.ini RK3 euler $'\n[MOSE-Rotating-Frame]\nomega = 100.0'
                     sed -i 's/^equations = euler/&\nrotational-frame = rigid-body/' legs/rotating/input.ini
 
 # ---- the pair
 pair pair
+pair viscous;       ini legs/viscous/input.ini RK3 navier-stokes
+                    for f in phase.txt thermo.dat transport.dat; do ln -sf "$VISCOUS_GAS/$f" "legs/viscous/INPUT/$f"; done
 pair half --box 0.3125 0.6875
 pair below --box 0.3125 0.6875 --scale-open 3 4 4 0.9
 pair version;       sed -i '1s/^CUT 1/CUT 2/' legs/version/INPUT/cut.txt
@@ -506,11 +505,11 @@ refused code105 "$MISSING";   verdict code105 $? "code 105 without cut.txt: refu
 refused code106 "$MISSING";   verdict code106 $? "code 106 without cut.txt: refused, \"cut.txt is missing\""
 refused present "$PRESENT";   verdict present $? "a cut.txt without 105/106 records: refused"
 refused levels "$LEVELS";     verdict levels $? "two grid levels: refused before the level-2 file is opened"
-refused viscous "$VISCOUS";   verdict viscous $? "Navier-Stokes: refused"
 ran sod;                      verdict sod $? "the tube without a cut-overlap record: runs"
 
 echo "-- pair --"
 ran pair;                     verdict pair $? "the pair as written: runs two steps"
+ran viscous;                  verdict viscous $? "the pair with Navier-Stokes: runs two steps"
 ran half;                     verdict half $? "cut cells open by exactly 0.5 in no group: run two steps"
 refused below "$NOGROUP";     verdict below $? "a cut cell open by 0.45 in no group: refused"
 refused version "$VERSION";   verdict version $? "CUT 2: refused"
