@@ -69,6 +69,7 @@ Cut.Conservation             medium  -
 Cut.FreeStream               medium  -
 Cut.LinearContact            medium  -
 Cut.SmallCells               medium  -
+Cut.ViscousStep              medium  -
 FlatPlateTMR.SA              medium  19
 FlatPlateTMR.SSGLRR          medium  26
 FlatPlateTMR.SST             medium  23

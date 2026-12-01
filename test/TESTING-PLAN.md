@@ -126,7 +126,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `GSIBradley` | unit | surface reactions of a carbon wall (505, 506): O2 rate of Nagle and Strickland-Constable, no division by pO2 = 0 | - |
 | `GSIAblator` | unit | pyrolysing ablator (506): pyrolysis gas of the table, element balance, heat with h_v0 | - |
 | `Cut.CellCentroid` | unit | position of a whole cell of a cut-overlap mesh: the 24-tetrahedron centroid and volume of four pinned cells | - |
-| `Cut.KnownAnswer` | exact | cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells | - |
+| `Cut.KnownAnswer` | exact | cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells, closed-form pair and ATLAS deck | - |
 | `Cut.Publics` | unit | cut-overlap publics of MOSE_Lib_Cut: Cut_Holder and Cut_Group_Volume of every cell against the cut file | - |
 | `Cut.FileChecks` | contract | cut file: a cut cell open by one half within 1e-9 accepted in no group, below refused, group ids of the whole mesh | - |
 | `Multirate.Smoke` | identity | one level equals the single rate, conservation, restart, refusal at set-up | 1.6 |
@@ -134,7 +134,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Positivity` | robustness | no negative nu~, k or omega after a stage with levels | 2.5 |
 | `Multirate.Trace` | exact | stage sequence of one macro step against the reference recursion | 0.4 |
 
-#### Medium: 5 s to 100 s (56 tests, 15 min)
+#### Medium: 5 s to 100 s (57 tests, 15 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
@@ -159,13 +159,14 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `TimeIntegration.MultigridStart` | identity | FAS cycle from cycle-start and Spalart-Allmaras in it from cycle-turbulence-start: as a restart, bit for bit | - |
 | `TimeIntegration.MultigridChecks` | contract | a FAS cycle that cannot work stops at the set-up and at a reading of input.ini, the grid level in the shell line | - |
 | `InputChecks.ExitCodes` | contract | error stops end with a non-zero exit code and their message | 13 |
-| `InputChecks.CutOverlap` | contract | cut-overlap meshes (105, 106): cut file and records disagree, two levels, viscous, chimera beside, multirate: refused at set-up | - |
+| `InputChecks.CutOverlap` | contract | cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate: refused at set-up, Navier-Stokes runs | - |
 | `InputChecks.RuntimeInput` | contract | input.ini read again during a run: errors, fixed keys, warn and stop | 24 |
 | `ViscousPatch.ViscousLinearPatch` | exact | patch test of the viscous fluxes: linear fields on any mesh | 6.2 |
 | `ViscousPatch.ViscousWallPatch` | exact | patch test next to walls of prescribed temperature | 12 |
-| `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one | - |
+| `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress | - |
 | `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it | - |
-| `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes: mass and energy conserved to round-off over ten RK3 steps | - |
+| `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes): mass and energy conserved to round-off over ten RK3 steps | - |
+| `Cut.ViscousStep` | robustness | cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry | - |
 | `Cut.SmallCells` | robustness | a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps | - |
 | `Multirate.OneLevel` | identity | one level equals the single-rate step, bit for bit, on 33 configurations | 53 |
 | `Multirate.Threads` | identity | 1 against 3 and 4 threads, bit for bit | 60 |
