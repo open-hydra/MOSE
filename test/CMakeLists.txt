@@ -453,6 +453,8 @@ add_fortran_executable(muscl_face_bounds_check unit/muscl_face_bounds_check.f90)
 add_fortran_executable(prec_transform_check unit/prec_transform_check.f90)
 add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
+add_fortran_executable(cell_centroid_check unit/cell_centroid_check.f90)
+add_fortran_executable(cut_known_answer_check unit/cut_known_answer_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -494,6 +496,15 @@ mose_test(GSIAblator
     COMMAND gsi_ablator_check ${CMAKE_CURRENT_SOURCE_DIR}/unit/gsi_ablator_table.dat
     KIND unit  LABELS physics unit
     DESC "pyrolysing ablator (506): pyrolysis gas of the table, element balance, heat with h_v0")
+mose_test(Cut.CellCentroid
+    COMMAND cell_centroid_check
+    KIND unit  LABELS numerics unit
+    DESC "position of a whole cell of a cut-overlap mesh: the 24-tetrahedron centroid and volume of four pinned cells")
+mose_test(Cut.KnownAnswer
+    DIR checks/cut-overlap/known-answer
+    KIND exact  LABELS numerics unit 3D
+    ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
+    DESC "cut-overlap fluxes of pieces and open faces: exact for linear fields, closure of the cut cells")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy

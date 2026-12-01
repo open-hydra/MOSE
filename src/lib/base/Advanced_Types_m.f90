@@ -10,6 +10,14 @@ module MOSE_Advanced_Types_m
   !! ------------------------------------------------------
   !! ------------------------------------------------------
   !! FUNDAMENTAL TYPES
+  !> A boundary face of a cut cell that the cut file lists (cut-overlap mesh, boundary codes 105 and 106): its index
+  !> direction d, its index along d (0 or the number of cells: a boundary face of the block), its two other cell indices,
+  !> and the centroid of its open part
+  type :: MOSE_cut_bface_type
+    integer  :: d = 0, i = 0, j = 0, k = 0
+    real(R8) :: xf(3) = 0.0_R8
+  end type MOSE_cut_bface_type
+
   type :: block_type
     integer                                :: dim(3)           ! Number of cells in i-j-k (ghost not included)
     real(R8), allocatable                  :: vol(:,:,:)       ! Cell volume
@@ -23,6 +31,11 @@ module MOSE_Advanced_Types_m
     type(MOSE_d_metrics_type)              :: dir(3)           ! Direction object. Contains: i-faces, j-faces, k-faces; eg: dir(1)%face(i,j,k)%n
     real(R8), allocatable                  :: yn(:,:,:)        ! Nearest wall distance
     real(R8), allocatable                  :: k_rough(:,:,:)   ! Sand-grain roughness height of the nearest wall face [m]
+    ! Cut-overlap mesh only (MOSE_IO_Cut): class of each cell (0 active, 1 cut, 2 retired), its group (0: none), and the
+    ! boundary faces of the cut cells of the block that the cut file lists
+    integer(selected_int_kind(2)), allocatable :: cut_class(:,:,:)
+    integer, allocatable                   :: cut_group(:,:,:)
+    type(MOSE_cut_bface_type), allocatable :: cut_bface(:)
   end type block_type
 
   type :: bc_type
@@ -133,6 +146,102 @@ module MOSE_Advanced_Types_m
     integer  :: last_line = -1                           ! the iteration of the last line written
   end type MOSE_manifold_type
 
+  !> The cut-overlap data of a grid level (boundary codes 105 and 106), from INPUT/<prefix>cut.txt (MOSE_IO_Cut): one block
+  !> H owns the region where it overlaps a block G; the cells of G wholly inside H are retired, those crossed by the
+  !> boundary of H are cut (open volume, open faces), a cut cell with less than half of its volume open joins a face
+  !> neighbour in a group, and the flux through the boundary of H is one flux per piece, the part of a boundary face of H
+  !> (a 105 face) inside one cut cell of G, added to the cell of H and taken from the cell of G.
+  !> A pair: the owner H, the cut block G, the mean ratio of their cell sizes at the cut, the number of cut faces of H
+  !> where H is the coarser of the two
+  type :: MOSE_cut_pair_type
+    integer  :: H = 0, G = 0, n_coarser = 0
+    real(R8) :: ratio = 0.0_R8
+  end type MOSE_cut_pair_type
+
+  !> A cell the cut file lists: block, i, j, k; class (1 cut, 2 retired, 0 the active partner of a group); group (0 none);
+  !> volume (the open volume of a cut cell, the whole volume of a partner, 0 for a retired cell); position (the centroid
+  !> of the open volume of a cut cell, the 24-tetrahedron centroid of a partner or of a retired cell)
+  type :: MOSE_cut_cell_type
+    integer  :: c(4) = 0, class = 0, group = 0
+    real(R8) :: vol = 0.0_R8, xc(3) = 0.0_R8
+  end type MOSE_cut_cell_type
+
+  !> A face of a cut cell whose open part is not the whole face: block, index direction d, face index along d (between
+  !> the cells of index n and n + 1), the two other cell indices; the area vector of the open part along increasing index
+  !> (zero: a closed face) and its centroid
+  type :: MOSE_cut_face_type
+    integer  :: b = 0, d = 0, i = 0, j = 0, k = 0
+    real(R8) :: S(3) = 0.0_R8, xf(3) = 0.0_R8
+  end type MOSE_cut_face_type
+
+  !> A group: two face neighbours of one block, advanced as one cell. holder: the member with the lowest (block, k, j, i),
+  !> the cell that names the group in bc.txt; partner: the other one; vol: the sum of the volumes of the two; xc: their
+  !> volume-weighted centroid
+  type :: MOSE_cut_group_type
+    integer  :: holder(4) = 0, partner(4) = 0
+    real(R8) :: vol = 0.0_R8, xc(3) = 0.0_R8
+  end type MOSE_cut_group_type
+
+  !> A piece: the part of one 105 face of the owner inside one cut cell of the cut block. h: block, i, j, k and face of the
+  !> owner's cell; g: block, i, j, k of the cut cell; S: area vector, out of the owner; xp: centroid. F(:,1) inviscid and
+  !> F(:,2) viscous: what the piece adds to the residual of the owner's cell (the cut cell takes the opposite)
+  type :: MOSE_cut_piece_type
+    integer  :: h(5) = 0, g(4) = 0
+    real(R8) :: S(3) = 0.0_R8, xp(3) = 0.0_R8
+    real(R8), allocatable :: F(:,:)
+  end type MOSE_cut_piece_type
+
+  !> A retired cell: block, i, j, k, its position, and the nd cells of the owner (block, i, j, k) whose values, with the
+  !> weights w, fill it
+  type :: MOSE_cut_retired_type
+    integer  :: c(4) = 0, nd = 0
+    real(R8) :: xc(3) = 0.0_R8
+    integer,  allocatable :: donor(:,:)
+    real(R8), allocatable :: w(:)
+  end type MOSE_cut_retired_type
+
+  !> A cell whose gradient the cut-overlap fluxes take from least squares (MOSE_Lib_Cut: Setup_Cut_Band): a cell of a cut
+  !> block next to the cut (a group as one cell), or a cell of an owner that holds pieces. nm members (2 for a group,
+  !> the holder first) at m(:,1:nm); xc: the position of the cell; the n cells of its stencil at nb(:,1:n) (a group by its
+  !> holder) with the weights w(:,1:n): gradient = sum over n of w(:,n) (q_n - q_c); xt(:,1:nt): the points where the
+  !> fluxes take the state of the cell (centroids of its open faces and of its pieces), which bound the limiter
+  type :: MOSE_cut_band_type
+    integer  :: nm = 0
+    integer  :: m(3,2) = 0
+    real(R8) :: xc(3) = 0.0_R8
+    integer,  allocatable :: nb(:,:)
+    real(R8), allocatable :: w(:,:)
+    real(R8), allocatable :: xt(:,:)
+  end type MOSE_cut_band_type
+
+  type :: MOSE_cut_map_type
+    integer, allocatable :: at(:,:,:)
+  end type MOSE_cut_map_type
+
+  !> The cut-overlap data of one block: the line of CELLS of each cell and of FACES of each face (0: not listed), the
+  !> least-squares cells of the block as a cut block (band) and as an owner (own), and the entry of each cell in them
+  type :: MOSE_cut_block_type
+    integer, allocatable                  :: cell(:,:,:)
+    type(MOSE_cut_map_type)               :: face(3)
+    integer, allocatable                  :: band_at(:,:,:), own_at(:,:,:)
+    type(MOSE_cut_band_type), allocatable :: band(:), own(:)
+  end type MOSE_cut_block_type
+
+  type :: MOSE_cut_type
+    logical :: active = .false.                                 ! a cut-overlap mesh on this level
+    type(MOSE_cut_pair_type),    allocatable :: pair(:)
+    type(MOSE_cut_cell_type),    allocatable :: cl(:)           ! CELLS
+    type(MOSE_cut_face_type),    allocatable :: fc(:)           ! FACES
+    type(MOSE_cut_group_type),   allocatable :: grp(:)          ! by group id
+    type(MOSE_cut_piece_type),   allocatable :: pc(:)           ! PIECES
+    ! The pieces of each 105 record of the owner, pc_rec(pc_rec_first(r) : pc_rec_first(r) + pc_rec_count(r) - 1), and of
+    ! each cut cell (by its line of CELLS), pc_cell(pc_cell_first(c) : pc_cell_first(c) + pc_cell_count(c) - 1)
+    integer, allocatable :: pc_rec_first(:), pc_rec_count(:), pc_rec(:)
+    integer, allocatable :: pc_cell_first(:), pc_cell_count(:), pc_cell(:)
+    type(MOSE_cut_retired_type), allocatable :: ret(:)          ! RETIRED
+    type(MOSE_cut_block_type),   allocatable :: blk(:)
+  end type MOSE_cut_type
+
   type :: MOSE_domain_type
     real(R8)                                         :: time             ! Solution time
     real(R8)                                         :: dtglobal         ! Global dt for time accurate simulation
@@ -156,6 +265,8 @@ module MOSE_Advanced_Types_m
     ! The manifolds (501) of this grid level (Manifold_Setup)
     integer                                          :: nman = 0
     type(MOSE_manifold_type), dimension(:), allocatable :: man
+    ! Cut-overlap mesh (boundary codes 105 and 106)
+    type(MOSE_cut_type)                              :: cut
   end type MOSE_domain_type
 
   type :: MOSE_simulation_type
