@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cells of `105`/`106` faces filled from the other block; the time step of groups and cut cells. Tests
   `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `InputChecks.CutOverlap`, `MPICutOverlapRanks`, and on
   decks written by ATLAS (`test/checks/cut-overlap/decks`) `Cut.FreeStream`, `Cut.LinearContact`, `Cut.Conservation`,
-  `Cut.SmallCells`, `Cut.Steady` and the cut-overlap legs of `OpenMPEquiv`. See
+  `Cut.SmallCells`, `Cut.Steady`, `Cut.Order` and the cut-overlap legs of `OpenMPEquiv`. See
   [Cut-overlap](docs/user-guide/boundaries/connections.md#cut-overlap-105-106).
 
 ### Changed
