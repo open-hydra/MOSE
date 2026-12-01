@@ -1,7 +1,7 @@
 # Cut-overlap decks
 
 The files of the cut-overlap gates (`Cut.FreeStream`, `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`,
-`Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level
+`Cut.Order`, `Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level
 `<deck>-r<r>/`, the cut file `cut.txt` and one `bc-<faces>.txt` per kind of outer faces of the cut block
 (`extrapolation`, `symmetry`, `periodic`, `steady`), as ATLAS's BCB writes them into `fromATLAStoSolver/`. The meshes
 and the states are not stored: `make_deck.py case` writes a case folder from the deck's map and a state (its header
@@ -10,12 +10,13 @@ gates' `run.sh`.
 
 | Deck | Levels | Faces | What |
 |---|---|---|---|
-| `A20` | 1, 2 | extrapolation, symmetry | the owner rotated by 20, 15, 10 degrees in the cube, every edge and corner inside |
+| `A20` | 1, 2 | extrapolation, symmetry, periodic | the owner rotated by 20, 15, 10 degrees in the cube, every edge and corner inside |
+| `A20` | 3, 4 | periodic | the levels 3 and 4 of `Cut.Order` |
 | `Aeq0` | 1, 2 | extrapolation (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties of sizes) |
 | `A0e1e-6` | 1, 2 | extrapolation, symmetry | a layer of cut cells open by 1e-6 |
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
 | `B` | 1 | symmetry, steady | common walls and a sheared owner face; the `106` faces of the cut block |
-| `G1` | 1, 2 | symmetry at 2, steady at 1 | the cube alone: the one block of the references |
+| `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
 
 Provenance: ATLAS `50dcb4d` (branch `feat/cut-overlap-4-tools`; its BCB is byte-identical to that of `a7f2124`), built
 with gfortran 12.3.0, `RELEASE` (`-O3 -march=native -funroll-loops -finline-functions`, OpenMP, no TecIO) on an Intel

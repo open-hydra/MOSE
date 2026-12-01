@@ -521,6 +521,10 @@ mose_test(Cut.SmallCells
     DIR checks/cut-overlap/small-cells
     KIND robustness  LABELS numerics 3D
     DESC "a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps")
+mose_test(Cut.Order
+    DIR checks/cut-overlap/order
+    KIND order  LABELS numerics 3D  TIMEOUT 10800
+    DESC "vortex tube through the rotated owner at four levels: errors per region against the one block (minmod within 1.2)")
 mose_test(Cut.Steady
     DIR checks/cut-overlap/steady
     KIND invariant  LABELS numerics 3D

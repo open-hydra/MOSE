@@ -118,6 +118,7 @@ TimeIntegration.TurbulenceSources medium  5.2
 ViscousPatch.ViscousLinearPatch medium  6.2
 ViscousPatch.ViscousWallPatch medium  12
 WedgeAxisStep                medium  79
+Cut.Order                    heavy   -
 Cut.Steady                   heavy   -
 FlatPlateLaminar.FAS         heavy   -
 FlatPlateTMRFull             heavy   -

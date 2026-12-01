@@ -193,7 +193,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Hybrid` | identity, MPI | multirate on MPI ranks and threads: same bits as 1x1, timers | - |
 | `Multirate.RestartHybrid` | identity, MPI | multirate exact restart on 2 ranks x 2 threads | - |
 
-#### Heavy: 100 s and more, local (15 tests, 18 min)
+#### Heavy: 100 s and more, local (16 tests, 18 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
@@ -201,6 +201,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `MMSViscous3DFull` | order | full form of MMSViscous3D, the runs of the V&V page (18 h) | - |
 | `FlatPlateLaminar.FAS` | reference | laminar flat plate to convergence, FAS cycle at its defaults and grid sequencing: skin friction within 2.5 % RMS of Blasius and within 0.5 % RMS of each other, residual 1e-7 in at most half the iterations | - |
 | `FlatPlateTMRFull` | reference | full form of the TMR flat plate: 4 models, 3 grids, 300000 iterations each (days) | - |
+| `Cut.Order` | order | vortex tube through the rotated owner at four levels: errors per region against the one block (minmod within 1.2) | - |
 | `Cut.Steady` | invariant | steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor | - |
 | `Multirate.Conservation` | invariant | mass, momentum and energy conserved with levels, diffusive, turbulence, mixture | 154 |
 | `Multirate.Restart` | identity | exact restart and output instants with levels | 115 |
@@ -232,7 +233,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |
-| Cut-overlap meshes (105, 106) | ◐ | the cut file and its checks: `Cut.FileChecks`, `InputChecks.CutOverlap`; fluxes of pieces and open faces: `Cut.CellCentroid`, `Cut.KnownAnswer`; on decks written by ATLAS: free stream and the step of the cut `Cut.FreeStream`, a linear contact `Cut.LinearContact`, conservation `Cut.Conservation`, cells open by 1e-6 `Cut.SmallCells`, a steady flow `Cut.Steady`; 1 against 4 threads `OpenMPEquiv`; the refusal of more than one rank `MPICutOverlapRanks` | viscous fluxes, grid levels and MPI ranks (refused at set-up) |
+| Cut-overlap meshes (105, 106) | ◐ | the cut file and its checks: `Cut.FileChecks`, `InputChecks.CutOverlap`; fluxes of pieces and open faces: `Cut.CellCentroid`, `Cut.KnownAnswer`; on decks written by ATLAS: free stream and the step of the cut `Cut.FreeStream`, a linear contact `Cut.LinearContact`, conservation `Cut.Conservation`, cells open by 1e-6 `Cut.SmallCells`, a steady flow `Cut.Steady`, accuracy against the one block `Cut.Order`; 1 against 4 threads `OpenMPEquiv`; the refusal of more than one rank `MPICutOverlapRanks` | viscous fluxes, grid levels and MPI ranks (refused at set-up) |
 | Axisymmetric wedge, rotational periodicity | ☑ | `WedgeAxisStep`, `Connections.SectorRadial`, `.SectorViscous` | — |
 | Multirate integrator | ☑ | the `Multirate.*` tests: identity, conservation, order, shocks, restart, input, MPI | — |
 | Multigrid cycle (FAS) | ◐ | `cycle = none` with the other keys set is the solver without the cycle: `TimeIntegration.MultigridNoneInert`; the cycle from `cycle-start` and the RANS equations in it from `cycle-turbulence-start`: `TimeIntegration.MultigridStart`; restart and ranks × threads with the cycle: `Restart.Counters`, `MPIBitIdentity`; a cycle that cannot work stops, at the set-up and at a reading of `input.ini`, and the grid level in the shell line: `TimeIntegration.MultigridChecks`; the same converged skin friction as the grid sequencing on the laminar flat plate, both within the tolerance of Blasius, in at most half the iterations: `FlatPlateLaminar.FAS` | the convergence of the cycle on the RANS cases (measured outside ctest: V&V page Multigrid Cycles (FAS)) |
