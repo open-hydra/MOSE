@@ -31,6 +31,15 @@
 #         restarted run goes on with the iteration count of its solution). A
 #         restart that does not open the probes from a missing file on ends
 #         at its first probe output with a run-time error.
+#     D : cut-overlap meshes: the pairs of test/checks/cut-overlap/decks at
+#         level 1 in a box closed by slip walls, a bump at rest, RK3: A20 (the
+#         owner rotated inside), B (walls common to both blocks, retired cells
+#         on them, 106 faces), D (a wedge one cell thick). Ten steps in one go
+#         against five, a restart, five more: the two solutions (Tecplot
+#         ASCII, cut_class included) identical byte for byte. The two members
+#         of a group hold one state, which the restart reads back as it was
+#         and leaves as it is; a retired cell and the ghost cells of its
+#         boundary faces are filled from the current state of the owner only.
 #===============================================================================
 set -uo pipefail
 
@@ -311,5 +320,24 @@ else
        "(before $nB), rows of the run in one go: $([[ $same -eq 0 ]] && echo yes || echo no); see OUTPUT/probes_restart.log"
   status=1
 fi
+# --- D: a cut-overlap mesh, bit for bit -----------------------------------------
+cut_leg() {  # <deck> <state>
+  local DECKS=$HERE/../cut-overlap/decks COMMON=$HERE/../../common/Air LOCAL=$HERE/bin/MOSE
+  local full=$HERE/OUTPUT/cut-$1-full split=$HERE/OUTPUT/cut-$1-split
+  source "$DECKS/cases.sh"
+  mkcase "$full" $1 1 symmetry $2 rk3:10 && runcase "$full" 1 || return 1
+  mkcase "$split" $1 1 symmetry $2 rk3:5 && runcase "$split" 1 || return 1
+  sed -i 's/^newrun = true$/newrun = false/' "$split/input.ini"
+  runcase "$split" 1 || return 1
+  cmp "$full/OUTPUT/field.tec" "$split/OUTPUT/field.tec"
+}
+for c in A20:bump B:bump D:bumpw; do
+  if cut_leg ${c%%:*} ${c#*:}; then
+    echo "  [ok  ] cut-overlap pair ${c%%:*}: five steps, a restart and five more give the solution of ten in one go, byte for byte"
+  else
+    echo "  [FAIL] cut-overlap pair ${c%%:*}: the restarted solution differs from the run in one go (OUTPUT/cut-${c%%:*}-*)"
+    status=1
+  fi
+done
 # The part restart-counters, in its own folder, has a CTest test of its own (Restart.Counters).
 exit $status

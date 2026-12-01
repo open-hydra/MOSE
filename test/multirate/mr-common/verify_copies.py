@@ -4,10 +4,10 @@ the routines of the single-rate stage they copy, statement by statement (with on
 calls the block routines themselves, so the one-level identity test does not cover the copies; this test does):
   SA_Source_Cell   = body of the cell loop of SA_Source_Blk (Lib_Spalart.f90) and the constants of that module;
   SST_Source_Cell  = body of the cell loop of SST_Blk (Lib_SST.f90) and the constants of that module;
-  Ghost_Record      = the select of the loop on the local records of Fill_Ghost_Cell (Lib_Ghost.f90): the same case labels
-                      calling the same ghost routines (Ghost_Wall at the walls and the 400 faces: one set of ghost values
-                      for the fluxes and the sources), a call under a one-line if with its condition, the chimera aside
-                      (rejected by the multirate);
+  Ghost_Record      = the select of Ghost_Local_Record (Lib_Ghost.f90, the local records of Fill_Ghost_Cell): the same
+                      case labels calling the same ghost routines (Ghost_Wall at the walls and the 400 faces: one set of
+                      ghost values for the fluxes and the sources), a call under a one-line if with its condition, the
+                      chimera aside (rejected by the multirate);
   Connection_Record = the body of the loop of Connection_Fluxes (Mod_BC_Fluxes.f90), one flux per connection face;
   BC_Flux_Record    = the branches of the select of BC_Fluxes (Mod_BC_Fluxes.f90) for the boundary types that Check_Domain
                       accepts, statement by statement: domain % bc(i) written bc, the wall branches (301, 302) in their
@@ -350,8 +350,8 @@ def Face_Blocks(st):
 
 
 def Ghost_Select(src, mr):
-    """the case labels of the select of Ghost_Record and the ghost routines each case calls, against the select of the
-    loop on the local records of Fill_Ghost_Cell (Lib_Ghost.f90); the chimera (102) aside"""
+    """the case labels of the select of Ghost_Record and the ghost routines each case calls, against the select of
+    Ghost_Local_Record, the local records of Fill_Ghost_Cell (Lib_Ghost.f90); the chimera (102) aside"""
     def cases(st):
         """case label -> the routines its branch calls, a call under a one-line if with its condition"""
         d, lab = {}, None
@@ -372,7 +372,7 @@ def Ghost_Select(src, mr):
         return d
     G = open(os.path.join(src, 'lib', 'numerics', 'space', 'Lib_Ghost.f90'), encoding='utf-8', errors='replace').read()
     G = G.split('\n')
-    h, e = block(G, r'^\s*subroutine\s+Fill_Ghost_Cell\b', r'^\s*end subroutine\s+Fill_Ghost_Cell')
+    h, e = block(G, r'^\s*subroutine\s+Ghost_Local_Record\b', r'^\s*end subroutine\s+Ghost_Local_Record')
     st = statements(G[h + 1:e])
     k = next(n for n, x in enumerate(st) if x.startswith('select case ( domain % bc(i) % type'))
     o = cases(st[k:])
@@ -380,7 +380,7 @@ def Ghost_Select(src, mr):
     k = next(n for n, x in enumerate(c) if x.startswith('select case'))
     c = cases(c[k:])
     same = o == c and len(o) > 0
-    print('  Ghost_Record: %d cases, the select of the local records of Fill_Ghost_Cell: %s'
+    print('  Ghost_Record: %d cases, the select of Ghost_Local_Record (the local records of Fill_Ghost_Cell): %s'
           % (len(c), 'identical' if same else 'DIFFERENT'))
     if not same:
         for lab in sorted(set(o) | set(c)):

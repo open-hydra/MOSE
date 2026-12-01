@@ -274,8 +274,8 @@ mose_test(OpenMPEquiv
     DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and two cut-overlap decks")
 mose_test(Restart
     DIR checks/restart
-    KIND identity  LABELS implementation 1D
-    DESC "split run plus restart equals the straight run, every format, probes")
+    KIND identity  LABELS implementation 1D 3D
+    DESC "split run plus restart equals the straight run, every format, probes, three cut-overlap pairs")
 mose_test(Restart.Counters
     DIR checks/restart/restart-counters
     KIND identity  LABELS implementation 1D
