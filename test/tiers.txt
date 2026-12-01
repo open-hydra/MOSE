@@ -87,6 +87,7 @@ MPIManifold                  medium  -
 MPIDecompositionMap          medium  -
 MPIExitCodes                 medium  -
 MPIRestart                   medium  -
+MPICutOverlapRanks           medium  -
 MPIRuntimeInput              medium  -
 MPIThreadFunnel              medium  -
 MPIVertexStencil             medium  -

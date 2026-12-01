@@ -140,7 +140,7 @@ contains
   end subroutine Setup_Chemistry
 
 
-  subroutine Chemistry_Newstate ( P, dt, n, block_id )
+  subroutine Chemistry_Newstate ( P, dt, n, block_id, cls )
     use MOSE_Global_m
     use MOSE_Parameters_m
     use FLINT_Lib_Chemistry_rhs
@@ -154,6 +154,8 @@ contains
     real(R8), dimension(n(1),n(2),n(3)), intent(in) :: dt
     real(R8), dimension( nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc ) :: P
     integer, intent(in) :: block_id   ! the number of the block, for the record of a failed integration
+    integer(selected_int_kind(2)), intent(in), optional :: cls(n(1),n(2),n(3))  ! a cut-overlap mesh: the class of the
+                                                                                ! cells, retired (2) not integrated
     ! Local
     integer :: lz
     real(R8) :: Z(nsc+1), Z_in(nsc+1), yeq(nsc)
@@ -166,6 +168,9 @@ contains
 
     !$omp do collapse (3) schedule (dynamic, 64) private(i,j,k,s,Z,Z_in,dtchem,t0,err,rho,temp,reason)
     do k = 1, n(3); do j = 1, n(2); do i = 1, n(1)
+      if ( present(cls) ) then
+        if ( cls(i,j,k) == 2 ) cycle
+      end if
 
       rho = sum( P(1:nsc,i,j,k) )
 
@@ -211,13 +216,15 @@ contains
   end subroutine Chemistry_Newstate
 
 
-  subroutine Chemistry_Equilibrium ( P, n )
+  subroutine Chemistry_Equilibrium ( P, n, cls )
     use MOSE_Global_m
     use FLINT_CEA_solver, only: CEA_solve
     use FLINT_Lib_Thermodynamic, only: f_Rtot
     implicit none
     integer, intent(in) :: n(3)
     real(R8), dimension( nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc ) :: P
+    integer(selected_int_kind(2)), intent(in), optional :: cls(n(1),n(2),n(3))  ! a cut-overlap mesh: the class of the
+                                                                                ! cells, retired (2) left alone
     ! Local
     real(R8) :: rho, temp, teq, yeq(nsc), departure
     integer :: i, j, k, s
@@ -225,6 +232,9 @@ contains
     !$omp do collapse (3) schedule (dynamic, 64) &
     !$omp private(i,j,k,s,rho,temp,teq,yeq,departure)
     do k = 1, n(3); do j = 1, n(2); do i = 1, n(1)
+      if ( present(cls) ) then
+        if ( cls(i,j,k) == 2 ) cycle
+      end if
 
       rho  = sum( P(1:nsc,i,j,k) )
       temp = P(np,i,j,k)/(rho*f_Rtot(P(1:nsc,i,j,k)))

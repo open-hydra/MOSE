@@ -10,10 +10,15 @@
 !> Least squares (Setup_Cut_Band). The cells of a cut block within one cell (across a face, an edge or a corner) of a cut
 !> cell, of a retired cell or of a group, retired cells left out, take their gradient from weighted least squares over
 !> their 26 neighbours (a group over the neighbours of its two members, as one cell), each at its position, a group once,
-!> by its holder, with the weight 1/|x_n - x_c|^2: exact for a linear field. The cells of an owner that hold pieces take
-!> theirs, for the viscous flux of the pieces, from least squares over the cells of the owner around them, no ghost cell:
-!> the ghost cells behind a 105 face hold a convex blend of the cut block, which is not exact for a linear field. The
-!> stencils hold the cells of the block only: a neighbour across a boundary face of the block is not in them.
+!> by its holder, with the weight 1/|x_n - x_c|^2: exact for a linear field. A neighbour across one boundary face of the
+!> block (a face ghost; not across an edge or a corner) is in the stencil where its value is that of a point: across a
+!> connection (101, 201) the cell it copies, at that cell's position moved by the offset between the two faces; behind a
+!> symmetry face (300) and in a direction of one cell without boundary (0), the mirror image of the boundary cell's
+!> position through the plane of the face; on the k faces of a wedge one cell thick (200), the cell turned by the wedge
+!> angle. Other ghost cells (walls, inflow and outflow, 102, 105, 106) are not in it, nor a point at the position of the
+!> cell. The cells of an owner that hold pieces take theirs, for the viscous flux of the pieces, from least squares over
+!> the cells of the owner around them, no ghost cell: the ghost cells behind a 105 face hold a convex blend of the cut
+!> block, which is not exact for a linear field.
 !>
 !> States. The convective flux of a face or piece takes the state of each side at its centroid, reconstructed with a
 !> limited gradient: on the cut block the least-squares gradient limited by Barth and Jespersen (Cut_Limit_Gradient), on the
@@ -83,13 +88,16 @@ contains
     real(R8) :: N(3,8), V
     integer  :: c, g, a1, a2, a3
 
-    g = domain % blk(b) % cut_group(i,j,k)
+    g = 0
+    if ( allocated(domain % blk(b) % cut_group) ) g = domain % blk(b) % cut_group(i,j,k)
     if ( g > 0 ) then
       x = domain % cut % grp(g) % xc
       return
     end if
     c = 0
-    if ( allocated(domain % cut % blk(b) % cell) ) c = domain % cut % blk(b) % cell(i,j,k)
+    if ( allocated(domain % cut % blk) ) then
+      if ( allocated(domain % cut % blk(b) % cell) ) c = domain % cut % blk(b) % cell(i,j,k)
+    end if
     if ( c > 0 ) then
       x = domain % cut % cl(c) % xc
       return
@@ -116,11 +124,27 @@ contains
     type(MOSE_domain_type), intent(inout)      :: domain
     character(len=:), allocatable, intent(out) :: msg
     ! Local
-    integer :: b, i, j, k, n, ne, g, p, c, h(4), dm(3)
+    integer :: b, i, j, k, n, ne, g, p, c, h(4), dm(3), r
     logical, allocatable :: special(:,:,:), inband(:,:,:)
     integer, allocatable :: np_of(:)
+    type(MOSE_cut_map_type), allocatable :: rec_at(:,:)   ! (block, face): the boundary record of each cell of the face
 
     msg = ''
+
+    ! the boundary records, for the face ghosts of the stencils of the cut blocks
+    allocate ( rec_at(domain % nb, 6) )
+    if ( allocated(domain % bc) ) then
+      do r = 1, domain % nbound
+        associate ( rb => domain % bc(r) % b, rf => domain % bc(r) % f )
+          if ( rf < 1 .or. rf > 6 ) cycle
+          if ( .not. allocated(rec_at(rb, rf) % at) ) then
+            dm = domain % blk(rb) % dim
+            allocate ( rec_at(rb, rf) % at(dm(1), dm(2), dm(3)), source = 0 )
+          end if
+          rec_at(rb, rf) % at(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k) = r
+        end associate
+      end do
+    end if
 
     ! ---- the cut blocks: cells within one cell of a cut cell, a retired cell or a group, not retired
     do b = 1, domain % nb
@@ -168,8 +192,10 @@ contains
           end do
         end do
       end do
+      ! a group takes one entry for its two cells
+      domain % cut % blk(b) % band = domain % cut % blk(b) % band(1:ne)
       do n = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % band(n) )
+        call Stencil ( b, domain % cut % blk(b) % band(n), .true. )
         if ( len(msg) > 0 ) return
         call Targets ( b, domain % cut % blk(b) % band(n) )
       end do
@@ -203,7 +229,7 @@ contains
         end do
       end do
       do c = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % own(c) )
+        call Stencil ( b, domain % cut % blk(b) % own(c), .false. )
         if ( len(msg) > 0 ) return
       end do
       ! the centroids of the pieces of each cell
@@ -230,14 +256,15 @@ contains
 
   contains
 
-    !> Position, stencil and weights of the entry e of block b
-    subroutine Stencil ( bb, e )
+    !> Position, stencil and weights of the entry e of block b; ghosts: the face ghosts may be in it
+    subroutine Stencil ( bb, e, ghosts )
       integer, intent(in) :: bb
       type(MOSE_cut_band_type), intent(inout) :: e
-      integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3)
+      logical, intent(in) :: ghosts
+      integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3), nout, keep
       integer  :: cells(3, 26*2)
-      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr
-      logical  :: seen
+      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max
+      logical  :: seen, ok
 
       dmb = domain % blk(bb) % dim
       e % xc = Cut_Cell_Position ( domain, bb, e % m(1,1), e % m(2,1), e % m(3,1) )
@@ -247,12 +274,20 @@ contains
           do a2 = -1, 1
             do a1 = -1, 1
               q = e % m(:,mm) + [a1, a2, a3]
-              if ( any(q < 1) .or. any(q > dmb) ) cycle
-              ! not a member of the cell itself
-              if ( any ( [( all(q == e % m(:,nn)), nn = 1, e % nm )] ) ) cycle
-              ! a member of a group stands for the group: its holder
-              gq = domain % blk(bb) % cut_group(q(1), q(2), q(3))
-              if ( gq > 0 ) q = domain % cut % grp(gq) % holder(2:4)
+              nout = count ( q < 1 .or. q > dmb )
+              if ( nout > 1 ) cycle
+              if ( nout == 1 ) then
+                ! a face ghost
+                if ( .not. ghosts ) cycle
+                call Face_Ghost ( bb, q, xg, ok )
+                if ( .not. ok ) cycle
+              else
+                ! not a member of the cell itself
+                if ( any ( [( all(q == e % m(:,nn)), nn = 1, e % nm )] ) ) cycle
+                ! a member of a group stands for the group: its holder
+                gq = domain % blk(bb) % cut_group(q(1), q(2), q(3))
+                if ( gq > 0 ) q = domain % cut % grp(gq) % holder(2:4)
+              end if
               seen = .false.
               do nn = 1, cnt
                 if ( all(cells(:,nn) == q) ) then
@@ -263,11 +298,28 @@ contains
               if ( seen ) cycle
               cnt = cnt + 1
               cells(:,cnt) = q
-              pos(:,cnt) = Cut_Cell_Position ( domain, bb, q(1), q(2), q(3) )
+              if ( nout == 1 ) then
+                pos(:,cnt) = xg
+              else
+                pos(:,cnt) = Cut_Cell_Position ( domain, bb, q(1), q(2), q(3) )
+              end if
             end do
           end do
         end do
       end do
+      ! no point at the position of the cell (a ghost copy of the cell where the image falls on it)
+      d2max = 0.0_R8
+      do nn = 1, cnt
+        d2max = max ( d2max, sum ( ( pos(:,nn) - e % xc )**2 ) )
+      end do
+      keep = 0
+      do nn = 1, cnt
+        if ( sum ( ( pos(:,nn) - e % xc )**2 ) <= 1.0e-18_R8 * d2max ) cycle
+        keep = keep + 1
+        cells(:,keep) = cells(:,nn)
+        pos(:,keep) = pos(:,nn)
+      end do
+      cnt = keep
       ! weighted least squares: minimise sum w_n (q_n - q_c - g . dx_n)^2, w_n = 1/|dx_n|^2
       A = 0.0_R8
       do nn = 1, cnt
@@ -293,6 +345,86 @@ contains
         e % w(:,nn) = matmul ( Ai, w * dx )
       end do
     end subroutine Stencil
+
+    !> Position xg of the face ghost q of block bb (one index outside the block), by the record of its face (see the head
+    !> of the module); ok false where it is not in a stencil
+    subroutine Face_Ghost ( bb, q, xg, ok )
+      use MOSE_Lib_Metrics, only: delthe
+      integer, intent(in)   :: bb, q(3)
+      real(R8), intent(out) :: xg(3)
+      logical, intent(out)  :: ok
+      integer  :: d, f, qc(3), fi(3), rr, src(3), fs, ds, fis(3), dmb(3)
+      real(R8) :: x1(3), xf(3), nrm(3), xs(3), xfs(3), cand(3,2), ang, sgn
+      integer  :: s
+
+      ok = .false.
+      xg = 0.0_R8
+      dmb = domain % blk(bb) % dim
+      d = maxloc ( merge ( 1, 0, q < 1 .or. q > dmb ), 1 )
+      qc = q
+      fi = q
+      if ( q(d) < 1 ) then
+        qc(d) = 1
+        f = 2 * d - 1
+        fi(d) = 0
+      else
+        qc(d) = dmb(d)
+        f = 2 * d
+        fi(d) = dmb(d)
+      end if
+      if ( .not. allocated(rec_at(bb, f) % at) ) return
+      rr = rec_at(bb, f) % at(qc(1), qc(2), qc(3))
+      if ( rr == 0 ) return
+      x1 = Cut_Cell_Position ( domain, bb, qc(1), qc(2), qc(3) )
+      xf = Face_Centre ( bb, d, fi )
+      nrm = domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % N
+      select case ( domain % bc(rr) % type )
+      case ( 0, 300 )
+        if ( domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % A <= 0.0_R8 ) return
+        xg = x1 - 2.0_R8 * dot_product ( x1 - xf, nrm ) * nrm
+        ok = .true.
+      case ( 101, 201 )
+        src = [domain % bc(rr) % is, domain % bc(rr) % js, domain % bc(rr) % ks]
+        fs = domain % bc(rr) % fs
+        ds = ( fs + 1 ) / 2
+        fis = src
+        if ( mod(fs, 2) == 1 ) fis(ds) = src(ds) - 1
+        xs = Cut_Cell_Position ( domain, domain % bc(rr) % bs, src(1), src(2), src(3) )
+        xfs = Face_Centre ( domain % bc(rr) % bs, ds, fis )
+        xg = xf + ( xs - xfs )
+        ok = .true.
+      case ( 200 )
+        ! a wedge one cell thick: the cell turned about the x axis by the wedge angle, to the side of the face
+        if ( d /= 3 .or. dmb(3) /= 1 ) return
+        sgn = merge ( -1.0_R8, 1.0_R8, f == 5 )
+        do s = 1, 2
+          ang = merge ( delthe, -delthe, s == 1 )
+          cand(:,s) = [ x1(1), x1(2) * cos(ang) - x1(3) * sin(ang), x1(2) * sin(ang) + x1(3) * cos(ang) ]
+        end do
+        if ( sgn * dot_product ( cand(:,1) - xf, nrm ) > 0.0_R8 ) then
+          xg = cand(:,1)
+        else
+          xg = cand(:,2)
+        end if
+        ok = .true.
+      end select
+    end subroutine Face_Ghost
+
+    !> The mean of the four nodes of the face of direction d at face index fi of block bb
+    function Face_Centre ( bb, d, fi ) result ( xf )
+      integer, intent(in) :: bb, d, fi(3)
+      real(R8) :: xf(3)
+      integer  :: t1(3), t2(3)
+      t1 = 0
+      t1(mod(d, 3) + 1) = 1
+      t2 = 0
+      t2(mod(d + 1, 3) + 1) = 1
+      associate ( nd => domain % blk(bb) % node )
+        xf = 0.25_R8 * ( nd(fi(1), fi(2), fi(3)) % c + nd(fi(1)-t1(1), fi(2)-t1(2), fi(3)-t1(3)) % c &
+                       + nd(fi(1)-t2(1), fi(2)-t2(2), fi(3)-t2(3)) % c &
+                       + nd(fi(1)-t1(1)-t2(1), fi(2)-t1(2)-t2(2), fi(3)-t1(3)-t2(3)) % c )
+      end associate
+    end function Face_Centre
 
     !> The points of a cell of the cut block where the fluxes take its state: the centroids of the open faces of its
     !> members (area not zero) and of their pieces

@@ -644,7 +644,7 @@ contains
         select case ( domain % bc(l) % type )
           case (301, 302)
             nwall = nwall + 1
-          case (0, 101, 102, 200, 201, 400, 407, 410, 501)
+          case (0, 101, 102, 105, 106, 200, 201, 400, 407, 410, 501)
             ! never reads the stationary flag
           case default
             write(msg,'(A,I0,A,I0,A,I0,A,I0,A,3(1X,I0),A)') '[ERROR] Rotating frame: stationary-face-', k, &

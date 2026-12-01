@@ -33,6 +33,7 @@ contains
     use MOSE_Lib_Multigrid,  only: Report_FAS_Fallbacks
     use MOSE_Lib_Ghost,      only: Report_Wall_Ghosts
     use MOSE_Lib_BC_Fluxes_Extrapolation, only: Report_400_Entering
+    use MOSE_Mod_Cut,        only: Cut_Summary
     use MOSE_Mod_Multirate,  only: mr_output_landed
     use IR_precision
     implicit none
@@ -156,6 +157,9 @@ contains
 
       ! Flux evaluations of 400 faces with gas entering, over the run (collective)
       call Report_400_Entering()
+
+      ! Cut-overlap mesh: the limited least-squares gradients over the run
+      call Cut_Summary ( simulation%domain(1) )
 
       ! Write output solution (collective — all ranks participate in gather)
       call Write_Solution ( simulation%domain(1), simulation%IOfield(1), solfile )

@@ -17,6 +17,7 @@ contains
   !  CONSERVATIVE NEWSTATE
   ! ===========================================================================
   subroutine Newstate_Conservative ( domain, irk )
+    use MOSE_Mod_Cut, only: Cut_Group_Residuals, Cut_Group_Smoothed
     use MOSE_Advanced_Types_m
     use MOSE_Config_Types_m, only: obj_time_scheme, obj_irs, obj_chemistry
     use MOSE_Global_m
@@ -37,6 +38,9 @@ contains
     real(R8) :: irs_beta, strangcoeff
     integer  :: irs_nsm
 
+    ! Cut-overlap mesh: the two members of a group take the sum of their residuals
+    if ( domain % cut % active ) call Cut_Group_Residuals ( domain )
+
     n_rk        = obj_time_scheme%n_RK
     irs_enabled = obj_irs%enabled
     irs_beta    = obj_irs%beta
@@ -52,6 +56,21 @@ contains
       ! PHASE 1: compute residuals only (no state update yet)
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            call Scale_Residual_Cons( domain%blk(b)%r(:,i,j,k),      &
+                                      domain%blk(b)%dtlocal(i,j,k),  &
+                                      domain%blk(b)%cut_uvol(i,j,k), strangcoeff )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)
@@ -65,10 +84,27 @@ contains
 
       ! PHASE 2: smooth residuals (serial across blocks by design)
       call Residual_Smoothing( domain, irs_beta, irs_nsm )
+      if ( domain % cut % active ) call Cut_Group_Smoothed ( domain )
 
       ! PHASE 3: update state after smoothing
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            call Update_State_Cons_IRS( domain%blk(b)%P(:,i,j,k),   &
+                                        domain%blk(b)%PO(:,i,j,k),  &
+                                        domain%blk(b)%r(:,i,j,k),   &
+                                        irk, n_rk, b, i, j, k, domain%fas_forcing )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)
@@ -86,6 +122,24 @@ contains
       ! No IRS: one pass – compute and update in same loop
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            call Compute_Cons_NoIRS( domain%blk(b)%P(:,i,j,k),    &
+                                     domain%blk(b)%PO(:,i,j,k),   &
+                                     domain%blk(b)%r(:,i,j,k),    &
+                                     domain%blk(b)%dtlocal(i,j,k),&
+                                     domain%blk(b)%cut_uvol(i,j,k),    &
+                                     irk, n_rk, b, i, j, k, strangcoeff, domain%fas_forcing )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)
@@ -182,6 +236,7 @@ contains
   !  PRIMITIVE NEWSTATE
   ! ===========================================================================
   subroutine Newstate_Primitive ( domain, irk )
+    use MOSE_Mod_Cut, only: Cut_Group_Residuals, Cut_Group_Smoothed
     use MOSE_Advanced_Types_m
     use MOSE_Config_Types_m, only: obj_time_scheme, obj_irs, obj_chemistry, obj_prec
     use MOSE_Global_m
@@ -201,6 +256,9 @@ contains
     real(R8) :: irs_beta, strangcoeff
     integer  :: irs_nsm
 
+    ! Cut-overlap mesh: the two members of a group take the sum of their residuals
+    if ( domain % cut % active ) call Cut_Group_Residuals ( domain )
+
     n_rk        = obj_time_scheme%n_RK
     irs_enabled = obj_irs%enabled
     irs_beta    = obj_irs%beta
@@ -216,10 +274,29 @@ contains
 
       ! PHASE 1: compute residuals only (no state update yet)
       call Residual_Smoothing( domain, irs_beta, irs_nsm )
+      if ( domain % cut % active ) call Cut_Group_Smoothed ( domain )
 
       ! PHASE 2: convert residual to primitive space only
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            call Compute_Prim_Residual( domain%blk(b)%P(:,i,j,k),    &
+                                        domain%blk(b)%r(:,i,j,k),    &
+                                        domain%blk(b)%dtlocal(i,j,k),&
+                                        domain%blk(b)%cut_uvol(i,j,k),    &
+                                        domain%blk(b)%Ur(i,j,k),     &
+                                        strangcoeff )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)
@@ -237,6 +314,23 @@ contains
       ! PHASE 3: apply RK update
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            domain%blk(b)%P(:,i,j,k) = RK_stage( irk, n_rk,                 &
+                                                 domain%blk(b)%P(:,i,j,k),  &
+                                                 domain%blk(b)%PO(:,i,j,k), &
+                                                 domain%blk(b)%r(:,i,j,k)   )
+            call Check_And_Fix_State( domain%blk(b)%P(:,i,j,k), b, i, j, k )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)
@@ -258,6 +352,25 @@ contains
 
       do b = 1, domain%nb
         if (.not. is_local_block(b)) cycle
+        if ( allocated ( domain%blk(b)%cut_class ) ) then
+          ! a block of a cut-overlap mesh: retired cells are not advanced (they are filled), the others divide
+          ! by their update volume (a group's, or the open part's)
+          !$omp do collapse(3) schedule(static) private(i,j,k)
+          do k = 1, domain%blk(b)%dim(3)
+          do j = 1, domain%blk(b)%dim(2)
+          do i = 1, domain%blk(b)%dim(1)
+            if ( domain%blk(b)%cut_class(i,j,k) == 2 ) cycle
+            call Compute_And_Update_Prim( domain%blk(b)%P(:,i,j,k),    &
+                                          domain%blk(b)%PO(:,i,j,k),   &
+                                          domain%blk(b)%r(:,i,j,k),    &
+                                          domain%blk(b)%dtlocal(i,j,k),&
+                                          domain%blk(b)%cut_uvol(i,j,k),    &
+                                          domain%blk(b)%Ur(i,j,k),     &
+                                          irk, n_rk, b, i, j, k, strangcoeff )
+          enddo; enddo; enddo
+          !$omp end do
+          cycle
+        end if
         !$omp do collapse(3) schedule(static) private(i,j,k)
         do k = 1, domain%blk(b)%dim(3)
         do j = 1, domain%blk(b)%dim(2)

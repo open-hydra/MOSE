@@ -29,6 +29,7 @@ contains
     use MOSE_Lib_BC_Fluxes_GSI_Reactions
     use MOSE_Lib_BC_Fluxes_GSI_Char_Pyrolysis
     use MOSE_Lib_BC_Fluxes_GSI_SRM
+    use MOSE_Mod_Cut, only: Cut_Piece_Fluxes, Cut_Piece_Residual_H, Cut_Piece_Residual_G
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
@@ -43,6 +44,7 @@ contains
     real(R8) :: Tw_surface                           ! GSI walls: wall temperature for the inert fallback
     real(R8) :: Sc, Sct, Prt, Prl
     real(R8) :: dR(nprim)                            ! Share of a face in the residual of its cell
+    logical  :: cut                                  ! a cut-overlap mesh
 
     RSM = obj_rans%RSM
     open_stress = model == 2 .and. ( obj_rans%RSM .or. obj_rans%k_energy_coupling )
@@ -54,6 +56,10 @@ contains
 
     ! Connection faces (101, 201): one flux per face, for the two cells
     call Connection_Fluxes ( domain, Sc, Sct, Prt, Prl, soot_enabled )
+
+    ! Cut-overlap mesh: one flux per piece (the part of a 105 face of an owner inside a cut cell), for the two cells
+    cut = domain % cut % active
+    if ( cut ) call Cut_Piece_Fluxes ( domain )
 
     ! Manifolds (501): the state the faces of each group take at this stage, from the cells of its faces on every rank
     call Manifold_Gather ( domain )
@@ -86,6 +92,13 @@ contains
           Jm = domain % bc(i) % j
           Km = domain % bc(i) % k
           Fm = domain % bc(i) % f
+          ! a retired cell of a cut-overlap mesh: no boundary flux (it is filled, not advanced), and none in the sums of
+          ! the records
+          if ( cut ) then
+            if ( allocated ( domain % blk(Bm) % cut_class ) ) then
+              if ( domain % blk(Bm) % cut_class(Im,Jm,Km) == 2 ) cycle
+            end if
+          end if
           select case ( domain % bc(i) % type )
 
             case (103,104) ! multi-Solver coupling (104 = with chimera)
@@ -105,6 +118,11 @@ contains
                                           Sc, Sct, Prt, Prl, soot_enabled, dR )
                 domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + dR
               end if
+
+            case (105) ! cut-overlap, a face of the owner: the fluxes of its pieces
+              domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + Cut_Piece_Residual_H ( domain, i, 1 )
+
+            case (106) ! cut-overlap, a face of the cut block inside the owner: no flux
 
             case (200) ! periodic
               call BC_Rotational_Periodic_Eul ( Im, Jm, Km, Fm, domain % blk(Bm) )
@@ -380,6 +398,9 @@ contains
 
       enddo faces
     enddo blocks
+
+    ! Cut-overlap mesh: the cut cells take the opposite of the fluxes of their pieces
+    if ( cut ) call Cut_Piece_Residual_G ( domain, 1 )
 
     ! The lines of the gas entering through 400 faces at this stage, before the source terms and the update of the cells
     ! (after the implicit barrier of the last loop above: the loops over the records have no nowait)

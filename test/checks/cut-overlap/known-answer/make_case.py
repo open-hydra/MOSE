@@ -6,7 +6,7 @@ of a cell of G, its open faces and the pieces (the part of a boundary face of H 
 intervals. The script writes, as the preprocessor writes them:
   INPUT/ic.tec   the two blocks (nodes; a uniform state, which the check replaces);
   INPUT/bc.txt   the faces of G extrapolated (400), those of H cut-overlap (105), each ghost cell of H with one donor, the
-                 cell of G that contains its centre (a group by its holder), weight 1;
+                 cell of G that contains its centre, or the nearest one (a group by its holder), weight 1;
   INPUT/cut.txt  CUT 1, the pair, the cells of G that are cut or retired and the partners of the groups, the faces of the
                  cut cells whose open part is not the whole face (those next to a retired cell closed), the pieces and the
                  retired cells with their eight donors of H, trilinear in the centres of the cells of H;
@@ -26,7 +26,15 @@ Usage (from the folder that receives INPUT/):  python3 -B make_case.py [options]
   --pair I J K I2 J2 K2 cut.txt puts the two cells in one group of their own (repeatable)
   --group-ids FIRST STEP  the group ids of cut.txt are FIRST, FIRST + STEP, ... (default 1 1), as in a file that holds
                         part of the groups of a mesh numbered over the whole mesh
-The options but --box and --group-ids write files the preprocessor does not write: inputs of the checks of the reader.
+  --bc CODE             the code of the faces of G (default 400; 300 closes the box with slip walls)
+  --cells NG NH         the cells of G and of H per side (default 8 5)
+  --state NAME          the state of ic.tec, at the position of each cell (default uniform): uniform (rest), oblique
+                        (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform flow and
+                        pressure), contact-z (rho = 1.3 + 0.5 z, a uniform flow along z and pressure), bump (a smooth
+                        bump of density and pressure at rest about the centre of the box),
+                        jump (rho 1.2 below x = 0.5, 0.12 above, a uniform flow along x and pressure)
+The options but --box, --group-ids, --bc, --state and --cells write files the preprocessor does not write: inputs of the
+checks of the reader.
 """
 import argparse
 import itertools
@@ -38,12 +46,15 @@ _ap.add_argument("--box", nargs=2, type=float, default=[0.3, 0.7])
 _ap.add_argument("--scale-open", nargs=4, action="append", default=[])
 _ap.add_argument("--pair", nargs=6, type=int, action="append", default=[])
 _ap.add_argument("--group-ids", nargs=2, type=int, default=[1, 1])
+_ap.add_argument("--bc", type=int, default=400)
+_ap.add_argument("--cells", nargs=2, type=int, default=[8, 5])
+_ap.add_argument("--state", default="uniform", choices=["uniform", "oblique", "contact", "contact-z", "bump", "jump"])
 ARGS = _ap.parse_args()
 SCALE = {(int(i) - 1, int(j) - 1, int(k) - 1): float(s) for i, j, k, s in ARGS.scale_open}
 
-N = 8                     # cells of G per side
+N = ARGS.cells[0]         # cells of G per side
 LO, HI = ARGS.box         # the box of H
-NH = 5                    # cells of H per side
+NH = ARGS.cells[1]        # cells of H per side
 SMALL = 0.5 - 1.0e-12     # a cut cell below this open fraction is small
 HG = 1.0 / N
 HH = (HI - LO) / NH
@@ -235,6 +246,22 @@ def trilinear_h(x):
     return out
 
 
+def state(x):
+    """rho, u, v, w, p of --state at the point x"""
+    if ARGS.state == "oblique":
+        return [RHO, 60.0, 40.0, 20.0, P]
+    if ARGS.state == "contact":
+        return [1.3 + 1.1 * x[0] - 0.7 * x[1] + 0.5 * x[2], 60.0, 30.0, 15.0, P]
+    if ARGS.state == "contact-z":
+        return [1.3 + 0.5 * x[2], 0.0, 0.0, 40.0, P]
+    if ARGS.state == "bump":
+        f = 0.2 * math.exp(-sum((x[d] - 0.5) ** 2 for d in range(3)) / 0.15 ** 2)
+        return [RHO * (1.0 + f), 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
+    if ARGS.state == "jump":
+        return [RHO if x[0] < 0.5 else 0.1 * RHO, 60.0, 0.0, 0.0, P]
+    return [RHO, 0.0, 0.0, 0.0, P]
+
+
 def write_tec(path):
     blocks = [(N, gnode), (NH, hnode)]
     with open(path, "w") as f:
@@ -245,8 +272,13 @@ def write_tec(path):
             for axis in range(3):
                 f.write("".join(f" {node((i, j, k)[axis]):.17E}\n"
                                 for k in range(n + 1) for j in range(n + 1) for i in range(n + 1)))
-            for v in (RHO, 0.0, 0.0, 0.0, P):
-                f.write(f" {v:.17E}\n" * (n ** 3))
+            if ARGS.state == "uniform":
+                for v in (RHO, 0.0, 0.0, 0.0, P):
+                    f.write(f" {v:.17E}\n" * (n ** 3))
+                continue
+            vals = [state(position(b, (i, j, k))) for k in range(n) for j in range(n) for i in range(n)]
+            for q in range(5):
+                f.write("".join(f" {s[q]:.17E}\n" for s in vals))
 
 
 def rec(b, i, j, k, face, t):
@@ -265,7 +297,7 @@ def write_bc(path):
     rows = []
     for face in range(1, 7):
         for (i, j, k) in face_cells(N, face):
-            rows.append(rec(1, i, j, k, face, 400))
+            rows.append(rec(1, i, j, k, face, ARGS.bc))
     for face in range(1, 7):
         d = (face - 1) // 2
         sgn = -1.0 if face % 2 == 1 else 1.0
@@ -275,7 +307,7 @@ def write_bc(path):
             for layer in (1, 2):
                 x = [hcentre(i - 1), hcentre(j - 1), hcentre(k - 1)]
                 x[d] += sgn * layer * HH
-                g = tuple(min(N - 1, int(math.floor(x[e] / HG))) for e in range(3))
+                g = tuple(min(N - 1, max(0, int(math.floor(x[e] / HG)))) for e in range(3))
                 assert cells[g]['cls'] != 2
                 h = holder(g)
                 rows.append(f"{1:8d}{h[0] + 1:8d}{h[1] + 1:8d}{h[2] + 1:8d}{1.0:24.16E}\n")

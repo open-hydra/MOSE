@@ -18,12 +18,16 @@ contains
     use MOSE_Mod_MPI, only: is_local_block, mpi_allreduce_min_r8
     use MOSE_Mod_Timers, only: timer_sync_begin, timer_sync_end
     use MOSE_Lib_Metrics, only: delthe
+    use MOSE_Mod_Cut, only: Cut_Cell_dt
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     real(R8), intent(in) :: cfl, vnn
     integer, intent(in)  :: rampa_iter
     ! Local
     integer  :: i, j, k, b
+    integer  :: ncut, ecut                  ! cut-overlap mesh: a cell of the step of the cut, its entry in band
+    integer  :: mcut(3,2)                   ! its members
+    logical  :: cut_dt                      ! a block of a cut-overlap mesh
     real(R8) :: dtcell, dtglobal, dtglobal_mpi, dstiff
     real(R8) :: rc, er(3), cen(3)
     logical  :: explicit_sources, wedge
@@ -45,11 +49,17 @@ contains
 
     do b = 1, domain % nb ! loop over blocks
       if (.not. is_local_block(b)) cycle
+      ! A block of a cut-overlap mesh: its retired cells, its cut cells and the members of its groups take no step of
+      ! their own here (Cut_Cell_dt below)
+      cut_dt = allocated ( domain % blk(b) % cut_class )
       !$omp parallel
       !$omp do collapse(3) private ( dtcell, dstiff, rc, er, cen ), reduction ( min : dtglobal )
       do k = 1, domain % blk(b) % dim(3)
       do j = 1, domain % blk(b) % dim(2)
       do i = 1, domain % blk(b) % dim(1)
+        if ( cut_dt ) then
+          if ( domain % blk(b) % cut_class(i,j,k) /= 0 .or. domain % blk(b) % cut_group(i,j,k) /= 0 ) cycle
+        end if
         
         dstiff = 0d0
         if ( explicit_sources ) dstiff = RANS_Stiffness_Bound ( domain%blk(b)%P(nt:nt+nRANS-1,i,j,k), &
@@ -89,6 +99,21 @@ contains
         dtglobal = min ( dtcell, dtglobal )
 
       enddo; enddo; enddo
+      ! Cut-overlap mesh: the step of a group (both members) or of a cut cell, from its open faces and pieces
+      if ( cut_dt ) then
+        if ( allocated ( domain % cut % blk(b) % dtc ) ) then
+          !$omp do private ( ncut, ecut, mcut, dtcell ), reduction ( min : dtglobal )
+          do ncut = 1, size(domain % cut % blk(b) % dtc)
+            ecut = domain % cut % blk(b) % dtc(ncut)
+            dtcell = Cut_Cell_dt ( domain, b, ecut, cfl )
+            if ( domain%iter < rampa_iter ) dtcell = dtcell * domain%iter / rampa_iter
+            mcut = domain % cut % blk(b) % band(ecut) % m
+            domain % blk(b) % dtlocal(mcut(1,1), mcut(2,1), mcut(3,1)) = dtcell
+            if ( domain % cut % blk(b) % band(ecut) % nm == 2 ) domain % blk(b) % dtlocal(mcut(1,2), mcut(2,2), mcut(3,2)) = dtcell
+            dtglobal = min ( dtcell, dtglobal )
+          enddo
+        end if
+      end if
       !$omp end parallel
     enddo ! end of loop over blocks
 
