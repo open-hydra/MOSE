@@ -257,6 +257,9 @@ module MOSE_Advanced_Types_m
     integer, allocatable :: pc_cell_first(:), pc_cell_count(:), pc_cell(:)
     type(MOSE_cut_retired_type), allocatable :: ret(:)          ! RETIRED
     type(MOSE_cut_block_type),   allocatable :: blk(:)
+    ! The boundary records whose ghost cells are filled after the retired cells: those on a retired cell and those whose
+    ! fill reads one (MOSE_Mod_Cut: Mark_Late_Records)
+    logical, allocatable :: late(:)
   end type MOSE_cut_type
 
   type :: MOSE_domain_type

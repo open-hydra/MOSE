@@ -74,12 +74,12 @@ contains
 
     ! Process LOCAL BC entries while MPI communication is in flight
     ! Uses pre-filtered local_bc_idx to avoid scanning all nbound entries
-    ! (the records of the retired cells of a cut-overlap mesh: after the retired cells, below)
+    ! (the records of a cut-overlap mesh on a retired cell or whose fill reads one: after the retired cells, below)
     !$omp do schedule (dynamic, 64) private(ii, i)
     do ii = 1, domain % n_local_bc
       i  = domain % local_bc_idx(ii)
       if ( domain % cut % active ) then
-        if ( Retired_Record ( domain, i ) ) cycle
+        if ( domain % cut % late(i) ) cycle
       end if
       call Ghost_Local_Record ( domain, i )
     enddo
@@ -168,12 +168,13 @@ contains
       do i = 1, size ( domain % cut % ret )
         call Fill_Retired ( domain % nb, domain % blk, domain % cut % ret(i) )
       enddo
-      ! The ghost cells of the boundary faces of the retired cells (a wall, a wedge or an extrapolated face of the cut
-      ! block), from the cells just filled
+      ! The ghost cells of the boundary faces whose fill takes a retired cell (on a retired cell: a wall, a wedge or an
+      ! extrapolated face of the cut block; beside one: the second cell of a wall, the source one layer deep of a
+      ! connection; MOSE_Mod_Cut: Mark_Late_Records), from the cells just filled
       !$omp do schedule (dynamic, 64) private(ii, i)
       do ii = 1, domain % n_local_bc
         i  = domain % local_bc_idx(ii)
-        if ( Retired_Record ( domain, i ) ) call Ghost_Local_Record ( domain, i )
+        if ( domain % cut % late(i) ) call Ghost_Local_Record ( domain, i )
       enddo
     end if
 
@@ -424,20 +425,6 @@ contains
   end subroutine Ghost_ZG_Extrapolate
 
 
-  !> Boundary record i lies on a retired cell of a cut-overlap mesh and its ghost cells take the state of that cell
-  !> (every type but the mapped inlet 410, whose ghost cells come from its table)
-  logical function Retired_Record ( domain, i )
-    implicit none
-    type(MOSE_domain_type), intent(in) :: domain
-    integer, intent(in)                :: i
-
-    associate ( r => domain % bc(i) )
-      Retired_Record = domain % blk(r % b) % cut_class(r % i, r % j, r % k) == 2 .and. r % type /= 410
-    end associate
-
-  end function Retired_Record
-
-
   !> The ghost cells of boundary record i that take no chimera or cut-overlap donor and no other rank: connections within
   !> the rank, the axis, symmetry, the mapped inlet, extrapolation, walls, the grain
   subroutine Ghost_Local_Record ( domain, i )
@@ -553,8 +540,21 @@ contains
     Kg2 = Km - guide(Fm,3)*2
           
     ! RIEMPIMPENTO GHOST CON VARIABILI CONSERVATE
-    call co_rotot_Rtot ( blk(Bm) % P (1:nsc,im,jm,km), rho, Rgas )
-    temperature = EOS( blk(Bm) % P (np,im,jm,km), rho, Rgas)
+    ! The temperature that starts the iteration of cons2prim: that of the record's cell; on a 106 face of a cut block,
+    ! whose cell may be retired (its previous fill), that of the donor of the largest weight of the layer, so that the
+    ! fill is a function of the donors alone
+    if ( bc % type == 106 ) then
+      c = maxloc ( bc % volume_fraction(1:bc % ni(1)), dim = 1 )
+      Bs = bc % donorID(c,1)
+      Is = bc % donorID(c,2)
+      Js = bc % donorID(c,3)
+      Ks = bc % donorID(c,4)
+      call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
+      temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
+    else
+      call co_rotot_Rtot ( blk(Bm) % P (1:nsc,im,jm,km), rho, Rgas )
+      temperature = EOS( blk(Bm) % P (np,im,jm,km), rho, Rgas)
+    end if
     ! First row of ghost cell coordinates
     consg = 0.d0
     do c = 1, bc % ni(1)
@@ -572,6 +572,15 @@ contains
     bc % Pg (:,1) = blk(Bm) % P (:, Ig,Jg,Kg)
 
     ! Second row of ghost cell coordinates
+    if ( bc % type == 106 ) then
+      c = bc % ni(1) + maxloc ( bc % volume_fraction(bc % ni(1)+1:sum ( bc % ni )), dim = 1 )
+      Bs = bc % donorID(c,1)
+      Is = bc % donorID(c,2)
+      Js = bc % donorID(c,3)
+      Ks = bc % donorID(c,4)
+      call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
+      temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
+    end if
     consg = 0.d0
     do c = bc % ni(1)+1, sum ( bc % ni )
       Bs = bc % donorID(c,1)

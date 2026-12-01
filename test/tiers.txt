@@ -28,7 +28,6 @@ Einfeldt91                   light   2.0
 GSIAblator                   light   -
 GSIBradley                   light   -
 FlatPlateTMR.Reference       light   1.3
-InputChecks.CutOverlap       light   -
 InputChecks.DecompositionMap light   2.3
 InputChecks.IRSTimeAccurate  light   0.3
 InputChecks.LimiterDefaults  light   0.2
@@ -52,7 +51,6 @@ PrecTransform                light   0.0
 QCR2000Stress                light   0.0
 ReflectivePressure           light   0.0
 RemoteBlocks                 light   0.0
-Restart                      light   1.6
 Restart.Counters             light   4.2
 RiemannSmoke                 light   1.7
 ShuOsher                     light   0.4
@@ -73,6 +71,7 @@ FlatPlateTMR.SA              medium  19
 FlatPlateTMR.SSGLRR          medium  26
 FlatPlateTMR.SST             medium  23
 FlatPlateTMR.Wilcox2006      medium  20
+InputChecks.CutOverlap       medium  -
 InputChecks.ExitCodes        medium  13
 InputChecks.RuntimeInput     medium  24
 IsentropicVortex             medium  60
@@ -111,6 +110,7 @@ PlanarNozzleGrids            medium  38
 PointImplicitSteady          medium  26
 Preconditioning              medium  36
 RSMDecay                     medium  31
+Restart                      medium  -
 TimeIntegration.LocalTimeStep medium  5.1
 TimeIntegration.MultigridChecks medium  -
 TimeIntegration.MultigridStart medium  -

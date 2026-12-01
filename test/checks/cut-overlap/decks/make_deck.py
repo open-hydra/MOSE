@@ -22,10 +22,13 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
            of open fraction 1e-6), its other faces at node planes plus h_G / 2
   D        wedge of 5 degrees, one cell thick: G x in [0, 1], r in [0.2, 0.7] (20 r x 10 r cells), H x in [0.3, 0.8],
            r in [0.35, 0.6]
-  B        G the box [0, 0.6] x [0, 1]^2, H from x = 0.3 + 0.2 y + 0.1 z to 1; walls y, z = 0, 1 common to both
+  B        the box [0, 0.6] x [0, 1]^2 (block 1, the owner: its cells are the finer) and the block from
+           x = 0.3 + 0.2 y + 0.1 z to 1 (block 2, the cut block); walls y, z = 0, 1 common to both; the cut block's
+           sheared face lies inside the owner (its 106 faces)
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
 faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, G1: the cube periodic in x, y and z),
-  steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls)
+  steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls); B's
+  walls and its faces x = 0, 1: symmetry or extrapolation (400)
 states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
@@ -155,7 +158,7 @@ def geometry(name, r, faces):
     if name == 'B':
         G = box_block([rnd(0.6 * N), N, N], [0.0, 0.0, 0.0], [0.6, 1.0, 1.0], (0.0, 0.0, 0.0))
         H = sheared_block([rnd(0.7 * N * 0.8), rnd(N * 0.8), rnd(N * 0.8)], 0.3, [0.7, 1.0, 1.0], [0.2, 0.1])
-        wall = {f: 'symmetry' for f in range(1, 7)}
+        wall = {f: faces if faces == 'extrapolation' else 'symmetry' for f in range(1, 7)}
         f1, f2 = dict(wall), dict(wall)
         f1[2], f2[1] = 'chimera-cut', 'chimera-cut'
         return [G, H], {1: f1, 2: f2}, {}
