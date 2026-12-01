@@ -45,6 +45,7 @@ Multirate.Trace              light   0.4
 MusclFaceBounds              light   0.3
 NumericsSmoke                light   1.6
 OpenMPEquiv                  light   1.2
+OutputFiles.CutClass         light   -
 OutputFiles.ProbePosition    light   0.1
 OutputFiles.VtkNames         light   0.4
 OutputFiles.VtkRawFormat     light   0.2

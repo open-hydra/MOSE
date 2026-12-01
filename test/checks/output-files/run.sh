@@ -13,13 +13,14 @@
 #    VtkRawFormat (vtk-raw-format): vtk raw solutions as raw appended data
 #    WallOutputResidual (wall-output-residual): wall output and residual
 #    ProbePosition (probe-position): probes given by position
+#    CutClass (cut-class): cut_class in the solution of a cut-overlap mesh
 #  ./run.sh runs every part; ./run.sh <part> ... runs those parts only.
 #===============================================================================
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PARTS=(wall-output vtk-names vtk-raw-format wall-output-residual probe-position)
+PARTS=(wall-output vtk-names vtk-raw-format wall-output-residual probe-position cut-class)
 if [[ $# -gt 0 ]]; then
   PARTS=("$@")
 fi

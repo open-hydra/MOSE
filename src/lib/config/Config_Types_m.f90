@@ -74,6 +74,7 @@ module MOSE_Config_Types_m
     ! Useful variables
     character(len=llen)  :: nameinit  ! Initial file name
     logical              :: write_thermo, write_transport, write_composition
+    logical              :: write_cut_class = .false.   ! cut-overlap mesh: the class of each cell, last
     character(len=hlen)  :: Ovarnames, ORANSname
     integer              :: Onvar
     real(R8)             :: IOtime

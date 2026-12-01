@@ -214,7 +214,7 @@ contains
     call Setup_Probes ( simulation%domain(1), obj_sim_param%newrun )
  
     ! Solution setup
-    call Setup_Output_Solution ( simulation%IOfield )
+    call Setup_Output_Solution ( simulation%IOfield, cut = simulation%domain(1)%cut%active )
 
     ! Initialize the wall files, one per multigrid level (wall, wall-level<n>)
     allocate ( IOwall(obj_multigrid%MGL) )

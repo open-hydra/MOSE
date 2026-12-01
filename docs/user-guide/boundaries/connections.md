@@ -47,7 +47,9 @@ the update keeps that sum: the totals of mass, momentum and energy change by the
 to round-off. The primitive updates (`prim`, `prec`) and, in steady runs, the step of each cell and the residual
 smoothing (`irs`) change the totals as they do on a mesh without a cut; a converged steady solution is conservative. A
 group or a cut cell takes the time step of its open faces and pieces. At the end of the run MOSE writes the line
-`Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`.
+`Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`. The solution files end with `cut_class`,
+the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
+file of a steady run both members of a group show the residual of the group.
 
 This version runs a cut-overlap mesh with the Euler equations (`equations = euler`), one grid level and one MPI process
 (OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed) and without a rotating frame

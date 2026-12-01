@@ -417,6 +417,10 @@ mose_test(OutputFiles.WallOutputResidual
     DIR checks/output-files/wall-output-residual
     KIND invariant  LABELS implementation 2D
     DESC "wall output does not change the residual")
+mose_test(OutputFiles.CutClass
+    DIR checks/output-files/cut-class
+    KIND contract  LABELS implementation 3D
+    DESC "cut_class ends the solution of a cut-overlap mesh with the class of cut.txt, absent without a cut")
 mose_test(OutputFiles.ProbePosition
     DIR checks/output-files/probe-position
     KIND exact  LABELS implementation 2D
