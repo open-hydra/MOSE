@@ -538,6 +538,11 @@ mose_test(Cut.Steady
     DIR checks/cut-overlap/steady
     KIND invariant  LABELS numerics 3D
     DESC "steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor")
+mose_test(Cut.Publics
+    DIR checks/cut-overlap/publics
+    KIND unit  LABELS numerics unit 3D
+    ENV "MOSE_CUT_CHECK_BIN=$<TARGET_FILE:cut_known_answer_check>"
+    DESC "cut-overlap publics of MOSE_Lib_Cut: Cut_Holder and Cut_Group_Volume of every cell against the cut file")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D

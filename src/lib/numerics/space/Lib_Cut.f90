@@ -35,6 +35,7 @@ module MOSE_Lib_Cut
   public :: Cell_Centroid24, Cut_Cell_Position, Cut_Face, Setup_Cut_Band, Cut_LS_Gradient, Cut_Limit_Gradient
   public :: Cut_Owner_Gradient, Cut_Reconstruct
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
+  public :: Cut_Holder, Cut_Group_Volume
 
   ! The corners of the six faces of a cell, each in a cyclic order that turns the same way about the outward normal, as
   ! node numbers of Compute_Metric_Tensor, 1 + 4 a + 2 b + c at the corner (a, b, c) along (i, j, k): i-, i+, j-, j+, k-, k+
@@ -633,6 +634,67 @@ contains
     g = beta * g
 
   end subroutine Cut_Owner_Gradient
+
+
+  !> The cell (hb, hi, hj, hk) that holds the state of the cell (b, i, j, k), for a coupling that reads and writes one cell
+  !> per group: the holder of its group (of the two members, the one of lowest (k, j, i)) for a member of a group; the
+  !> cell itself for any other cell, and on a mesh without a cut file; hb = hi = hj = hk = 0 for a retired cell, which
+  !> holds no state of its own (it takes the owner's).
+  pure subroutine Cut_Holder ( domain, b, i, j, k, hb, hi, hj, hk )
+    use MOSE_Advanced_Types_m, only: MOSE_domain_type
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: b, i, j, k
+    integer, intent(out)               :: hb, hi, hj, hk
+    ! Local
+    integer :: g
+
+    hb = b
+    hi = i
+    hj = j
+    hk = k
+    if ( .not. allocated ( domain % blk(b) % cut_class ) ) return
+    if ( domain % blk(b) % cut_class(i, j, k) == 2 ) then
+      hb = 0
+      hi = 0
+      hj = 0
+      hk = 0
+      return
+    end if
+    g = domain % blk(b) % cut_group(i, j, k)
+    if ( g > 0 ) then
+      hb = domain % cut % grp(g) % holder(1)
+      hi = domain % cut % grp(g) % holder(2)
+      hj = domain % cut % grp(g) % holder(3)
+      hk = domain % cut % grp(g) % holder(4)
+    end if
+
+  end subroutine Cut_Holder
+
+
+  !> The volume the update of the cell (b, i, j, k) divides by: for a member of a group, the volume of the group (the open
+  !> volume of its cut cell plus the volume of the other member); for a cut cell in no group, its open volume; for any
+  !> other cell, and on a mesh without a cut file, the volume of the cell. A retired cell, which is not updated: the
+  !> volume of the cell.
+  pure function Cut_Group_Volume ( domain, b, i, j, k ) result ( v )
+    use MOSE_Advanced_Types_m, only: MOSE_domain_type
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: b, i, j, k
+    real(R8)                           :: v
+    ! Local
+    integer :: g
+
+    v = domain % blk(b) % vol(i, j, k)
+    if ( .not. allocated ( domain % blk(b) % cut_class ) ) return
+    g = domain % blk(b) % cut_group(i, j, k)
+    if ( g > 0 ) then
+      v = domain % cut % grp(g) % vol
+    else if ( domain % blk(b) % cut_class(i, j, k) == 1 ) then
+      v = domain % cut % cl(domain % cut % blk(b) % cell(i, j, k)) % vol
+    end if
+
+  end function Cut_Group_Volume
 
 
   !> The state of a cell at the point xt: its value q at its position xc plus its gradient g (Cut_Limit_Gradient or

@@ -421,6 +421,20 @@ MOSE_simulation_type
 | `R` | `(ncons, ni, nj, nk)` | Residual (flux accumulator) |
 | `dtlocal` | `(ni, nj, nk)` | Local time step per cell |
 
+### Cut-overlap meshes: what a coupling takes
+
+On a mesh with a cut file ([Cut-overlap](../user-guide/boundaries/connections.md#cut-overlap-105-106)) a coupling reads
+and writes one cell per group, its holder, and nothing at a retired cell. Module `MOSE_Lib_Cut` gives it:
+
+| Name | What |
+|------|------|
+| `domain%cut%active` | true once the cut file is read and checked; a run with it has one grid level and one MPI process |
+| `blk(b)%cut_class(i, j, k)` | `0` active, `1` cut, `2` retired (allocated on a mesh with a cut file only) |
+| `Cut_Holder(domain, b, i, j, k, hb, hi, hj, hk)` | the cell that holds the state: the member of lowest (k, j, i) of a group, the cell itself otherwise; `hb = 0` for a retired cell |
+| `Cut_Group_Volume(domain, b, i, j, k)` | the volume the update divides by: of the group, the open volume of a cut cell in no group, the cell's volume otherwise |
+
+Without a cut file `Cut_Holder` gives the cell itself and `Cut_Group_Volume` its volume. Test `Cut.Publics`.
+
 ---
 
 ## Build System
