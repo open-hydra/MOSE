@@ -25,6 +25,7 @@ Cut.CellCentroid             light   -
 Cut.Connections              light   -
 Cut.KnownAnswer              light   -
 Cut.FileChecks               light   -
+Cut.FillOrder                light   0.7
 Cut.Publics                  light   -
 Einfeldt91                   light   2.0
 GSIAblator                   light   -
