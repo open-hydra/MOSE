@@ -16,6 +16,7 @@ gates' `run.sh`.
 | `A0e1e-6` | 1, 2 | extrapolation, symmetry | a layer of cut cells open by 1e-6 |
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
 | `B` | 1 | symmetry, steady, extrapolation | common walls and a sheared face of the cut block, its `106` faces |
+| `T` | 1 | extrapolation | a plane one cell thick (t = 1e-3 h) 1e4 from the origin along x |
 | `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
 
 Provenance: ATLAS `50dcb4d` (branch `feat/cut-overlap-4-tools`; its BCB is byte-identical to that of `a7f2124`), built

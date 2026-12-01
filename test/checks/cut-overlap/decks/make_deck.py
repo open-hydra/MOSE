@@ -25,6 +25,9 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
   B        the box [0, 0.6] x [0, 1]^2 (block 1, the owner: its cells are the finer) and the block from
            x = 0.3 + 0.2 y + 0.1 z to 1 (block 2, the cut block); walls y, z = 0, 1 common to both; the cut block's
            sheared face lies inside the owner (its 106 faces)
+  T        a plane one cell thick, t = 1e-3 h, 1e4 from the origin along x: G the unit square [1e4, 1e4 + 1] x [0, 1],
+           H the box of 0.5 x 0.4 of A20 in the plane (cells 0.8 h) rotated by 20 degrees about z; ATLAS writes the
+           faces across the thickness as 0 (zero gradient)
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
 faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, G1: the cube periodic in x, y and z),
   steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls); B's
@@ -159,6 +162,17 @@ def geometry(name, r, faces):
         G = wedge_block([20 * r, 10 * r, 1], 0.0, 1.0, 0.2, 0.5, dth)
         H = wedge_block([rnd(12.5 * r), rnd(6.25 * r), 1], 0.3, 0.5, 0.35, 0.25, dth)
         return [G, H], {1: {f: faces for f in range(1, 5)}, 2: {f: 'chimera-cut' for f in range(1, 5)}}, {}
+    if name == 'T':
+        X0, t = 1.0e4, 1.0e-3 * h
+        G = box_block([N, N, 1], [X0, 0.0, 0.0], [1.0, 1.0, t], (0.0, 0.0, 0.0))
+        hH = 0.8 * h
+        nH = [max(2, rnd(0.5 / hH)), max(2, rnd(0.4 / hH)), 1]
+        L = [nH[0] * hH, nH[1] * hH, t]
+        c = [X0 + 0.5137, 0.4871, 0.5 * t]
+        H = box_block(nH, [c[a] - L[a] / 2.0 for a in range(3)], L, (0.0, 0.0, 20.0), c)
+        f1 = {f: faces for f in range(1, 5)}
+        f2 = {f: 'chimera-cut' for f in range(1, 5)}
+        return [G, H], {1: f1, 2: f2}, {}
     if name == 'B':
         G = box_block([rnd(0.6 * N), N, N], [0.0, 0.0, 0.0], [0.6, 1.0, 1.0], (0.0, 0.0, 0.0))
         H = sheared_block([rnd(0.7 * N * 0.8), rnd(N * 0.8), rnd(N * 0.8)], 0.3, [0.7, 1.0, 1.0], [0.2, 0.1])

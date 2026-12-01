@@ -281,6 +281,7 @@ contains
   !> 105 face without pieces). Lists the pieces of each 105 record (pc_rec_first, pc_rec_count, pc_rec).
   subroutine Check_Records ( domain, bcname, cutname, msg )
     use MOSE_Advanced_Types_m
+    use MOSE_IO_Cut, only: Cut_Size2
     implicit none
     type(MOSE_domain_type), intent(inout)      :: domain
     character(len=*), intent(in)               :: bcname, cutname
@@ -426,7 +427,7 @@ contains
         do q = domain % cut % pc_rec_first(r), domain % cut % pc_rec_first(r) + domain % cut % pc_rec_count(r) - 1
           ssum = ssum + domain % cut % pc(domain % cut % pc_rec(q)) % S
         end do
-        h2 = domain % blk(bc % b) % vol(bc % i, bc % j, bc % k) ** ( 2.0_R8 / 3.0_R8 )
+        h2 = Cut_Size2 ( domain % blk(bc % b), [ bc % i, bc % j, bc % k ] )
         if ( .not. ( norm2 ( ssum ) <= 1.0e-9_R8 * h2 ) ) then
           write ( buf, '(ES9.2)' ) norm2 ( ssum ) / h2
           msg = '[ERROR] MOSE: '//cutname//': the pieces of 105 record '//Int_Str(r)//' (cell ('//Int_Str(bc % b)// &
