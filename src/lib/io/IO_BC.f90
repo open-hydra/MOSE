@@ -119,8 +119,8 @@ contains
 
 
   function Check_BC (n, level) result(ios)
-    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot
-    use MOSE_Global_m,       only: MOSE_phase_prefix
+    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot, obj_rans
+    use MOSE_Global_m,       only: MOSE_phase_prefix, model
     use MOSE_Mod_MPI,        only: mpi_size_
     use IR_Precision,        only: str
     implicit none
@@ -201,6 +201,12 @@ contains
         ! the frame velocity of a face is taken at the mean of its nodes, not at the centroid of its open part
         cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not '// &
           'supported by this version'
+      else if (model == 2 .and. trim(obj_rans%model) /= 'SA') then
+        ! the sources of the other models take central differences next to the cut (the rotation and curvature terms,
+        ! the two-equation and Reynolds-stress models), or have no test on a cut mesh (SA-R, SAcomp)
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = '//trim(obj_rans%model)// &
+          ' are not supported by this version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes '// &
+          'or turbulence = SA'
       endif
       if (len(cut_msg) > 0) then
         obj_io_bc%error_message = cut_msg

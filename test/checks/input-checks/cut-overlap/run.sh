@@ -113,6 +113,10 @@
 #                                                   the cut file lists (not
 #                                                   whole): "a connection
 #                                                   takes whole faces".
+#  Leg (the pair A20 at level 1, at rest, nu~ linear: make_deck.py's linnut):
+#    38. Navier-Stokes with turbulence = SA-RC (its rotation and curvature
+#        terms by central differences)          -> the turbulence-model
+#                                                   message, naming SA-RC.
 #===============================================================================
 set -uo pipefail
 
@@ -142,6 +146,8 @@ CHIMERA='[ERROR] MOSE: bc.txt holds 102 (chimera) records beside 105/106 (cut-ov
 'a phase uses one of the two (104 is allowed beside either)'
 MULTIRATE='[ERROR] [MOSE-Multirate] cut-overlap: boundary code 105/106 (cut-overlap) is not supported by this version'
 ROTATING='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version'
+TURBULENCE='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = SA-RC are not supported by this '\
+'version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes or turbulence = SA'
 
 ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
@@ -558,6 +564,12 @@ open(d + '/expected.txt', 'w').write(
     '[ERROR] MOSE: cut.txt: the pieces of 105 record %d (cell (%d, %d, %d, %d), face %d) do not make up its face: '
     '%.2E h^2 above 1e-9 h^2' % (first[0], first[1][0], first[1][1], first[1][2], first[1][3], first[1][4], x))
 EOP
+# Spalart-Allmaras with its rotation and curvature correction on A20 at level 1 (nu~ linear), the transport table of the
+# turbulence closure of Cut.FreeStream
+( DECKS=$HERE/../../cut-overlap/decks; TRANSPORT=$HERE/../../../2D/viscous/mms/INPUT/transport.dat
+  source "$DECKS/cases.sh"
+  mkcase "$HERE/legs/samodel" A20 1 extrapolation linnut res "Y:equations = navier-stokes;Y:turbulence = SA-RC" ) \
+  > /dev/null
 pair comment;       python3 -B - legs/comment/INPUT/cut.txt <<'EOP'
 import sys
 p = sys.argv[1]
@@ -619,6 +631,7 @@ refused_as partnervol;        verdict partnervol $? \
   "a group's member that is not cut with the volume 0: refused ($(< legs/partnervol/expected.txt))"
 refused_as listed;            verdict listed $? \
   "a 201 face of a cut cell that the cut file lists: refused ($(< legs/listed/expected.txt))"
+refused samodel "$TURBULENCE"; verdict samodel $? "turbulence = SA-RC: refused"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
