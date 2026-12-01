@@ -168,7 +168,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ | - |
 | `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it | - |
 | `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps, momentum too in the periodic cube | - |
-| `Cut.ViscousStep` | robustness | cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry | - |
+| `Cut.ViscousStep` | robustness | cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry, and a shear on the smallest cut cells and groups at each cell's own step (vnn 0.49) never growing | - |
 | `Cut.SmallCells` | robustness | a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps | - |
 | `Multirate.OneLevel` | identity | one level equals the single-rate step, bit for bit, on 33 configurations | 53 |
 | `Multirate.Threads` | identity | 1 against 3 and 4 threads, bit for bit | 60 |

@@ -528,7 +528,7 @@ mose_test(Cut.Conservation
 mose_test(Cut.ViscousStep
     DIR checks/cut-overlap/viscous-step
     KIND robustness  LABELS numerics 3D
-    DESC "cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry")
+    DESC "cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry, and a shear on the smallest cut cells and groups at each cell's own step (vnn 0.49) never growing")
 mose_test(Cut.SmallCells
     DIR checks/cut-overlap/small-cells
     KIND robustness  LABELS numerics 3D
