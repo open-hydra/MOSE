@@ -56,6 +56,8 @@ contains
       msg = '[ERROR] MOSE: INPUT/'//cutname//' is present but INPUT/'//bcname//' holds no 105/106 record'
     else
       call Read_Cut_File ( domain, path, msg )
+      if ( len(msg) == 0 ) call Check_Connections ( domain, bcname, msg )
+      if ( len(msg) == 0 ) call Check_Retired_Faces ( domain, cutname, msg )
       if ( len(msg) == 0 ) call Check_Records ( domain, bcname, cutname, msg )
       if ( len(msg) == 0 ) call Setup_Cut_Band ( domain, msg )
       if ( len(msg) == 0 ) then
@@ -73,10 +75,106 @@ contains
   end subroutine Setup_Cut
 
 
+  !> The connection and periodic records (101, 201) on a retired cell, on either side: the flux of a connection is
+  !> computed once and given to both records, and a retired cell takes none, so the other side's share would be lost.
+  !> The faces of a connection lie outside every owner (the preprocessor refuses it too); the set-up stops on one.
+  subroutine Check_Connections ( domain, bcname, msg )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)         :: domain
+    character(len=*), intent(in)               :: bcname
+    character(len=:), allocatable, intent(out) :: msg
+    ! Local
+    integer :: r, side, c(4)
+
+    msg = ''
+    do r = 1, domain % nbound
+      associate ( bc => domain % bc(r) )
+        if ( bc % type /= 101 .and. bc % type /= 201 ) cycle
+        do side = 1, 2
+          if ( side == 1 ) then
+            c = [ bc % b, bc % i, bc % j, bc % k ]
+          else
+            c = [ bc % bs, bc % is, bc % js, bc % ks ]
+          end if
+          if ( c(1) < 1 .or. c(1) > domain % nb ) cycle
+          if ( .not. allocated ( domain % blk(c(1)) % cut_class ) ) cycle
+          if ( any ( c(2:4) < 1 ) .or. any ( c(2:4) > domain % blk(c(1)) % dim ) ) cycle
+          if ( domain % blk(c(1)) % cut_class(c(2), c(3), c(4)) /= 2 ) cycle
+          msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') joins the retired '// &
+                'cell ('//Int_Str(c(1))//', '//Int_Str(c(2))//', '//Int_Str(c(3))//', '//Int_Str(c(4))//'): the '// &
+                'faces of a connection lie outside the owner'
+          return
+        end do
+      end associate
+    end do
+
+  end subroutine Check_Connections
+
+
+  !> The faces of the retired cells: a retired cell lies wholly inside the owner, so each of its faces lies inside the
+  !> owner or on its boundary, where the pieces carry the flux. The file lists every face between a retired cell and a
+  !> cell that is not retired, closed (a face it leaves out is read whole and open, and the cut cell's closure refuses
+  !> it); the set-up stops on such a face listed open, and on a cell that is neither cut nor retired beside a retired
+  !> cell: that cell holds no piece, so the face would be a wall inside the flow.
+  subroutine Check_Retired_Faces ( domain, cutname, msg )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)         :: domain
+    character(len=*), intent(in)               :: cutname
+    character(len=:), allocatable, intent(out) :: msg
+    ! Local
+    integer :: c, d, side, b, rc(3), nb(3), fi(3), ff
+
+    msg = ''
+    do c = 1, size(domain % cut % cl)
+      if ( domain % cut % cl(c) % class /= 2 ) cycle
+      b = domain % cut % cl(c) % c(1)
+      rc = domain % cut % cl(c) % c(2:4)
+      do d = 1, 3
+        do side = -1, 1, 2
+          nb = rc
+          nb(d) = nb(d) + side
+          if ( any ( nb < 1 ) .or. any ( nb > domain % blk(b) % dim ) ) cycle
+          if ( domain % blk(b) % cut_class(nb(1), nb(2), nb(3)) == 2 ) cycle
+          if ( domain % blk(b) % cut_class(nb(1), nb(2), nb(3)) == 0 ) then
+            msg = '[ERROR] MOSE: '//cutname//': cell '//Cell_Str(b, nb)//' is neither cut nor retired but has a '// &
+                  'face to the retired cell '//Cell_Str(b, rc)//' (an internal wall: the cut misses it)'
+            return
+          end if
+          fi = rc
+          fi(d) = max ( rc(d), nb(d) ) - 1
+          ff = 0
+          if ( allocated ( domain % cut % blk(b) % face(d) % at ) ) ff = domain % cut % blk(b) % face(d) % at(fi(1), fi(2), fi(3))
+          if ( ff == 0 ) cycle
+          if ( any ( domain % cut % fc(ff) % S /= 0.0_R8 ) ) then
+            msg = '[ERROR] MOSE: '//cutname//': the face between cell '//Cell_Str(b, nb)//' and the retired cell '// &
+                  Cell_Str(b, rc)//' is listed open in FACES: a face of a retired cell is closed'
+            return
+          end if
+        end do
+      end do
+    end do
+
+  contains
+
+    function Cell_Str ( bb, x ) result ( str )
+      integer, intent(in) :: bb, x(3)
+      character(len=:), allocatable :: str
+      str = '('//Int_Str(bb)//', '//Int_Str(x(1))//', '//Int_Str(x(2))//', '//Int_Str(x(3))//')'
+    end function Cell_Str
+
+  end subroutine Check_Retired_Faces
+
+
   !> The 105 and 106 records against the cut file: a donor of a 105 ghost cell is a cell of the cut block that is not
   !> retired and not the partner of a group (a group is named by its holder); a donor of a 106 ghost cell is a cell of
-  !> its block or of that block's first layer of ghost cells across one face; every piece lies on a 105 face of the owner.
-  !> Lists the pieces of each 105 record (pc_rec_first, pc_rec_count, pc_rec).
+  !> its block or of that block's first layer of ghost cells across one face; the weights of each ghost layer sum to 1 to
+  !> 1e-12, each in (0, 1] (105, a blend of the cells of G) or in [0, 1] (106, trilinear in the cells of H); every piece
+  !> lies on a 105 face of the owner,
+  !> and the pieces of each 105 face make it up: the sum of their area vectors (out of the owner) is the face's own, to
+  !> 1e-9 h^2 (h the size of the owner's cell; it catches a piece filed under another cell or face of the owner, and a
+  !> 105 face without pieces). Lists the pieces of each 105 record (pc_rec_first, pc_rec_count, pc_rec).
   subroutine Check_Records ( domain, bcname, cutname, msg )
     use MOSE_Advanced_Types_m
     implicit none
@@ -85,7 +183,10 @@ contains
     character(len=:), allocatable, intent(out) :: msg
     ! Local
     type(MOSE_cut_map_type), allocatable :: rec_at(:,:)        ! (block, face): the 105 record of each cell of a face
-    integer :: r, s, d(4), dm(3), nout, nbad, p, q, h(5), np
+    integer :: r, s, d(4), dm(3), nout, nbad, p, q, h(5), np, dd, fi(3), lay
+    real(R8) :: ssum(3), h2, wv
+    logical :: ok
+    character(len=16) :: buf
     character(len=:), allocatable :: what
 
     msg = ''
@@ -123,6 +224,33 @@ contains
               return
             end if
           end if
+        end do
+        ! the weights, ghost layer by ghost layer
+        q = 0
+        do lay = 1, 2
+          do s = q + 1, q + bc % ni(lay)
+            wv = bc % volume_fraction(s)
+            if ( bc % type == 105 ) then
+              ok = wv > 0.0_R8 .and. wv <= 1.0_R8
+            else
+              ok = wv >= 0.0_R8 .and. wv <= 1.0_R8
+            end if
+            if ( .not. ok ) then
+              write ( buf, '(ES9.2)' ) wv
+              msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//'): weight '// &
+                    Int_Str(s - q)//' of ghost layer '//Int_Str(lay)//' is '//trim(adjustl(buf))//', not in '// &
+                    merge ( '(0, 1]', '[0, 1]', bc % type == 105 )
+              return
+            end if
+          end do
+          wv = sum ( bc % volume_fraction(q + 1:q + bc % ni(lay)) ) - 1.0_R8
+          if ( .not. ( abs ( wv ) <= 1.0e-12_R8 ) ) then
+            write ( buf, '(ES9.2)' ) wv
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//'): the weights of '// &
+                  'ghost layer '//Int_Str(lay)//' do not sum to 1: sum - 1 = '//trim(adjustl(buf))//' (tolerance 1e-12)'
+            return
+          end if
+          q = q + bc % ni(lay)
         end do
       end associate
     end do
@@ -167,6 +295,31 @@ contains
       r = rec_at(h(1), h(5)) % at(h(2), h(3), h(4))
       domain % cut % pc_rec(domain % cut % pc_rec_first(r) + domain % cut % pc_rec_count(r)) = p
       domain % cut % pc_rec_count(r) = domain % cut % pc_rec_count(r) + 1
+    end do
+
+    ! the pieces of each 105 face against the face's area vector (the metric's, along increasing index; out of the owner
+    ! on a face 2, 4, 6, into it on a face 1, 3, 5)
+    do r = 1, domain % nbound
+      associate ( bc => domain % bc(r) )
+        if ( bc % type /= 105 ) cycle
+        dd = ( bc % f + 1 ) / 2
+        fi = [ bc % i, bc % j, bc % k ]
+        if ( mod ( bc % f, 2 ) == 1 ) fi(dd) = fi(dd) - 1
+        associate ( face => domain % blk(bc % b) % dir(dd) % f(fi(1), fi(2), fi(3)) )
+          ssum = - merge ( -1.0_R8, 1.0_R8, mod ( bc % f, 2 ) == 1 ) * face % A * face % N
+        end associate
+        do q = domain % cut % pc_rec_first(r), domain % cut % pc_rec_first(r) + domain % cut % pc_rec_count(r) - 1
+          ssum = ssum + domain % cut % pc(domain % cut % pc_rec(q)) % S
+        end do
+        h2 = domain % blk(bc % b) % vol(bc % i, bc % j, bc % k) ** ( 2.0_R8 / 3.0_R8 )
+        if ( .not. ( norm2 ( ssum ) <= 1.0e-9_R8 * h2 ) ) then
+          write ( buf, '(ES9.2)' ) norm2 ( ssum ) / h2
+          msg = '[ERROR] MOSE: '//cutname//': the pieces of 105 record '//Int_Str(r)//' (cell ('//Int_Str(bc % b)// &
+                ', '//Int_Str(bc % i)//', '//Int_Str(bc % j)//', '//Int_Str(bc % k)//'), face '//Int_Str(bc % f)// &
+                ') do not make up its face: '//trim(adjustl(buf))//' h^2 above 1e-9 h^2'
+          return
+        end if
+      end associate
     end do
 
   contains
@@ -330,11 +483,6 @@ contains
                 if ( n == 0 ) cycle
                 cb % bface(:, n) = [d, i, j, k]
                 call Cut_Face ( domain, b, d, [i, j, k], cb % bS(:, n), cb % bxf(:, n) )
-                ! a face of a retired cell is closed, listed or not: it lies inside the owner or on its boundary, where
-                ! the pieces carry the flux
-                cr = [i, j, k]
-                cr(d) = cr(d) + 1
-                if ( blk % cut_class(i,j,k) == 2 .or. blk % cut_class(cr(1), cr(2), cr(3)) == 2 ) cb % bS(:, n) = 0.0_R8
               end do
             end do
           end do
@@ -712,10 +860,6 @@ contains
           nb(d) = nb(d) - 1 + 2 * side
           if ( nm == 2 ) then
             if ( all ( nb == m(:, 3 - mm) ) ) cycle
-          end if
-          ! a face to a retired cell is closed
-          if ( all ( nb >= 1 ) .and. all ( nb <= domain % blk(b) % dim ) ) then
-            if ( domain % blk(b) % cut_class(nb(1), nb(2), nb(3)) == 2 ) cycle
           end if
           fi = m(:,mm)
           fi(d) = fi(d) - 1 + side

@@ -38,16 +38,22 @@ MOSE then advances:
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as blends with the weights of the files.
 
-Total mass, momentum and energy are conserved to round-off. A group or a cut cell takes the time step of its open faces
-and pieces. At the end of the run MOSE writes the line
+Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
+the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)
+the update keeps that sum: the totals of mass, momentum and energy change by the boundary fluxes and the sources only,
+to round-off. The primitive updates (`prim`, `prec`) and, in steady runs, the step of each cell and the residual
+smoothing (`irs`) change the totals as they do on a mesh without a cut; a converged steady solution is conservative. A
+group or a cut cell takes the time step of its open faces and pieces. At the end of the run MOSE writes the line
 `Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`.
 
 This version runs a cut-overlap mesh with the Euler equations (`equations = euler`), one grid level and one MPI process
-(OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed). Otherwise it stops at set-up
-with one of:
+(OpenMP threads are fine), without `102` records in the same `bc.txt` (`104` is allowed) and without a rotating frame
+(`rotational-frame = rigid-body`: the frame velocity of a face is taken at the mean of its nodes, not at the centroid
+of its open part). Otherwise it stops at set-up with one of:
 
 ```text
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with viscous terms are not supported by this version
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) need one grid level: [MOSE-Multigrid] levels (or [HYDRA-Multigrid] levels) is <n>
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: this run has <n>
 [ERROR] MOSE: <prefix>bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)
@@ -66,10 +72,20 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: <prefix>cut.txt: cut cell (<b>, <i>, <j>, <k>) has open fraction <f> below 0.5 and no group
 [ERROR] MOSE: <prefix>cut.txt: group <id> is not a pair of face neighbours of one block, one with an open fraction below 0.5 and one with 0.5 or more
 [ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): weight <q> is <w>, not in [0, 1]
+[ERROR] MOSE: <prefix>cut.txt retired cell (<b>, <i>, <j>, <k>): its weights do not sum to 1: sum - 1 = <x> (tolerance 1e-12)
 [ERROR] MOSE: <prefix>bc.txt record <n> (106): donor (<hb>, <hi>, <hj>, <hk>) is not a cell of block <hb> or of its first ghost layer across one face
+[ERROR] MOSE: <prefix>bc.txt record <n> (<105 or 106>): donor (<b>, <i>, <j>, <k>) is not a cell of a block of the mesh
 [ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is not a cell of block <b>
 [ERROR] MOSE: <prefix>bc.txt record <n> (105): donor (<b>, <i>, <j>, <k>) is a retired cell or a group partner (a group is named by its holder)
+[ERROR] MOSE: <prefix>bc.txt record <n> (105): weight <q> of ghost layer <l> is <w>, not in (0, 1]
+[ERROR] MOSE: <prefix>bc.txt record <n> (106): weight <q> of ghost layer <l> is <w>, not in [0, 1]
+[ERROR] MOSE: <prefix>bc.txt record <n> (<105 or 106>): the weights of ghost layer <l> do not sum to 1: sum - 1 = <x> (tolerance 1e-12)
 [ERROR] MOSE: <prefix>cut.txt: piece <p> lies on face <f> of cell (<b>, <i>, <j>, <k>), which is not a 105 record of <prefix>bc.txt
+[ERROR] MOSE: <prefix>cut.txt: the pieces of 105 record <n> (cell (<b>, <i>, <j>, <k>), face <f>) do not make up its face: <x> h^2 above 1e-9 h^2
+[ERROR] MOSE: <prefix>cut.txt: the face between cell (<b>, <i>, <j>, <k>) and the retired cell (<b>, <i>, <j>, <k>) is listed open in FACES: a face of a retired cell is closed
+[ERROR] MOSE: <prefix>cut.txt: cell (<b>, <i>, <j>, <k>) is neither cut nor retired but has a face to the retired cell (<b>, <i>, <j>, <k>) (an internal wall: the cut misses it)
+[ERROR] MOSE: <prefix>bc.txt record <n> (<101 or 201>) joins the retired cell (<b>, <i>, <j>, <k>): the faces of a connection lie outside the owner
 [ERROR] MOSE: cut-overlap: the least-squares stencil of cell (<b>, <i>, <j>, <k>) does not span three directions
 ```
 
