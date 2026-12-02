@@ -67,11 +67,13 @@ usage: check_cut.py <mode> <case>... [options]
   same <tol> <case> <reference case>   two converged steady runs of the same flow: per region the largest difference of
                            rho, u, v, w, p over the reference's largest rho, largest |u| and largest dynamic pressure
                            rho |u|^2 / 2 (p), retired cells left out, bound <tol>.
-  chemistry <tol> <etol> <case>   steps of the reacting gas of test/1D/Fer14 (make_deck.py's react): the totals over the
-                           open volumes (retired cells left out) of the mass and of each element (H, O, Ar: the atoms of
-                           each species from its name, its molar mass from INPUT/phase.txt) against INPUT/ic.tec,
-                           relative drift bounds <tol> (mass) and <etol> (elements); every group's members one state
-                           (field.tec, every variable); printed the water formed, its total over that of hydrogen.
+  chemistry <tol> <etol> <itol> <case>   steps of the reacting gas of test/1D/Fer14 (make_deck.py's react): the
+                           totals over the open volumes (retired cells left out) of the mass and of each element (H, O,
+                           Ar: the atoms of each species from its name, its molar mass from INPUT/phase.txt) against
+                           INPUT/ic.tec, relative drift bounds <tol> (mass), <etol> (the elements of several species)
+                           and <itol> (an element of one species alone, Ar: no reaction touches it, so its total is the
+                           transport's); every group's members one state (field.tec, every variable but cut_class);
+                           printed the water formed, its total over the hydrogen's at the start.
   merge <tol> <case>...    one residual (a steady forward-Euler step) from a state whose two members of a group differ:
                            the state after the set-up is the field less the step's increment (diagnostic.tec holds
                            -R dt / V_upd), each group's members one state; per group, the change of the total over
@@ -677,7 +679,7 @@ def same(tol, folder, ref):
                 % (name, key, os.path.basename(os.path.normpath(ref)), e, q, kk, tol))
 
 
-def chemistry(tol, etol, folder):
+def chemistry(tol, etol, itol, folder):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
     name = os.path.basename(os.path.normpath(folder))
@@ -710,7 +712,8 @@ def chemistry(tol, etol, folder):
     verdict(d <= tol, '%s: relative drift of the total mass %.2e (bound %g)' % (name, d, tol))
     for e in els:
         d = abs(e1[e] - e0[e]) / e0[e]
-        verdict(d <= etol, '%s: relative drift of the total of the element %s %.2e (bound %g)' % (name, e, d, etol))
+        b = itol if sum(1 for a in atoms if e in a) == 1 else etol
+        verdict(d <= b, '%s: relative drift of the total of the element %s %.2e (bound %g)' % (name, e, d, b))
     iw = [s for s, _ in sp].index('H2O')
     ih = [s for s, _ in sp].index('H2')
     w = sum(fi[kk][c1[iw]] * geo[kk]['vo'] for kk in fi if not reg[kk].startswith('G retired'))
@@ -1108,7 +1111,7 @@ if __name__ == '__main__':
     elif mode == 'same':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':
-        chemistry(float(a[1]), float(a[2]), a[3])
+        chemistry(float(a[1]), float(a[2]), float(a[3]), a[4])
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))
