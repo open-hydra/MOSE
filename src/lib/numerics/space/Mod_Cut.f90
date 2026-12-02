@@ -779,8 +779,8 @@ contains
     type(MOSE_block_type), intent(inout), target :: blk
     type(MOSE_cut_block_type), intent(inout)     :: cb
     ! Local
-    integer  :: n, d, q, eL, eR, nact, lo(3), lov(3), cl(3), cr(3), cll(3), crr(3), c(3), m(3), dm(3), fi(3), ev(2)
-    integer  :: mL(3), mR(3)
+    integer  :: n, d, q, eL, eR, nact, lo(3), lov(3), cl(3), cr(3), cll(3), crr(3), m(3), dm(3), ev(2)
+    integer  :: mL(3), mR(3), ci, cj, ck, si, sj, sk, cd
     real(R8) :: gl(nprim,3), PL(nprim), PR(nprim), PrL(nprim), PrR(nprim), F(nprim), dl4(-1:2)
     real(R8) :: Fv(nprim), gvL(nprim,3), gvR(nprim,3), xL(3), xR(3)
     type(MOSE_tensor_3D_type), pointer :: Mi(:,:,:)   ! cell metric (Source_Metrics), for a regular side's gradient
@@ -894,19 +894,24 @@ contains
     end do
 
     ! sums: each cell its band faces, d = 1..3, the lower face (the cell on its right) first
-    !$omp do schedule(static) private ( n, d, c, fi, q )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do schedule(static) private ( n, d, ci, cj, ck, si, sj, sk, cd, q )
     do n = 1, size(cb % bcell, 2)
-      c = cb % bcell(:,n)
+      ci = cb % bcell(1,n)
+      cj = cb % bcell(2,n)
+      ck = cb % bcell(3,n)
       do d = 1, 3
-        if ( c(d) > 1 ) then
-          fi = c
-          fi(d) = c(d) - 1
-          q = cb % bface_at(d) % at(fi(1), fi(2), fi(3))
-          if ( q > 0 ) blk % R(:, c(1), c(2), c(3)) = blk % R(:, c(1), c(2), c(3)) - cb % bflux(:,q)
+        si = merge ( 1, 0, d == 1 )
+        sj = merge ( 1, 0, d == 2 )
+        sk = merge ( 1, 0, d == 3 )
+        cd = si * ci + sj * cj + sk * ck
+        if ( cd > 1 ) then
+          q = cb % bface_at(d) % at(ci - si, cj - sj, ck - sk)
+          if ( q > 0 ) blk % R(:, ci, cj, ck) = blk % R(:, ci, cj, ck) - cb % bflux(:,q)
         end if
-        if ( c(d) < dm(d) ) then
-          q = cb % bface_at(d) % at(c(1), c(2), c(3))
-          if ( q > 0 ) blk % R(:, c(1), c(2), c(3)) = blk % R(:, c(1), c(2), c(3)) + cb % bflux(:,q)
+        if ( cd < dm(d) ) then
+          q = cb % bface_at(d) % at(ci, cj, ck)
+          if ( q > 0 ) blk % R(:, ci, cj, ck) = blk % R(:, ci, cj, ck) + cb % bflux(:,q)
         end if
       end do
     end do
@@ -1052,15 +1057,19 @@ contains
     type(MOSE_domain_type), intent(inout) :: domain
     integer, intent(in)                   :: k
     ! Local
-    integer :: c, q, cc(4)
+    integer :: c, q, gb, gi, gj, gk
 
-    !$omp do schedule(static) private ( c, q, cc )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do schedule(static) private ( c, q, gb, gi, gj, gk )
     do c = 1, size(domain % cut % cl)
       if ( domain % cut % pc_cell_count(c) == 0 ) cycle
-      cc = domain % cut % cl(c) % c
+      gb = domain % cut % cl(c) % c(1)
+      gi = domain % cut % cl(c) % c(2)
+      gj = domain % cut % cl(c) % c(3)
+      gk = domain % cut % cl(c) % c(4)
       do q = domain % cut % pc_cell_first(c), domain % cut % pc_cell_first(c) + domain % cut % pc_cell_count(c) - 1
-        domain % blk(cc(1)) % R(:, cc(2), cc(3), cc(4)) = domain % blk(cc(1)) % R(:, cc(2), cc(3), cc(4)) &
-                                                       - domain % cut % pc(domain % cut % pc_cell(q)) % F(:,k)
+        domain % blk(gb) % R(:, gi, gj, gk) = domain % blk(gb) % R(:, gi, gj, gk) &
+                                           - domain % cut % pc(domain % cut % pc_cell(q)) % F(:,k)
       end do
     end do
 
@@ -1075,16 +1084,23 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: g, h(4), p(4)
+    integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: s(nprim)
 
-    !$omp do schedule(static) private ( g, h, p, s )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, s )
     do g = 1, size(domain % cut % grp)
-      h = domain % cut % grp(g) % holder
-      p = domain % cut % grp(g) % partner
-      s = domain % blk(h(1)) % R(:, h(2), h(3), h(4)) + domain % blk(p(1)) % R(:, p(2), p(3), p(4))
-      domain % blk(h(1)) % R(:, h(2), h(3), h(4)) = s
-      domain % blk(p(1)) % R(:, p(2), p(3), p(4)) = s
+      hb = domain % cut % grp(g) % holder(1)
+      hi = domain % cut % grp(g) % holder(2)
+      hj = domain % cut % grp(g) % holder(3)
+      hk = domain % cut % grp(g) % holder(4)
+      pb = domain % cut % grp(g) % partner(1)
+      pi = domain % cut % grp(g) % partner(2)
+      pj = domain % cut % grp(g) % partner(3)
+      pk = domain % cut % grp(g) % partner(4)
+      s = domain % blk(hb) % R(:, hi, hj, hk) + domain % blk(pb) % R(:, pi, pj, pk)
+      domain % blk(hb) % R(:, hi, hj, hk) = s
+      domain % blk(pb) % R(:, pi, pj, pk) = s
     end do
 
   end subroutine Cut_Group_Residuals
@@ -1098,19 +1114,25 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: g, h(4), p(4)
+    integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: s(nprim), vh, vp
 
-    !$omp do schedule(static) private ( g, h, p, s, vh, vp )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, s, vh, vp )
     do g = 1, size(domain % cut % grp)
-      h = domain % cut % grp(g) % holder
-      p = domain % cut % grp(g) % partner
-      vh = domain % blk(h(1)) % vol(h(2), h(3), h(4))
-      vp = domain % blk(p(1)) % vol(p(2), p(3), p(4))
-      s = ( vh * domain % blk(h(1)) % R(:, h(2), h(3), h(4)) + vp * domain % blk(p(1)) % R(:, p(2), p(3), p(4)) ) &
-          / ( vh + vp )
-      domain % blk(h(1)) % R(:, h(2), h(3), h(4)) = s
-      domain % blk(p(1)) % R(:, p(2), p(3), p(4)) = s
+      hb = domain % cut % grp(g) % holder(1)
+      hi = domain % cut % grp(g) % holder(2)
+      hj = domain % cut % grp(g) % holder(3)
+      hk = domain % cut % grp(g) % holder(4)
+      pb = domain % cut % grp(g) % partner(1)
+      pi = domain % cut % grp(g) % partner(2)
+      pj = domain % cut % grp(g) % partner(3)
+      pk = domain % cut % grp(g) % partner(4)
+      vh = domain % blk(hb) % vol(hi, hj, hk)
+      vp = domain % blk(pb) % vol(pi, pj, pk)
+      s = ( vh * domain % blk(hb) % R(:, hi, hj, hk) + vp * domain % blk(pb) % R(:, pi, pj, pk) ) / ( vh + vp )
+      domain % blk(hb) % R(:, hi, hj, hk) = s
+      domain % blk(pb) % R(:, pi, pj, pk) = s
     end do
 
   end subroutine Cut_Group_Smoothed
@@ -1123,16 +1145,23 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer  :: g, h(4), p(4)
+    integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: u
 
-    !$omp do schedule(static) private ( g, h, p, u )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, u )
     do g = 1, size(domain % cut % grp)
-      h = domain % cut % grp(g) % holder
-      p = domain % cut % grp(g) % partner
-      u = max ( domain % blk(h(1)) % Ur(h(2), h(3), h(4)), domain % blk(p(1)) % Ur(p(2), p(3), p(4)) )
-      domain % blk(h(1)) % Ur(h(2), h(3), h(4)) = u
-      domain % blk(p(1)) % Ur(p(2), p(3), p(4)) = u
+      hb = domain % cut % grp(g) % holder(1)
+      hi = domain % cut % grp(g) % holder(2)
+      hj = domain % cut % grp(g) % holder(3)
+      hk = domain % cut % grp(g) % holder(4)
+      pb = domain % cut % grp(g) % partner(1)
+      pi = domain % cut % grp(g) % partner(2)
+      pj = domain % cut % grp(g) % partner(3)
+      pk = domain % cut % grp(g) % partner(4)
+      u = max ( domain % blk(hb) % Ur(hi, hj, hk), domain % blk(pb) % Ur(pi, pj, pk) )
+      domain % blk(hb) % Ur(hi, hj, hk) = u
+      domain % blk(pb) % Ur(pi, pj, pk) = u
     end do
 
   end subroutine Cut_Group_Ur
