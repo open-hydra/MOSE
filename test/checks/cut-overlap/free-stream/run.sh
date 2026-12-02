@@ -115,16 +115,20 @@
 #  traction alike, and the same with the cut block alone (no cut file, its 106
 #  faces slip walls): the regular scheme's wall gradient next to a symmetry face
 #  of the sheared block, not the cut.
-#  The point-implicit factor of Spalart-Allmaras next to a wall: B at rest,
-#  uniform density, pressure and nu~ (uniform+nut), the face y = 0 an adiabatic
-#  wall (301), one residual with the factor of a steady step (the default) and
-#  one without it (point-implicit = false): per cell (the groups left out) the
-#  ratio of the two rates of rho nu~ against 1 + dt 2 cw1 fw nu~ / d^2, d the
-#  distance of the centre of the whole cell (the mean of its nodes) from the
-#  wall, fw at rest (check_cut.py implicit): relative miss at most 1e-12 (1.25e-13
-#  measured; the factor from 0.284 to 1). Without the factor in the cut cells'
-#  source (SA_Source_Cut), or with the call's flag false, the cut cells miss by
-#  orders of magnitude; the decks without a wall cannot see it (d = 1e8).
+#  The point-implicit factor of Spalart-Allmaras next to a wall: B and W at
+#  rest, uniform density, pressure and nu~ (uniform+nut), the face y = 0 an
+#  adiabatic wall (301), one residual with the factor of a steady step (the
+#  default) and one without it (point-implicit = false): per cell the ratio of
+#  the two rates of rho nu~ against 1 + dt 2 cw1 fw nu~ / d^2, d the distance
+#  from the wall of the point where the state of the cell stands (the mean of
+#  its nodes; the centroid of the open part of a cut cell, of the group for its
+#  members: the model's distance is moved there at set-up), fw at rest
+#  (check_cut.py implicit): relative miss at most 1e-12 (3.4e-13 measured; the
+#  factor from 0.267 to 1 on B, from 0.174 on W). With the distance of the
+#  whole cell's centre the cut cells miss by 8.0e-2 on B and 0.64 on W, the
+#  groups by 2.7e-2 and 5.6e-2. Without the factor in the cut cells' source
+#  (SA_Source_Cut), or with the call's flag false, the cut cells miss by orders
+#  of magnitude; the decks without a wall cannot see it (d = 1e8).
 #===============================================================================
 set -uo pipefail
 
@@ -221,7 +225,6 @@ for w in 300 301 302; do
 done
 python3 -B "$DECKS/check_cut.py" freestream "${walls[@]}" || fail=1
 
-
 # the walls of the cut cells and groups: B and W (the cut parallel to its wall through the first layer), the face
 # y = 0 at the rest temperature (302) or adiabatic (301), the others symmetry; at cfl 1e-13 the wall file holds the
 # walls of the state as it starts: the heat flux of walltemp and the traction of wallvel against their closed forms
@@ -256,15 +259,17 @@ for c in A20:2e-3 Aeq0:8e-4 A0e1e-6:1.1e-3 G1:2e-3; do
 done
 
 # the point-implicit factor next to a wall (301 at y = 0): with it (the default of a steady step) and without
-pin=OUTPUT/B-r1-implicit
-pex=OUTPUT/B-r1-explicit
-for d in $pin $pex; do
-  extra="Y:equations = navier-stokes;Y:turbulence = SA"
-  [[ $d == $pex ]] && extra="$extra;T:point-implicit = false"
-  mkcase $d B 1 symmetry uniform+nut res "$extra" && \
-    python3 -B "$DECKS/make_deck.py" walls $d 301 y0 > /dev/null && runcase $d 1 || fail=1
+for deck in B W; do
+  pin=OUTPUT/$deck-r1-implicit
+  pex=OUTPUT/$deck-r1-explicit
+  for d in $pin $pex; do
+    extra="Y:equations = navier-stokes;Y:turbulence = SA"
+    [[ $d == $pex ]] && extra="$extra;T:point-implicit = false"
+    mkcase $d $deck 1 symmetry uniform+nut res "$extra" && \
+      python3 -B "$DECKS/make_deck.py" walls $d 301 y0 > /dev/null && runcase $d 1 || fail=1
+  done
+  python3 -B "$DECKS/check_cut.py" implicit 1e-12 $pin $pex || fail=1
 done
-python3 -B "$DECKS/check_cut.py" implicit 1e-12 $pin $pex || fail=1
 
 # the viscous closure, mu and k proportional to the temperature
 TRANSPORT=$HERE/OUTPUT/transport-linear.dat

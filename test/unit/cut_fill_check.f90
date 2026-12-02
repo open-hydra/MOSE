@@ -14,7 +14,10 @@
 !> retired cell, and the others (whose fill reads one). Then the reference velocity of the preconditioning of that state
 !> (Update_Derived_Variables, smoothed twice over the face neighbours: the two members of a group have different
 !> neighbours): the two members of every group must hold one value. Exit status 0 when every count of the second fill
-!> is zero, the first changed ghost cells and retired cells and no other cell, and no group's members differ.
+!> is zero, the first changed ghost cells and retired cells and no other cell, and no group's members differ. On a mesh
+!> with walls (301, 302) whose faces are planes, the wall distance of the turbulence model of every cut cell and group
+!> member (MOSE_Mod_Cut: Open_Wall_Distance) against the distance from the nearest plane of a wall face of the point
+!> where its state stands: relative miss at most 1e-12.
 program cut_fill_check
 #if defined (_OPENMP)
   use omp_lib
@@ -28,6 +31,7 @@ program cut_fill_check
   use MOSE_Lib_Ghost,        only: Fill_Ghost_Cell
   use MOSE_Lib_Cut,          only: Cut_Holder
   use MOSE_Lib_Preconditioning, only: Update_Derived_Variables, obj_prec
+  use MOSE_Lib_BC_Fluxes,    only: Face_Index
   use MOSE_Mod_MPI
   implicit none
 
@@ -47,6 +51,8 @@ program cut_fill_check
   integer :: ch1(3), ch2(3)   ! ghost cells, retired cells, other cells changed by the first and by the second fill
   integer :: pg1, pg2         ! records whose Pg changed
   integer :: g, nur           ! groups whose members hold different reference velocities
+  integer :: c, nwd, dir, fi, fj, fk, a1, a2, a3, l3(3), u3(3), ff(3)
+  real(R8) :: xs(3), xf(3), ye, wmiss
   real(R8) :: s1, s2, s3
   logical :: ok
 
@@ -135,6 +141,52 @@ program cut_fill_check
   write(*,'(A,I0,A,I0,A)') ' reference velocity: the members of ', nur, ' of ', size ( dom % cut % grp ), &
     ' groups differ'
   ok = ok .and. nur == 0 .and. size ( dom % cut % grp ) > 0
+
+  ! the wall distance of the cut cells and group members: against the distance of their state's point from the nearest
+  ! plane of a wall face
+  nwd = 0
+  wmiss = 0.0_R8
+  do c = 1, size ( dom % cut % cl )
+    g = dom % cut % cl(c) % group
+    if ( g > 0 ) then
+      xs = dom % cut % grp(g) % xc
+    else if ( dom % cut % cl(c) % class == 1 ) then
+      xs = dom % cut % cl(c) % xc
+    else
+      cycle
+    end if
+    ye = huge ( 1.0_R8 )
+    do r = 1, dom % nbound
+      if ( dom % bc(r) % type /= 301 .and. dom % bc(r) % type /= 302 ) cycle
+      b = dom % bc(r) % b
+      call Face_Index ( dom % bc(r) % f, dir, dom % bc(r) % i, dom % bc(r) % j, dom % bc(r) % k, fi, fj, fk )
+      l3 = [ dom % bc(r) % i - 1, dom % bc(r) % j - 1, dom % bc(r) % k - 1 ]
+      u3 = [ dom % bc(r) % i, dom % bc(r) % j, dom % bc(r) % k ]
+      ff = [ fi, fj, fk ]
+      l3(dir) = ff(dir)
+      u3(dir) = l3(dir)
+      xf = 0.0_R8
+      do a3 = l3(3), u3(3)
+        do a2 = l3(2), u3(2)
+          do a1 = l3(1), u3(1)
+            xf = xf + 0.25_R8 * dom % blk(b) % node(a1,a2,a3) % c
+          end do
+        end do
+      end do
+      ye = min ( ye, abs ( dot_product ( xs - xf, dom % blk(b) % dir(dir) % f(fi,fj,fk) % n ) ) )
+    end do
+    if ( ye > 0.5_R8 * huge ( 1.0_R8 ) ) exit
+    b = dom % cut % cl(c) % c(1)
+    nwd = nwd + 1
+    wmiss = max ( wmiss, abs ( dom % blk(b) % yn(dom % cut % cl(c) % c(2), dom % cut % cl(c) % c(3), &
+                                                 dom % cut % cl(c) % c(4)) - ye ) / ye )
+  end do
+  if ( nwd > 0 ) then
+    write(*,'(A,I0,A,ES10.3)') ' wall distance: cut cells and group members ', nwd, ', largest relative miss ', wmiss
+    ok = ok .and. wmiss <= 1.0e-12_R8
+  else
+    write(*,'(A)') ' wall distance: no wall'
+  end if
   if ( ok ) then
     write(*,'(A)') 'CutFill: all checks passed'
   else
