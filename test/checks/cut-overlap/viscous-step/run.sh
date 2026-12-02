@@ -31,12 +31,15 @@
 #  being 0.5, so that every cell, group and cut cell runs at its own limit;
 #  the solution every 50 steps. The largest |u| of the mesh and of each region
 #  never grows from one solution to the next (check_cut.py stable): measured,
-#  it falls by 0.67 or more every 50 steps. Without the viscous rate in the
-#  step of the groups the run stops at its first step (p < 0 in a group). The
-#  maxima over the members of a group do not act on this deck: its members
-#  share one state, the step's diffusivity is the state's, the maxima act
-#  through the wedge term and the turbulence model's stiffness only; without
-#  them the figures are the same.
+#  it falls by 0.67 or more every 50 steps. The leg sees the viscous rate of
+#  the step of the cut cells and groups: without it in the step of the groups,
+#  or with half of it in the step of the cut cells and groups, the run stops at
+#  its first step (p < 0 in a group). It does not see the maxima over the
+#  members of a group: they hold one state and the step's diffusivity is the
+#  state's, so on this deck the figures are the same without them; the maxima
+#  act through the wedge term (members at different radii on a wedge) and the
+#  turbulence model's stiffness (a time-accurate run, members at different
+#  distances from a wall), which no leg covers.
 #===============================================================================
 set -uo pipefail
 
