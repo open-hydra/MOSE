@@ -260,7 +260,9 @@ contains
 
 
   !> Smooth_Ur_Block on a block of a cut-overlap mesh: a retired cell (cls = 2) is neither smoothed nor taken as a
-  !> neighbour (the cell's own value stands for it)
+  !> neighbour (the cell's own value stands for it). Ur_buf is each thread's own (an automatic array of a routine
+  !> called inside the parallel region): the two loops are static over the same cells, so each thread copies back the
+  !> entries it filled.
   subroutine Smooth_Ur_Block_Cut(Ur, cls, ni, nj, nk, n_smooth)
     use MOSE_Global_m, only: gc
     implicit none
@@ -274,7 +276,7 @@ contains
     nn = [ni, nj, nk]
     do is = 1, n_smooth
 
-      !$omp do collapse(3) private(i, j, k, d, s, q, u)
+      !$omp do collapse(3) schedule(static) private(i, j, k, d, s, q, u)
       do k = 1, nk
       do j = 1, nj
       do i = 1, ni
@@ -295,7 +297,7 @@ contains
       enddo; enddo; enddo
       !$omp end do
 
-      !$omp do collapse(3) private(i, j, k)
+      !$omp do collapse(3) schedule(static) private(i, j, k)
       do k = 1, nk
       do j = 1, nj
       do i = 1, ni
