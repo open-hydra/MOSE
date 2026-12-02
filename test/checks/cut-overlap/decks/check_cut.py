@@ -15,16 +15,20 @@ usage: check_cut.py <mode> <case>... [options]
                            grad rho vanishes as the flow turns normal to the gradient, the error of a fill does not),
                            over the cells two or more from the outer faces of G (closer, a stencil holds a ghost cell
                            of an outer face, whose linear extrapolation of T and p is not linear in rho, or the face's
-                           flux of the cell). Exact part (G regular, G band, H inner) bound 6e-11; band part (G cut,
-                           G grouped, H layers 1-2) bound <band> (default 0.25): the fills of the 105 ghosts are
-                           convex blends, first order where a donor is dropped.
+                           flux of the cell). Exact part (G regular, G band, H inner) bound 6e-11. Band part (G cut,
+                           G grouped, H layers 1-2): with the linear fill of the 105 ghosts (cut-overlap-fill =
+                           linear, the default, read from the case's input.ini) exact too, bound 6e-11; with the
+                           convex fill bound <band> (default 0.25), its blends being first order where a donor is
+                           dropped.
   contact106 <bound> <case>...   the contact of contact-x on B, whose cut block has 106 faces: per region over every
                            cell, the outer faces of the cut block included (the band next to its 106 face lies on
                            them), but only the regions of the cut: G band and H layer 2 at most 6e-11; G cut, G grouped
-                           and H layer 1 at most <bound> (0.22 with the fills ATLAS writes; with the exact fills of
-                           the state contact-x-exact, 6e-11). G regular and H inner are printed, not gated: next to the
-                           faces x = 0 of the owner and x = 1 of the cut block, normal to the flow, the regular
-                           scheme's one-sided stencils are not exact for a linear field.
+                           and H layer 1 at most <bound> (6e-11 with the linear fill of the 105 ghosts; with the
+                           convex one and the fills ATLAS writes about 3 times its measured figure, 0.22; with the
+                           exact fills of the state contact-x-exact, 6e-11, either fill). G regular and H inner are
+                           printed, not gated: next to the faces x = 0 of the owner and x = 1 of the cut block,
+                           normal to the flow, the regular scheme's one-sided stencils are not exact for a linear
+                           field.
   late <case>...           the boundary records whose ghost cells are filled after the retired cells (the summary line
                            of run.log, on a retired cell and beside one) against the count from INPUT/bc.txt and
                            INPUT/cut.txt by the rule of Mark_Late_Records: on a retired cell (not 102, 105, 106, 410);
@@ -107,7 +111,7 @@ usage: check_cut.py <mode> <case>... [options]
                            <tol> (the set-up's merge takes the volume-weighted mean of the conserved variables).
   rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
                            <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
-  viscous <exact> <band> [-e <exact> <fill> <fill regions>] <ns case> <euler case> [<ns case> <euler case>...]
+  viscous <exact> <band> [-e <exact> <fill> <fill regions> [-l <linear regions>]] <ns case> <euler case> [...]
                            one residual of the state linvel (a uniform viscous stress tau) with Navier-Stokes and with
                            the Euler equations: the viscous part of each cell's momentum residual, the difference of the
                            two, is tau . (sum of its outward area vectors), zero for a closed cell. Per region, max over
@@ -120,6 +124,10 @@ usage: check_cut.py <mode> <case>... [options]
                            (tau uniform, u linear), exact when each face takes the velocity of its centroid; per region
                            the miss in units of |tau| |u| h^2 (u at the cell), bound <fill> in the regions of the list
                            <fill regions> (as in viscous-t, an item may carry its own bound), <exact> in every other.
+                           <band> and the bounds of <fill regions> hold for a case whose input.ini sets the convex fill
+                           of the 105 ghosts (cut-overlap-fill = convex); with the linear one (the default) the
+                           momentum's <exact> holds in every region, the energy's <exact> in every region but those of
+                           the list <linear regions> (items <region>=<bound>; an item without a bound takes <exact>).
   viscous-t <exact> <fill> <fill regions> <ns case> <euler case> [<ns case> <euler case>...]
                            one residual of the states lintemp and linvelt (make_deck.py: a linear temperature at
                            uniform density, at rest or with the velocity of linvel) with Navier-Stokes and with the
@@ -136,6 +144,8 @@ usage: check_cut.py <mode> <case>... [options]
                            regions of the comma-separated list <fill regions> (H layer 1: the faces between two of its
                            cells take a tangential gradient from the ghost cells of the 105 faces, convex blends),
                            <exact> in every other region. An item of the list may carry its own bound, <region>=<bound>.
+                           The bounds of <fill regions> hold for a case whose input.ini sets the convex fill of the 105
+                           ghosts (cut-overlap-fill = convex); with the linear one (the default) <exact> in every region.
   turbulence <exact> <fill> <fill regions> <case>...   one residual of the state linnut (Spalart-Allmaras, rho nu~ linear, at rest,
                            uniform density and pressure, no wall: the wall distance 1e8) with Navier-Stokes. The
                            convective fluxes vanish (no mass flux at rest), so the rate of rho nu~ is the model's
@@ -151,7 +161,9 @@ usage: check_cut.py <mode> <case>... [options]
                            the regions of the comma-separated list <fill regions> (H layer 1: the 105 ghost cells in its
                            stencils, convex blends; G cut and G grouped: their pieces take the owner's state from slopes
                            through those ghost cells), <exact> in every other region. An item of the list may carry
-                           its own bound, <region>=<bound>.
+                           its own bound, <region>=<bound>. The bounds of <fill regions> hold for a case whose
+                           input.ini sets the convex fill of the 105 ghosts (cut-overlap-fill = convex); with the
+                           linear one (the default) <exact> in every region.
   stable <case>...         the shear shearv decaying in a run that writes its solution every few steps
                            (OUTPUT/field<n>.tec): per region and over the whole mesh (the retired cells left out),
                            the largest |u| at the start (INPUT/ic.tec) and at each solution in turn, which must never
@@ -344,10 +356,23 @@ def freestream(folders, thin=None):
                                                  ratio, kk, area / geo[kk]['h'] ** 2, len(faces)))
 
 
+def numerics_key(folder, key, default):
+    """the value of key in [MOSE-Numerics] of the case's input.ini, or default"""
+    sec = None
+    for l in open(os.path.join(folder, 'input.ini')):
+        t = l.split(';')[0].split('#')[0].strip()
+        if t.startswith('['):
+            sec = t
+        elif sec == '[MOSE-Numerics]' and '=' in t and t.split('=')[0].strip() == key:
+            return t.split('=', 1)[1].strip()
+    return default
+
+
 def contact(folders, band=0.25):
     for folder in folders:
         worst, _, state, _ = one_residual(folder, True)
         name = os.path.basename(os.path.normpath(folder))
+        bb = band if numerics_key(folder, 'cut-overlap-fill', 'linear') == 'convex' else 6e-11
         part = {'exact': [], 'band': []}
         for (r, _), (e, kk) in worst.items():
             if '(side 0)' in r or '(side 1)' in r:
@@ -357,7 +382,7 @@ def contact(folders, band=0.25):
                 part['exact'].append((e, kk, r))
             elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
                 part['band'].append((e, kk, r))
-        for p, bound in (('exact', 6e-11), ('band', band)):
+        for p, bound in (('exact', 6e-11), ('band', bb)):
             e, kk, r = max(part[p])
             verdict(e <= bound, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, bound))
 
@@ -832,6 +857,7 @@ def species(folders, band=0.25):
         verdict(fin, '%s: the solution is finite' % name)
         if not fin:
             continue
+        bb = band if numerics_key(folder, 'cut-overlap-fill', 'linear') == 'convex' else 6e-11
         cols = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
         u = [ic[(1, 1, 1, 1)][q] for q in ('u', 'v', 'w')]
         for s, (c0, c1) in enumerate(zip(['rho1', 'rho2'], cols)):
@@ -848,7 +874,7 @@ def species(folders, band=0.25):
                     part['exact'].append((e, kk, r))
                 elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
                     part['band'].append((e, kk, r))
-            for p, bound in (('exact', 6e-11), ('band', band)):
+            for p, bound in (('exact', 6e-11), ('band', bb)):
                 e, kk, r = max(part[p])
                 verdict(e <= bound, '%s: species %d, %s part max %.2e (%s, %s) (bound %g)'
                         % (name, s + 1, p, e, r, kk, bound))
@@ -1097,7 +1123,8 @@ def viscous(exact, band, pairs, ebounds=None):
                 key = r.split(' (side')[0]
                 if key not in eworst or e > eworst[key][0]:
                     eworst[key] = (e, kk)
-        for p, bound in (('exact', exact), ('band', band)):
+        convex = numerics_key(ns, 'cut-overlap-fill', 'linear') == 'convex'
+        for p, bound in (('exact', exact), ('band', band if convex else exact)):
             e, kk, r = max(part[p])
             verdict(e <= bound, '%s: %s part max |R_v| V / (|tau| h^2) = %.2e (%s, %s) (bound %g)'
                     % (name, p, e, r, kk, bound))
@@ -1105,7 +1132,7 @@ def viscous(exact, band, pairs, ebounds=None):
             print('  %s: the work of the stress, tau : grad u = %.6e W/m3' % (name, work))
             for key in sorted(eworst):
                 e, kk = eworst[key]
-                bound = ebounds[1].get(key, ebounds[0])
+                bound = ebounds[1].get(key, ebounds[0]) if convex else ebounds[2].get(key, ebounds[0])
                 verdict(e <= bound, '%s: energy, %s max |R_v - tau : grad u| V / (|tau| |u| h^2) = %.2e at %s (bound %g)'
                         % (name, key, e, kk, bound))
 
@@ -1155,7 +1182,8 @@ def viscous_t(exact, fill, fill_regions, pairs):
               % ', '.join('%.6e' % (mu_t * sum(S0[i][j] * g[j] for j in range(3))) for i in range(3))))
         for key in sorted(worst):
             e, kk = worst[key]
-            bound = fill_regions.get(key, exact)
+            bound = fill_regions.get(key, exact) if numerics_key(ns, 'cut-overlap-fill', 'linear') == 'convex' \
+                else exact
             verdict(e <= bound, '%s: %s max |R_v - exact| V / (F h^2) = %.2e at %s (bound %g)'
                     % (name, key, e, kk, bound))
 
@@ -1218,7 +1246,8 @@ def turbulence(exact, fill, fill_regions, folders):
         print('  %s: |P - D| / ((1 + cb2) / sigma |g|^2) at most %.1e (no wall)' % (name, src))
         for key in sorted(worst):
             e, kk = worst[key]
-            bound = fill_regions.get(key, exact)
+            bound = fill_regions.get(key, exact) if numerics_key(folder, 'cut-overlap-fill', 'linear') == 'convex' \
+                else exact
             verdict(e <= bound, '%s: %s max |rate - exact| V / (F h^2) = %.2e at %s (bound %g)'
                     % (name, key, e, kk, bound))
 
@@ -1349,8 +1378,10 @@ if __name__ == '__main__':
             rsum(float(a[1]), a[2:])
     elif mode == 'viscous':
         if a[3] == '-e':
-            viscous(float(a[1]), float(a[2]), list(zip(a[7::2], a[8::2])),
-                    (float(a[4]), region_bounds(float(a[5]), a[6].split(','))))
+            lin = region_bounds(float(a[4]), a[8].split(',')) if a[7] == '-l' else {}
+            rest = a[9:] if a[7] == '-l' else a[7:]
+            viscous(float(a[1]), float(a[2]), list(zip(rest[0::2], rest[1::2])),
+                    (float(a[4]), region_bounds(float(a[5]), a[6].split(',')), lin))
         else:
             viscous(float(a[1]), float(a[2]), list(zip(a[3::2], a[4::2])))
     elif mode == 'viscous-t':

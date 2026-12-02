@@ -37,7 +37,9 @@
 #     D : cut-overlap meshes: the pairs of test/checks/cut-overlap/decks at
 #         level 1 in a box closed by slip walls, a bump at rest, RK3: A20 (the
 #         owner rotated inside), B (walls common to both blocks, retired cells
-#         on them, 106 faces), D (a wedge one cell thick). Ten steps in one go
+#         on them, 106 faces), D (a wedge one cell thick), with the linear
+#         fill of the 105 ghosts (the default), and A20 again with the convex
+#         fill (cut-overlap-fill = convex). Ten steps in one go
 #         against five, a restart, five more: the two solutions (Tecplot
 #         ASCII, cut_class included) identical byte for byte. The two members
 #         of a group hold one state, which the restart reads back as it was
@@ -354,9 +356,11 @@ cut_leg() {  # <tag> <deck> <state> <faces> [extra lines] [a command run on each
   runcase "$split" 1 || return 1
   cmp "$full/OUTPUT/field.tec" "$split/OUTPUT/field.tec"
 }
-for c in A20:bump:symmetry B:bump:symmetry D:bumpw:symmetry B-ns:bump:extrapolation B-per:bump:extrapolation; do
+for c in A20:bump:symmetry A20-convex:bump:symmetry B:bump:symmetry D:bumpw:symmetry B-ns:bump:extrapolation \
+         B-per:bump:extrapolation; do
   IFS=: read -r tag st faces <<< "$c"
   extra= post=
+  [[ $tag == *-convex ]] && extra="cut-overlap-fill = convex"
   if [[ $tag == B-* ]]; then
     TRANSPORT=$HERE/../../2D/viscous/mms/INPUT/transport.dat
     extra="Y:equations = navier-stokes"

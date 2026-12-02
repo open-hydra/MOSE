@@ -31,6 +31,7 @@ contains
     use MOSE_IO_Cut,      only: Read_Cut_File
     use MOSE_Lib_Cut,     only: Setup_Cut_Band
     use MOSE_Mod_MPI,     only: mpi_is_root
+    use MOSE_Config_Types_m, only: obj_space_scheme
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     logical, intent(inout)                :: error
@@ -60,6 +61,7 @@ contains
       if ( len(msg) == 0 ) call Check_Region_Codes ( domain, bcname, msg )
       if ( len(msg) == 0 ) call Check_Retired_Faces ( domain, cutname, msg )
       if ( len(msg) == 0 ) call Check_Records ( domain, bcname, cutname, msg )
+      domain % cut % linear_fill = trim(obj_space_scheme % cut_overlap_fill) == 'linear'
       if ( len(msg) == 0 ) call Setup_Cut_Band ( domain, msg )
       if ( len(msg) == 0 ) then
         call Open_Geometry ( domain )
@@ -70,6 +72,18 @@ contains
         call Open_Wall_Distance ( domain )
         call Mark_Late_Records ( domain )
         domain % cut % active = .true.
+        if ( mpi_is_root .and. domain % cut % linear_fill ) then
+          write(*,'(4X,A,I0,A,I0,A)') 'Cut-overlap: the ghost cells of the 105 faces filled linearly from ', &
+            domain % cut % fill_count(1), ' cells of the cut blocks (', domain % cut % fill_count(2), &
+            ' of them outside the band)'
+          if ( domain % cut % fill_count(3) > 0 ) &
+            write(*,'(4X,A,I0,A)') '[WARNING] MOSE: cut-overlap: ', domain % cut % fill_count(3), ' retired cells or &
+              &106 ghost cells take a donor in a ghost cell of a 105 face, whose value they read before its linear fill: &
+              &next to them the fill is not exact for a linear field'
+        else if ( mpi_is_root ) then
+          write(*,'(4X,A)') 'Cut-overlap: the ghost cells of the 105 faces filled with the mean of their donors'' &
+            &values (cut-overlap-fill = convex)'
+        end if
       end if
     end if
     if ( len(msg) > 0 ) then
@@ -282,41 +296,64 @@ contains
 
 
   !> The ghost cells that bound the limiter of a least-squares cell of a cut block besides its stencil (e % gb): the first
-  !> layer across each 106 face of its members. The 106 ghosts are filled from the owner, which holds the flow beyond that
-  !> face; the stencil and the gradient leave them out (their position is the fill's, not a cell's of the block). On the
-  !> owner's side nothing changes: its gradient is the regular limited slope along each index line, whose neighbour
-  !> across a 105 face is that face's ghost cell already.
+  !> layer across each 106 face of its members, for the cells of the band and for the donors of the linear fill of the
+  !> 105 ghosts (whose limiter and ghost bounds then match their band fluxes'). The 106 ghosts are filled from the owner,
+  !> which holds the flow beyond that face; the stencil and the gradient leave them out (their position is the fill's,
+  !> not a cell's of the block). On the owner's side nothing changes: its gradient is the regular limited slope along
+  !> each index line, whose neighbour across a 105 face is that face's ghost cell already.
   subroutine Setup_Band_Ghosts ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Parameters_m, only: guide
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer :: r, b, c(3), f, e, pass
-    integer, allocatable :: ng(:)
+    integer :: b
 
     do b = 1, domain % nb
-      if ( .not. allocated ( domain % cut % blk(b) % band ) ) cycle
-      allocate ( ng(size(domain % cut % blk(b) % band)), source = 0 )
+      if ( allocated ( domain % cut % blk(b) % band ) ) &
+        call Ghosts_Of ( b, domain % cut % blk(b) % band, domain % cut % blk(b) % band_at )
+      if ( allocated ( domain % cut % blk(b) % fill ) ) &
+        call Ghosts_Of ( b, domain % cut % blk(b) % fill, domain % cut % blk(b) % fill_at )
+    end do
+
+  contains
+
+    !> gb of the entries ent of the block b, each found through its map at (a member of a group without an entry of its
+    !> own through its holder's: the fill's entries name a group by its holder)
+    subroutine Ghosts_Of ( b, ent, at )
+      integer, intent(in)                     :: b
+      type(MOSE_cut_band_type), intent(inout) :: ent(:)
+      integer, intent(in)                     :: at(:,:,:)
+      ! Local
+      integer :: r, c(3), h(3), f, e, gq, pass
+      integer, allocatable :: ng(:)
+
+      allocate ( ng(size(ent)), source = 0 )
       do pass = 1, 2
         do r = 1, domain % nbound
           if ( domain % bc(r) % type /= 106 .or. domain % bc(r) % b /= b ) cycle
           c = [ domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k ]
           f = domain % bc(r) % f
-          e = domain % cut % blk(b) % band_at(c(1), c(2), c(3))
+          e = at(c(1), c(2), c(3))
+          if ( e <= 0 .and. allocated ( domain % blk(b) % cut_group ) ) then
+            gq = domain % blk(b) % cut_group(c(1), c(2), c(3))
+            if ( gq > 0 ) then
+              h = domain % cut % grp(gq) % holder(2:4)
+              e = at(h(1), h(2), h(3))
+            end if
+          end if
           if ( e <= 0 ) cycle
           ng(e) = ng(e) + 1
-          if ( pass == 2 ) domain % cut % blk(b) % band(e) % gb(:, ng(e)) = c - guide(f,:)
+          if ( pass == 2 ) ent(e) % gb(:, ng(e)) = c - guide(f,:)
         end do
         if ( pass == 1 ) then
           do e = 1, size(ng)
-            if ( ng(e) > 0 ) allocate ( domain % cut % blk(b) % band(e) % gb(3, ng(e)) )
+            if ( ng(e) > 0 ) allocate ( ent(e) % gb(3, ng(e)) )
           end do
           ng = 0
         end if
       end do
-      deallocate ( ng )
-    end do
+    end subroutine Ghosts_Of
 
   end subroutine Setup_Band_Ghosts
 
@@ -877,8 +914,8 @@ contains
 
 
   !> The band faces of every cut block (MOSE_cut_block_type) and the flags of the face loops, the gradient arrays of the
-  !> least-squares cells, the cells whose step is that of the cut; in a viscous run the position of the side of a band
-  !> face that is no least-squares cell
+  !> least-squares cells and of the donors of the linear fill, the cells whose step is that of the cut; in a viscous run
+  !> the position of the side of a band face that is no least-squares cell
   subroutine Setup_Band_Faces ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: nprim, model
@@ -894,6 +931,14 @@ contains
       do n = 1, size(domain % cut % blk(b) % own)
         allocate ( domain % cut % blk(b) % own(n) % g(nprim, 3), source = 0.0_R8 )
         if ( model > 0 ) allocate ( domain % cut % blk(b) % own(n) % gv(nprim, 3), source = 0.0_R8 )
+      end do
+    end do
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % fill ) ) cycle
+      do n = 1, size(domain % cut % blk(b) % fill)
+        allocate ( domain % cut % blk(b) % fill(n) % g(nprim, 3), source = 0.0_R8 )
+        allocate ( domain % cut % blk(b) % fill(n) % qb(nprim, 2), source = 0.0_R8 )
       end do
     end do
 

@@ -96,6 +96,10 @@ contains
     call reg%add( trim(section), 'diffusive-metric', obj_space_scheme%diffusive_metric, 'stencil', &
                   'Face metric of the viscous fluxes: stencil (exact for a linear field on any mesh) or mean (mean of the two cell metrics)', &
                   'stencil, mean', .false., KEY_FIXED )
+    call reg%add( trim(section), 'cut-overlap-fill', obj_space_scheme%cut_overlap_fill, 'linear', &
+                  'Fill of the ghost cells of the 105 faces of a cut-overlap mesh: linear (each donor taken at the ghost &
+                  &cell with its limited least-squares gradient, exact for a linear field) or convex (the donors'' values)', &
+                  'linear, convex', .false., KEY_FIXED )
 
     ! Shock Detector ---------------------------------------
     obj_shock_detector%warning_message = 'none'

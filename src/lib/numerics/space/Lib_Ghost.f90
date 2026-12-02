@@ -166,6 +166,9 @@ contains
         i  = domain % local_bc_idx(ii)
         if ( domain % cut % late(i) ) call Ghost_Local_Record ( domain, i )
       enddo
+      ! The linear fill: the 105 ghost cells again, each donor's value taken at the ghost cell (its gradient reads the
+      ! cells of the cut block, its face ghosts and its retired cells, all filled above, from the current state)
+      if ( domain % cut % linear_fill ) call Fill_Cut_Linear ( domain )
       ! Pg(:,3:6) of the connections: a tangential neighbour of a source cell can be a retired cell (beside the edge of
       ! a connection's patch) or a ghost cell filled just above
       call Connection_Tangential ( domain )
@@ -557,6 +560,116 @@ contains
     enddo
 
   end function Donor_Mean
+
+
+  !> The linear fill of the ghost cells of the 105 faces of a cut-overlap mesh (cut-overlap-fill = linear), inside the
+  !> parallel region of Fill_Ghost_Cell, after the retired cells: for every donor (MOSE_Lib_Cut: the cells the records
+  !> name, a group by its holder) its least-squares gradient, limited at the points of its own fluxes (Cut_Limit_Gradient;
+  !> the shock detector, computed with the fluxes after the fills, is not part of it), and the least and the largest
+  !> value of the donor and of its stencil (Cut_Stencil_Bounds); then every 105 record (Ghost_Cut_Linear)
+  subroutine Fill_Cut_Linear ( domain )
+    use MOSE_Lib_Cut, only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Stencil_Bounds
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: b, n, ii, i, nact, lo(3)
+    real(R8) :: gl(nprim,3), qb(nprim,2)
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % fill ) ) cycle
+      lo = [ lbound(domain % blk(b) % P, 2), lbound(domain % blk(b) % P, 3), lbound(domain % blk(b) % P, 4) ]
+      !$omp do schedule(static) private ( n, gl, qb, nact )
+      do n = 1, size(domain % cut % blk(b) % fill)
+        call Cut_LS_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, gl )
+        nact = 0
+        call Cut_Limit_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, 1.0_R8, gl, nact )
+        domain % cut % blk(b) % fill(n) % g = gl
+        call Cut_Stencil_Bounds ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, qb )
+        domain % cut % blk(b) % fill(n) % qb = qb
+      end do
+    end do
+
+    !$omp do schedule (dynamic, 64) private(ii, i)
+    do ii = 1, domain % n_local_bc
+      i = domain % local_bc_idx(ii)
+      if (domain % bc(i) % type /= 105) cycle
+      call Ghost_Cut_Linear ( domain, i )
+    enddo
+
+  end subroutine Fill_Cut_Linear
+
+
+  !> The two ghost cells of the 105 record r with the linear fill: Ghost_Cut's mean of the donors' primitive variables
+  !> (the stored rows) with the weights of the record, each donor's state taken at the position x_g of the ghost cell,
+  !> P_c + a g . (x_g - x_c) (Fill_Cut_Linear's gradient g), where for each variable a in [0, 1] is the largest factor that
+  !> keeps the value within the least and the largest value of the ghost cell's donors and of their stencils. Exact for a
+  !> field linear in the stored rows wherever the donors' gradients are; every donor state stays within those bounds, so
+  !> the mean keeps the densities and the pressure positive, and a uniform velocity and pressure stay uniform whatever the
+  !> composition.
+  subroutine Ghost_Cut_Linear ( domain, r )
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in)                   :: r
+    ! Local
+    integer  :: Bm, Im, Jm, Km, Fm, Bs, Is, Js, Ks, c, ef, lay, gi, gj, gk, c0, c1, v
+    real(R8) :: Pm(nprim), Pc(nprim), dq(nprim), qlo(nprim), qhi(nprim), a
+
+    Bm = domain % bc(r) % b
+    Im = domain % bc(r) % i
+    Jm = domain % bc(r) % j
+    Km = domain % bc(r) % k
+    Fm = domain % bc(r) % f
+    do lay = 1, 2
+      if ( lay == 1 ) then
+        c0 = 1
+        c1 = domain % bc(r) % ni(1)
+      else
+        c0 = domain % bc(r) % ni(1) + 1
+        c1 = sum ( domain % bc(r) % ni )
+      end if
+      ! the bounds of the ghost cell
+      do c = c0, c1
+        Bs = domain % bc(r) % donorID(c,1)
+        ef = domain % cut % blk(Bs) % fill_at(domain % bc(r) % donorID(c,2), domain % bc(r) % donorID(c,3), &
+                                              domain % bc(r) % donorID(c,4))
+        if ( c == c0 ) then
+          qlo = domain % cut % blk(Bs) % fill(ef) % qb(:,1)
+          qhi = domain % cut % blk(Bs) % fill(ef) % qb(:,2)
+        else
+          qlo = min ( qlo, domain % cut % blk(Bs) % fill(ef) % qb(:,1) )
+          qhi = max ( qhi, domain % cut % blk(Bs) % fill(ef) % qb(:,2) )
+        end if
+      enddo
+      Pm = 0.0_R8
+      do c = c0, c1
+        Bs = domain % bc(r) % donorID(c,1)
+        Is = domain % bc(r) % donorID(c,2)
+        Js = domain % bc(r) % donorID(c,3)
+        Ks = domain % bc(r) % donorID(c,4)
+        ef = domain % cut % blk(Bs) % fill_at(Is,Js,Ks)
+        Pc = domain % blk(Bs) % P (:,Is,Js,Ks)
+        dq = matmul ( domain % cut % blk(Bs) % fill(ef) % g, &
+                      domain % cut % xg(:,lay,r) - domain % cut % blk(Bs) % fill(ef) % xc )
+        do v = 1, nprim
+          a = 1.0_R8
+          if ( dq(v) > 0.0_R8 ) then
+            a = min ( a, ( qhi(v) - Pc(v) ) / dq(v) )
+          else if ( dq(v) < 0.0_R8 ) then
+            a = min ( a, ( qlo(v) - Pc(v) ) / dq(v) )
+          end if
+          Pc(v) = Pc(v) + max ( a, 0.0_R8 ) * dq(v)
+        end do
+        Pm = Pm + Pc * domain % bc(r) % volume_fraction(c)
+      enddo
+      ! the ghost cell by scalar indices: no store goes through an index array filled in this loop
+      gi = Im - lay * guide(Fm,1)
+      gj = Jm - lay * guide(Fm,2)
+      gk = Km - lay * guide(Fm,3)
+      domain % blk(Bm) % P (:,gi,gj,gk) = Pm
+      domain % bc(r) % Pg (:,lay) = Pm
+    end do
+
+  end subroutine Ghost_Cut_Linear
 
 
   subroutine Ghost_Chimera ( nb, Blk, bc )

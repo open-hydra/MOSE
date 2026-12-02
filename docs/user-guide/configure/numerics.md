@@ -32,11 +32,13 @@
 | `riemann-options-Mco` | 0.0 | Low-Mach acoustic-dissipation cutoff Mach (floor) | taken |
 | `shock-detector` | from the solver | `Tramel` or `Chen` | fixed |
 | `diffusive-metric` | `stencil` | Face metric of the viscous fluxes: `stencil` (exact for a linear field on any mesh) or `mean` (mean of the two cell metrics) | fixed |
+| `cut-overlap-fill` | `linear` | Fill of the ghost cells of the `105` faces of a cut-overlap mesh: `linear` (exact for a linear field) or `convex` (the mean of the donors' values) | fixed |
 
 - `space-reconstruction = MUSCL` without `flux-limiter` takes van Leer, with a warning. A `flux-limiter` given with `first-order` is ignored, with a warning.
 - Without `shock-detector`, `HLLC+Tramel` and `HLLE++` take the Tramel sensor, `HLLC+Chen` and `AUSM+M` that of Chen, and the other Riemann solvers none.
 - `riemann-options-Mco = 0` with a low-Mach Riemann solver (`AUSM+M`, `HLLC+Chen`, `LMRoe`) is an error, at the start and at every reading.
 - The solvers are described in [Riemann solvers](../../theory/numerics/riemann/index.md).
+- `cut-overlap-fill` acts on a cut-overlap mesh only: [Cut-overlap](../boundaries/connections.md#cut-overlap-105-106).
 
 ## Other options of the scheme
 

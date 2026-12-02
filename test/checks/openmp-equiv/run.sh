@@ -24,7 +24,10 @@
 #  must be bit-for-bit identical (the band faces and pieces summed in an order
 #  that does not depend on the threads; on B the limiter's bounds from the 106
 #  ghost cells and the boundary records whose ghost cells read a retired cell,
-#  filled after the retired cells, in their parallel loops too).
+#  filled after the retired cells, in their parallel loops too). The decks take
+#  the linear fill of the 105 ghosts (the default); B again with the convex
+#  fill (cut-overlap-fill = convex: the mean of the donors, the ghosts of the
+#  106 faces and the retired cells filled as in every case).
 #===============================================================================
 set -uo pipefail
 
@@ -123,21 +126,23 @@ else
 fi
 
 # --- cut-overlap: the pairs A20 and D of test/checks/cut-overlap/decks --------
-for c in A20:bump:symmetry D:bumpw:symmetry B:bump:extrapolation; do
-  IFS=: read -r deck st faces <<< "$c"
+for c in A20:bump:symmetry D:bumpw:symmetry B:bump:extrapolation B-convex:bump:extrapolation; do
+  IFS=: read -r tag st faces <<< "$c"
+  extra=
+  [[ $tag == *-convex ]] && extra="cut-overlap-fill = convex"
   ( DECKS=$HERE/../cut-overlap/decks; COMMON=$HERE/$COMMON; source "$DECKS/cases.sh"
-    mkcase "$HERE/OUTPUT/cut-$deck" $deck 1 $faces $st rk3:10 ) || { status=1; continue; }
+    mkcase "$HERE/OUTPUT/cut-$tag" ${tag%%-*} 1 $faces $st rk3:10 "$extra" ) || { status=1; continue; }
   for n in 1 4; do
-    ( cd "OUTPUT/cut-$deck" && OMP_NUM_THREADS=$n "$HERE/$LOCAL" > "solve_omp$n.log" 2>&1 )
-    if [[ ! -f "OUTPUT/cut-$deck/OUTPUT/field.tec" ]]; then
-      echo "OpenMP-equiv: FAIL — no field.tec for cut-overlap $deck, OMP=$n"; status=1; continue 2
+    ( cd "OUTPUT/cut-$tag" && OMP_NUM_THREADS=$n "$HERE/$LOCAL" > "solve_omp$n.log" 2>&1 )
+    if [[ ! -f "OUTPUT/cut-$tag/OUTPUT/field.tec" ]]; then
+      echo "OpenMP-equiv: FAIL — no field.tec for cut-overlap $tag, OMP=$n"; status=1; continue 2
     fi
-    mv "OUTPUT/cut-$deck/OUTPUT/field.tec" "OUTPUT/cut_${deck}_omp$n.tec"
+    mv "OUTPUT/cut-$tag/OUTPUT/field.tec" "OUTPUT/cut_${tag}_omp$n.tec"
   done
-  if cmp -s "OUTPUT/cut_${deck}_omp1.tec" "OUTPUT/cut_${deck}_omp4.tec"; then
-    echo "OpenMP-equiv: ok — cut-overlap $deck, 1 vs 4 threads bit-identical"
+  if cmp -s "OUTPUT/cut_${tag}_omp1.tec" "OUTPUT/cut_${tag}_omp4.tec"; then
+    echo "OpenMP-equiv: ok — cut-overlap $tag, 1 vs 4 threads bit-identical"
   else
-    echo "OpenMP-equiv: FAIL — cut-overlap $deck, 1 vs 4 threads differ"
+    echo "OpenMP-equiv: FAIL — cut-overlap $tag, 1 vs 4 threads differ"
     status=1
   fi
 done

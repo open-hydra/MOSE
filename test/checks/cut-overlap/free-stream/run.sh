@@ -20,22 +20,31 @@
 #  cell's momentum residual, is tau . (the sum of its area vectors), zero:
 #  max |R_v| V / (|tau| h^2) per region, cells two or more from the outer faces,
 #  at most 5e-11 (the cut cells and groups, their pieces, the cells of H next to
-#  them), 0.25 in the first layer of H (its faces between two of its cells take
-#  a tangential gradient from the ghost cells of the 105 faces, convex blends).
+#  them) with the linear fill of the 105 ghosts (the default). On A20 also
+#  with the convex fill: 0.25 in the first layer of H there (its faces between
+#  two of its cells take a tangential gradient from the ghost cells of the 105
+#  faces, convex blends).
 #  With Navier-Stokes, the conduction switched off (prandtl = 1e30), the
 #  energy of the same residual: the work of the stress, tau : grad u per cell
 #  (u linear), against its closed form, in units of |tau| |u| h^2 (u at the
 #  cell): at most 6e-11 in the regular cells and in the band of G (every band
-#  face takes the linear velocity at its centroid). With conduction the band
-#  would miss: a group takes the mean of the conserved variables of its two
-#  members at set-up, so its temperature exceeds the uniform one by the spread
-#  of the kinetic energy over them, and conduction carries that excess across
-#  its faces and its neighbours' (1.4e-5 measured in the band); conduction is
-#  the linear-temperature leg's. The pieces take the owner's state through the
-#  convex fills: MEASURED bounds, about 3 times the largest of the three decks,
-#  3.5e-5 in the cut cells, 5.5e-5 in the groups, 0.4 in the first layer of H
-#  (measured 1.1e-5, 1.8e-5, 0.13). The work of the band faces at the two
-#  cells' states instead of the face's: 1.8e-4, 5.6e-5, 6.9e-5 in the band.
+#  face takes the linear velocity at its centroid). With the linear fill at
+#  round-off in every region: next to the cut (the cut cells, the groups, the
+#  first layer of H) at most 5e-10, a MEASURED bound, not a derived one, as
+#  the velocity leg's below: 6.09e-11 measured in the first layer of H of A20
+#  (5.93e-11 in the cut cells of Aeq0, 5.01e-11 in the groups of A20);
+#  attributed to the conditioning of the least-squares solve next to the cut,
+#  not proven. With conduction the band would miss: a group takes the
+#  mean of the conserved variables of its two members at set-up, so its
+#  temperature exceeds the uniform one by the spread of the kinetic energy
+#  over them, and conduction carries that excess across its faces and its
+#  neighbours' (1.4e-5 measured in the band); conduction is the
+#  linear-temperature leg's. With the convex fill the pieces take the owner's
+#  state through the convex fills: MEASURED bounds, about 3 times the largest
+#  of the three decks, 3.5e-5 in the cut cells, 5.5e-5 in the groups, 0.4 in
+#  the first layer of H (measured 1.1e-5, 1.8e-5, 0.13), checked on the A20
+#  case with the convex fill. The work of the band faces at the two cells'
+#  states instead of the face's: 1.8e-4, 5.6e-5, 6.9e-5 in the band.
 #  The turbulence closure: on A20, Aeq0 and A0e1e-6 at level 1 and on the one
 #  block G1 (periodic), one residual of Spalart-Allmaras at rest, uniform
 #  density and pressure, nu~ linear (make_deck.py's state linnut), no wall
@@ -43,18 +52,19 @@
 #  model's diffusion as MOSE codes it, (1 + cb2) / sigma rho |grad nu~|^2 plus
 #  the production and destruction at that distance (round-off); per region,
 #  cells two or more from the outer faces, in units of the flux through a face
-#  of area h^2 (check_cut.py turbulence): at most 5e-11; in the first layer of
-#  H, the cut cells and the groups (the convex fills of the 105 ghost cells,
-#  first order, through which the first layer's stencils and the owner's state
-#  at the pieces pass) MEASURED bounds with the convex fills: in the first
-#  layer of H about 3 times each deck's own figure, 2e-3 on A20, 8e-4 on Aeq0,
-#  1.1e-3 on A0e1e-6 (measured 6.9e-4, 2.7e-4, 3.7e-4); in the cut cells and
-#  the groups about 3 times the largest of the three decks, 1e-3 and 1.5e-3
-#  (measured 3.4e-4, 4.8e-4). The source takes its gradients in the
-#  least-squares cells from their least-squares gradients; with central
-#  differences instead in the groups: 6.4e-3 to 1.4e-2 on the three decks; in
-#  the owner's cells that hold pieces: 4.7e-3 on A20, 1.8e-3 on Aeq0, 2.4e-3
-#  on A0e1e-6, 2.2 times its deck's bound or more.
+#  of area h^2 (check_cut.py turbulence): at most 5e-11 with the linear fill.
+#  With the convex fill, in the first layer of H, the cut cells and the groups
+#  (the convex fills of the 105 ghost cells, first order, through which the
+#  first layer's stencils and the owner's state at the pieces pass) MEASURED
+#  bounds: in the first layer of H about 3 times each deck's own figure, 2e-3
+#  on A20, 8e-4 on Aeq0, 1.1e-3 on A0e1e-6 (measured 6.9e-4, 2.7e-4, 3.7e-4);
+#  in the cut cells and the groups about 3 times the largest of the three
+#  decks, 1e-3 and 1.5e-3 (measured 3.4e-4, 4.8e-4); checked on the A20 case
+#  with the convex fill. The source takes its gradients in the least-squares
+#  cells from their least-squares gradients; with central differences instead
+#  in the groups: 6.4e-3 to 1.4e-2 on the three decks; in the owner's cells
+#  that hold pieces: 4.7e-3 on A20, 1.8e-3 on Aeq0, 2.4e-3 on A0e1e-6, 2.2
+#  times its deck's bound or more.
 #  The viscous closure with a viscosity and a conductivity proportional to
 #  the temperature (make_deck.py transport-linear): on A20, Aeq0 and A0e1e-6
 #  at level 1, one residual of a linear temperature at uniform density, at
@@ -65,8 +75,9 @@
 #  most 5e-11 at rest. With the velocity at most 5e-10, a MEASURED bound, not
 #  a derived one: 6.0e-11 measured in the band of G on Aeq0, the same with
 #  the viscosity x 10 and with the mean velocity removed; attributed to the
-#  conditioning of the least-squares solve, not proven. In the first layer of
-#  H, the cut cells and the groups (the convex fills of the 105 ghost cells:
+#  conditioning of the least-squares solve, not proven. These with the linear
+#  fill of the 105 ghosts; on A20 also with the convex fill: in the first layer
+#  of H, the cut cells and the groups (the convex fills of the 105 ghost cells:
 #  the owner's state at the pieces, from slopes through them, sets mu and k
 #  there) MEASURED bounds with the convex fills, about 3 times the largest of
 #  the three decks: at rest 8e-4, 5e-4, 6e-4 (measured 2.8e-4, 1.6e-4,
@@ -143,9 +154,11 @@
 #  less the twin: the momentum against zero, at most 3e-11 of |tau| h^2
 #  (1.05e-11 measured: the round-off of the pressure's fluxes, p / |tau| 5e4);
 #  the energy, which the plane does not change (its stress is normal to it, the
-#  velocity along it), against the work of the stress, tau : grad u V: at most
-#  4e-5 of |tau| |u| h^2 (1.3e-5 measured: the band's faces, as in the viscous
-#  closure above). The face of a cut cell or group takes the normal derivative
+#  velocity along it), against the work of the stress, tau : grad u V: with the
+#  linear fill of the 105 ghosts at most 1.2e-10 of |tau| |u| h^2, every class
+#  (3.9e-11 measured, B's groups); again with the convex fill (the cases ending
+#  in -convex) at most 4e-5 (1.3e-5 measured: the band's faces, as in the
+#  viscous closure above). The face of a cut cell or group takes the normal derivative
 #  over twice the distance of the point where the state stands, and the face of
 #  every cell of the band (the cells next to them too) the cell's least-squares
 #  gradient along the plane; with the whole cell's distance and the differences
@@ -246,8 +259,13 @@ for deck in A20 Aeq0 A0e1e-6; do
   mkcase $ns $deck 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl = 1e30" && \
     runcase $ns 1 && mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
 done
+ns=OUTPUT/A20-r1-linvel-ns-convex
+eu=OUTPUT/A20-r1-linvel-euler-convex
+mkcase $ns A20 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl = 1e30;cut-overlap-fill = convex" && \
+  runcase $ns 1 && mkcase $eu A20 1 extrapolation linvel res "cut-overlap-fill = convex" && runcase $eu 1 && \
+  pairs+=($ns $eu) || fail=1
 python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 "H layer 1,G cut=3.5e-5,G grouped=5.5e-5" \
-  "${pairs[@]}" || fail=1
+  -l "H layer 1=5e-10,G cut=5e-10,G grouped=5e-10" "${pairs[@]}" || fail=1
 
 # the CFL ramp of a viscous step
 c=OUTPUT/A20-r1-linvel-ns-ramp
@@ -322,13 +340,19 @@ for deck in B W; do
   c=OUTPUT/$deck-r1-linvelsym
   faces=extrapolation
   [[ $deck == W ]] && faces=symmetry
-  for d in $c $c-twin; do
-    [[ $d == $c-twin ]] && TRANSPORT=$TWIN
-    mkcase $d $deck 1 $faces linvelsym res "Y:equations = navier-stokes;Y:prandtl = 1e30" && \
-      python3 -B "$DECKS/make_deck.py" symmetry $d y0 > /dev/null && runcase $d 1 || fail=1
-    TRANSPORT=$TABLE
+  for fill in linear convex; do
+    s=
+    [[ $fill == convex ]] && s=-convex
+    for d in $c$s $c$s-twin; do
+      [[ $d == $c$s-twin ]] && TRANSPORT=$TWIN
+      mkcase $d $deck 1 $faces linvelsym res \
+        "Y:equations = navier-stokes;Y:prandtl = 1e30;cut-overlap-fill = $fill" && \
+        python3 -B "$DECKS/make_deck.py" symmetry $d y0 > /dev/null && runcase $d 1 || fail=1
+      TRANSPORT=$TABLE
+    done
   done
-  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 4e-5 3e-11 sym $c $c-twin || fail=1
+  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 1.2e-10 3e-11 sym $c $c-twin || fail=1
+  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 4e-5 3e-11 sym $c-convex $c-convex-twin || fail=1
 done
 
 
@@ -340,8 +364,11 @@ for c in A20:extrapolation Aeq0:extrapolation A0e1e-6:extrapolation G1:periodic;
   mkcase $d $deck 1 ${c#*:} linnut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && sa+=($d) || \
     fail=1
 done
-for c in A20:2e-3 Aeq0:8e-4 A0e1e-6:1.1e-3 G1:2e-3; do
-  d=OUTPUT/${c%%:*}-r1-linnut
+d=OUTPUT/A20-r1-linnut-convex
+mkcase $d A20 1 extrapolation linnut res "Y:equations = navier-stokes;Y:turbulence = SA;cut-overlap-fill = convex" && \
+  runcase $d 1 && sa+=($d) || fail=1
+for c in A20-r1-linnut:2e-3 Aeq0-r1-linnut:8e-4 A0e1e-6-r1-linnut:1.1e-3 G1-r1-linnut:2e-3 A20-r1-linnut-convex:2e-3; do
+  d=OUTPUT/${c%%:*}
   [[ " ${sa[*]} " == *" $d "* ]] || continue
   python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "H layer 1=${c#*:},G cut=1e-3,G grouped=1.5e-3" "$d" || fail=1
 done
@@ -373,8 +400,16 @@ for deck in A20 Aeq0 A0e1e-6; do
     if [[ $st == lintemp ]]; then tpairs+=($ns $eu); else vpairs+=($ns $eu); fi
   done
 done
+ns=OUTPUT/A20-r1-lintemp-ns-convex
+eu=OUTPUT/A20-r1-lintemp-euler-convex
+mkcase $ns A20 1 extrapolation lintemp res "Y:equations = navier-stokes;cut-overlap-fill = convex" && runcase $ns 1 && \
+  mkcase $eu A20 1 extrapolation lintemp res "cut-overlap-fill = convex" && runcase $eu 1 && tpairs+=($ns $eu) || fail=1
 python3 -B "$DECKS/check_cut.py" viscous-t 5e-11 0.25 "H layer 1=8e-4,G cut=5e-4,G grouped=6e-4" "${tpairs[@]}" || \
   fail=1
+ns=OUTPUT/A20-r1-linvelt-ns-convex
+eu=OUTPUT/A20-r1-linvelt-euler-convex
+mkcase $ns A20 1 extrapolation linvelt res "Y:equations = navier-stokes;cut-overlap-fill = convex" && runcase $ns 1 && \
+  mkcase $eu A20 1 extrapolation linvelt res "cut-overlap-fill = convex" && runcase $eu 1 && vpairs+=($ns $eu) || fail=1
 python3 -B "$DECKS/check_cut.py" viscous-t 5e-10 0.25 "H layer 1,G cut=3.5e-4,G grouped=4e-4" "${vpairs[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutFreeStream: all checks passed"
