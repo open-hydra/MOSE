@@ -21,17 +21,20 @@
 #  of every cell the scheme advances, fills once and at once again: the second
 #  fill must change no ghost cell, no retired cell and no tangential array of
 #  a connection (counts 0); the first must change ghost and retired cells.
-#  The same program then computes the reference velocity of the
-#  preconditioning of that state (Update_Derived_Variables, smoothed twice over
-#  the face neighbours, which differ for the two members of a group): the
-#  members of every group must hold one value (Cut_Group_Ur; without it the
-#  members of 37 of the 60 groups of B differ). On B and W (the cut parallel to
-#  the wall through the first layer) with the wall y = 0 (301), symmetry
-#  elsewhere, and Spalart-Allmaras, the same program checks the model's wall
-#  distance of every cut cell and group member against the distance from the
-#  wall of the point where its state stands (the centroid of the open part, of
-#  the group): relative miss at most 1e-12 (4.0e-16 measured; the distance of
-#  the whole cell's centre misses by 3.8e-2 on B, 0.67 on W).
+#  The same program then computes the reference velocity of the preconditioning
+#  of that state (Update_Derived_Variables, smoothed twice over the face
+#  neighbours, which differ for the two members of a group): the members of
+#  every group must hold one value (Cut_Group_Ur; without it the members of 37
+#  of the 60 groups of B differ). The program runs on one thread: it shows that
+#  the members end equal, not that each thread's buffer of the smoothing
+#  (Smooth_Ur_Block_Cut) is right. On B and W (the cut parallel to the wall
+#  through the first layer) with the wall y = 0 (301), symmetry elsewhere, and
+#  Spalart-Allmaras, the same program checks the model's wall distance of every
+#  cut cell and group member against the distance from the wall of the point
+#  where its state stands (the centroid of the open part, of the group):
+#  relative miss at most 1e-12 (4.0e-16 measured; the distance of the whole
+#  cell's centre misses by 3.8e-2 on B, 0.67 on W). These two legs require the
+#  program's line of that check: without a wall it prints "no wall" and passes.
 #  No deck that the set-up accepts makes the order of the tangential arrays
 #  matter (a connection on a face that the cut file lists is refused): their
 #  count shows that a second fill leaves them alone, not that they are filled
@@ -69,7 +72,9 @@ for c in B B-per B-wall W-wall; do
   fi
   ( cd $d && OMP_NUM_THREADS=1 "$BIN" > fill.log 2>&1 ) || status=1
   grep -a -E '^ (records filled|first fill|second fill|reference velocity|wall distance)' $d/fill.log | sed "s/^/  $c:/"
-  if grep -a -q '^CutFill: all checks passed' $d/fill.log; then
+  measured=true
+  [[ $c == *-wall ]] && ! grep -a -q '^ wall distance: cut cells and group members [1-9]' $d/fill.log && measured=false
+  if grep -a -q '^CutFill: all checks passed' $d/fill.log && $measured; then
     echo "  [ok  ] $c: a second fill changes nothing; the members of every group one reference velocity; the wall" \
       "distance at the point where the state stands"
   else
