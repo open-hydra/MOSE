@@ -46,15 +46,16 @@
 #  rest at 1e5 Pa), A20 at level 1 in the periodic cube, the Euler equations,
 #  five RK3 steps; finite-rate chemistry (H-radau5) and equilibrium. Exact: the
 #  total of Ar, the element of one species that no reaction touches, at most
-#  1e-14 (1.1e-15, 3.8e-16 measured: the transport through the cut while the
+#  1e-14 (3.8e-15, 1.9e-16 measured: the transport through the cut while the
 #  gas reacts); the members of every group one state through the chemistry.
 #  Not exact: the chemistry step itself moves the mass and the elements H and O,
-#  on the cube alone without a cut too (finite-rate 4.1e-6, 1.9e-5, 3.8e-5; with
-#  ode tolerances 1e-12 still 5.7e-9 to 5.3e-8: its Jacobian is of finite
-#  differences, the mechanism has no analytical one): MEASURED bounds about 3
-#  times the pair's figures, finite-rate 3e-6 (mass) and 3e-5 (H, O) (8.96e-7,
-#  4.18e-6, 8.32e-6 measured; 12 % of the hydrogen burnt), equilibrium 1e-10
-#  and 1e-9 (2.70e-11, 4.80e-11, 2.61e-10; the departure threshold of the
+#  on the cube alone without a cut too (G1, the same state and steps, run beside
+#  each: finite-rate 4.1e-6, 1.9e-5, 3.8e-5; with ode tolerances 1e-12 still
+#  5.7e-9 to 5.3e-8: its Jacobian is of finite differences, the mechanism has no
+#  analytical one): on A20 each drift at most 3 times the cube's in the same
+#  test (check_cut.py chemistry), finite-rate 1.1e-6, 5.1e-6, 1.0e-5 measured
+#  (12 % of the hydrogen burnt), equilibrium 2.7e-11, 4.8e-11, 2.6e-10 against
+#  the cube's 3.8e-11, 1.1e-10, 3.6e-10 (the departure threshold of the
 #  equilibrium step, 1e-2, and its solver's tolerance). Chemistry_Newstate and
 #  Chemistry_Equilibrium leave the retired cells alone; Fill_Retired writes them
 #  again before any flux or output reads them, so no leg sees that.
@@ -119,12 +120,16 @@ for w in 300 301 302; do
 done
 unset TRANSPORT
 
-# the reacting gas of test/1D/Fer14 (Euler), finite-rate (the stiff integrator of the step, H-radau5) and equilibrium
+# the reacting gas of test/1D/Fer14 (Euler), finite-rate (the stiff integrator of the step, H-radau5) and equilibrium,
+# on A20 and on the cube alone
 chem=()
 for m in finite-rate equilibrium; do
-  d=OUTPUT/A20-r1-react-$m
-  mkcase $d A20 1 periodic react rk3:5 "Y:chemistry = $m" && python3 -B "$DECKS/make_deck.py" fer14 $d && \
-    runcase $d 1 && chem+=($d) || fail=1
+  for deck in A20 G1; do
+    d=OUTPUT/$deck-r1-react-$m
+    mkcase $d $deck 1 periodic react rk3:5 "Y:chemistry = $m" && python3 -B "$DECKS/make_deck.py" fer14 $d && \
+      runcase $d 1 || fail=1
+  done
+  chem+=(OUTPUT/A20-r1-react-$m)
 done
 
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${steps[@]}" || fail=1
@@ -134,11 +139,7 @@ python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 -m 6e-15 "${pone[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" merge 4e-15 "${sares[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${wsteps[@]:0:2}" || fail=1
 for d in "${chem[@]}"; do
-  if [[ $d == *finite-rate ]]; then
-    python3 -B "$DECKS/check_cut.py" chemistry 3e-6 3e-5 1e-14 $d || fail=1
-  else
-    python3 -B "$DECKS/check_cut.py" chemistry 1e-10 1e-9 1e-14 $d || fail=1
-  fi
+  python3 -B "$DECKS/check_cut.py" chemistry 3 1e-14 $d ${d/A20-r1/G1-r1} || fail=1
 done
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -n "${wsteps[@]:2}" || fail=1
 if [[ $fail -eq 0 ]]; then
