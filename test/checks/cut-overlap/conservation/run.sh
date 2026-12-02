@@ -44,27 +44,33 @@
 #  The reacting gas of test/1D/Fer14 (H2, O2, Ar and the radicals of its 18
 #  reactions; make_deck.py react: 900 K, 1800 K at the centre of the bump, at
 #  rest at 1e5 Pa), A20 at level 1 in the periodic cube, the Euler equations,
-#  five RK3 steps; finite-rate chemistry (H-radau5) and equilibrium. Exact: the
-#  total of Ar, the element of one species that no reaction touches, at most
-#  1e-14 (3.8e-15, 1.9e-16 measured: the transport through the cut while the
-#  gas reacts); the members of every group one state through the chemistry.
-#  Not exact: the chemistry step itself moves the mass and the elements H and O,
-#  on the cube alone without a cut too (G1, the same state and steps, run beside
-#  each: finite-rate 4.1e-6, 1.9e-5, 3.8e-5; with ode tolerances 1e-12 still
-#  5.7e-9 to 5.3e-8: its Jacobian is of finite differences, the mechanism has no
-#  analytical one): on A20 each drift at most 3 times the cube's in the same
-#  test (check_cut.py chemistry), finite-rate 1.1e-6, 5.1e-6, 1.0e-5 measured
-#  (12 % of the hydrogen burnt), equilibrium 2.7e-11, 4.8e-11, 2.6e-10 against
+#  five RK3 steps; finite-rate chemistry (H-radau5, at its default tolerances
+#  and at 1e-12 relative, 1e-14 absolute) and equilibrium. The conservation
+#  statement of the cut in a reacting run is exact: the total of Ar, the element
+#  of one species that no reaction touches, at most 1e-14 (3.8e-15, 2.3e-15 at
+#  1e-12, 1.9e-16 equilibrium measured: the transport through the cut while the
+#  gas reacts; the fluxes of the pieces, the groups and the band are the same
+#  for every species); the members of every group one state through the
+#  chemistry. The rest bounds the integrator, not the cut: the chemistry step
+#  itself moves the mass and the elements H and O, on the cube alone without a
+#  cut too (G1, the same state and steps, run beside each: finite-rate 4.1e-6,
+#  1.9e-5, 3.8e-5; at 1e-12 still 9.6e-9, 4.5e-8, 8.9e-8: its Jacobian is of
+#  finite differences, the mechanism has no analytical one): on A20 each drift
+#  at most 3 times the cube's in the same test (check_cut.py chemistry),
+#  finite-rate 1.1e-6, 5.1e-6, 1.0e-5 measured (12 % of the hydrogen burnt), at
+#  1e-12 5.7e-9, 2.7e-8, 5.3e-8, equilibrium 2.7e-11, 4.8e-11, 2.6e-10 against
 #  the cube's 3.8e-11, 1.1e-10, 3.6e-10 (the departure threshold of the
 #  equilibrium step, 1e-2, and its solver's tolerance). Chemistry_Newstate and
 #  Chemistry_Equilibrium leave the retired cells alone; Fill_Retired writes them
 #  again before any flux or output reads them, so no leg sees that.
-#  Under ifx 2023.1 -O2 without -fp-model=strict the finite-rate leg can stop:
-#  H-radau5 "step size becomes too small" at the third step, in a regular cell.
-#  Measured by that call alone on inputs a few ulp apart: at the tolerance 1e-5
-#  its step control collapses on 27 of 130 at -O2, 0 of 198 at -O0, none with
-#  the tolerance 10 times either way. Build -O2 with -fp-model=strict for this
-#  leg (it passes); the RELEASE build (IPO) and gfortran 12 pass as built.
+#  Under ifx 2023.1 -O2 without -fp-model=strict the finite-rate legs can stop,
+#  the one at 1e-12 too: H-radau5 "step size becomes too small", in a regular
+#  cell (at the third step of the default one). Measured by that call alone on
+#  inputs a few ulp apart: at the tolerance 1e-5 its step control collapses on
+#  27 of 130 at -O2, 0 of 130 at -O0; with the tolerance 10 times either way on
+#  none at either build (34 inputs each way). Build -O2 with -fp-model=strict
+#  for these legs (both pass); the RELEASE build (IPO) and gfortran 12 pass as
+#  built.
 #===============================================================================
 set -uo pipefail
 
@@ -126,13 +132,17 @@ for w in 300 301 302; do
 done
 unset TRANSPORT
 
-# the reacting gas of test/1D/Fer14 (Euler), finite-rate (the stiff integrator of the step, H-radau5) and equilibrium,
-# on A20 and on the cube alone
+# the reacting gas of test/1D/Fer14 (Euler), finite-rate (the stiff integrator of the step, H-radau5; at its default
+# tolerances and at 1e-12) and equilibrium, on A20 and on the cube alone
 chem=()
-for m in finite-rate equilibrium; do
+TIGHT="C:ode-relative-tol-species = 1e-12;C:ode-absolute-tol-species = 1e-14"
+TIGHT="$TIGHT;C:ode-relative-tol-temperature = 1e-12;C:ode-absolute-tol-temperature = 1e-14"
+for m in finite-rate equilibrium finite-rate-tight; do
+  extra="Y:chemistry = ${m%-tight}"
+  [[ $m == *-tight ]] && extra="$extra;$TIGHT"
   for deck in A20 G1; do
     d=OUTPUT/$deck-r1-react-$m
-    mkcase $d $deck 1 periodic react rk3:5 "Y:chemistry = $m" && python3 -B "$DECKS/make_deck.py" fer14 $d && \
+    mkcase $d $deck 1 periodic react rk3:5 "$extra" && python3 -B "$DECKS/make_deck.py" fer14 $d && \
       runcase $d 1 || fail=1
   done
   chem+=(OUTPUT/A20-r1-react-$m)
