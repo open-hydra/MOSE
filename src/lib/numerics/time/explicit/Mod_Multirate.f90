@@ -2510,6 +2510,7 @@ contains
     integer, intent(in) :: r
     ! Local
     integer  :: Bm, Im, Jm, Km, Fm, error
+    integer  :: ecut                                 ! the band entry of a cell of a cut-overlap mesh (case 300)
     logical  :: RSM, soot_enabled
     real(R8) :: Sc, Sct, Prt, Prl
     real(R8) :: T0, g                                ! SRM grain of mode 2: static temperature and mass flux of the face
@@ -2543,8 +2544,17 @@ contains
 
       case (300) ! symmetry
         call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
-        if (model>0) &
+        ! BC_Fluxes' branch as it is; Check_Domain refuses a cut-overlap mesh, so ecut stays 0 here
+        ecut = 0
+        if ( model > 0 .and. domain % cut % active ) then
+          if ( allocated ( domain % cut % blk(Bm) % band_at ) ) ecut = domain % cut % blk(Bm) % band_at(Im,Jm,Km)
+        end if
+        if ( ecut > 0 ) then
+          call BC_Symmetry_Visc ( Im, Jm, Km, Fm, domain % blk(Bm), RSM, wy = bc % wy, &
+                                  gv = domain % cut % blk(Bm) % band(ecut) % gv(nu:nw,:) )
+        else if (model>0) then
           call BC_Symmetry_Visc ( Im, Jm, Km, Fm, domain % blk(Bm), RSM )
+        end if
 
       case (301) ! wall: prescribed heat flux
         call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
