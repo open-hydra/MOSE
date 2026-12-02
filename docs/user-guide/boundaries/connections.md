@@ -89,7 +89,8 @@ models take central differences next to the cut, and `SA-R` and `SAcomp` have no
 is `space-reconstruction = MUSCL`: the cut cells and the cells beside them reconstruct with their limited least-squares
 gradients whatever the key says, so a first-order run would be first order on the other cells only. Soot
 (`soot-generation`) is not supported, nor the exact Riemann solver (`riemann-solver = exact`: its energy flux
-takes the total enthalpy with the normal speed only). Otherwise it stops at set-up with one of:
+takes the total enthalpy with the normal speed only), nor `riemann-solver = LMRoe` (built with the release flags it
+keeps a uniform flow only to 1e-8 beside the owner's faces). Otherwise it stops at set-up with one of:
 
 ```text
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
@@ -100,6 +101,7 @@ takes the total enthalpy with the normal speed only). Otherwise it stops at set-
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-order reconstruction are not supported by this version: a cut-overlap mesh runs space-reconstruction = MUSCL
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = <model> are not supported by this version
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = exact are not supported by this version
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = LMRoe are not supported by this version
 ```
 
 The multirate integrator (`[MOSE-Multirate]`) refuses a cut-overlap mesh at its first step.
