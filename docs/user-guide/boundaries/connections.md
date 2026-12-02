@@ -61,7 +61,8 @@ smoothing (`irs`) change the totals as they do on a mesh without a cut; a conver
 group or a cut cell takes the time step of its open faces and pieces; with viscous terms the viscous part of that step
 (`vnn`) takes the width of the open cell, the sum of the areas of its open faces and pieces over its volume, instead of
 the width of the whole cell, and the largest diffusivity of its members. At the end of the run MOSE writes the line
-`Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`. The solution files end with `cut_class`,
+`Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`, not counting the variables uniform to
+round-off over the stencil of the cell. The solution files end with `cut_class`,
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
 file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
 the retired cells, which carry no flux. With viscous terms a cell beside a least-squares cell (no least-squares cell
