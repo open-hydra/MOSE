@@ -135,9 +135,12 @@ contains
 
             case (300) ! symmetry
               call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
-              ! a cut cell or a group: its distance from the plane and the velocity gradient of its band entry
+              ! a cell of the band of a cut-overlap mesh (a cut cell, a member of a group or a cell next to them): the
+              ! velocity gradient of its band entry, and for a cut cell or a group its distance from the plane
               ecut = 0
-              if ( model > 0 .and. domain % bc(i) % wy > 0.0_R8 ) ecut = domain % cut % blk(Bm) % band_at(Im,Jm,Km)
+              if ( model > 0 .and. domain % cut % active ) then
+                if ( allocated ( domain % cut % blk(Bm) % band_at ) ) ecut = domain % cut % blk(Bm) % band_at(Im,Jm,Km)
+              end if
               if ( ecut > 0 ) then
                 call BC_Symmetry_Visc ( Im, Jm, Km, Fm, domain % blk(Bm), RSM, wy = domain % bc(i) % wy, &
                                         gv = domain % cut % blk(Bm) % band(ecut) % gv(nu:nw,:) )
