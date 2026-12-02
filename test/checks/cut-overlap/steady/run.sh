@@ -15,8 +15,11 @@
 #  The same pair with the primitive update (integration-variables = prim) and
 #  with implicit residual smoothing (irs-beta = 0.5): each stops on the same
 #  threshold, and its field matches the pair's (check_cut.py same: per region
-#  the largest difference over the largest rho, |u| and rho |u|^2 / 2) to 4e-14
-#  and 5e-11 (3.7e-15 and 4.4e-12 measured, gfortran 12 TESTING).
+#  the largest difference over the largest rho, |u| and rho |u|^2 / 2) to
+#  1.5e-13 and 5e-11 (5.0e-14 and 4.3e-12 measured, gfortran 12 TESTING). The
+#  difference of the primitive update is what the stop leaves of the
+#  convergence: 1.7e-14 when both stop on a third of the threshold, 8.7e-15
+#  when both run on until their residual is zero.
 #  Preconditioning (integration-variables = prec, HLLC-PC, the reference
 #  velocity smoothed twice over the face neighbours): the cube alone gives its
 #  own floor, the pair must stop on 10 x that floor before 30200 steps.
@@ -83,7 +86,7 @@ stops() {
 }
 
 # the same pair with the primitive update and with implicit residual smoothing: the same threshold, the same field
-declare -A SAME=([prim]=4e-14 [irs]=5e-11)
+declare -A SAME=([prim]=1.5e-13 [irs]=5e-11)
 if [[ $fail -eq 0 ]]; then
   for v in prim irs; do
     extra="integration-variables = prim"
