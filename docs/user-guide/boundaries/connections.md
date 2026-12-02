@@ -61,7 +61,12 @@ the width of the whole cell, and the largest diffusivity of its members. At the 
 `Cut-overlap: limited least-squares gradients (variable, cell, stage): <n>`. The solution files end with `cut_class`,
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
 file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
-the retired cells, which carry no flux.
+the retired cells, which carry no flux. With viscous terms a cell beside a least-squares cell (no least-squares cell
+itself) converts its gradients of the temperature, the species and the turbulence variables with the metric of the
+velocity for the flux of their common face: under `diffusive-metric = stencil` (the default) those metrics differ only
+where the cell's central differences read the ghost cell of a wall, and the difference reaches the flux only through
+the components tangential to the line between the two cells, on a face not orthogonal to it. No test covers a cut next
+to a wall.
 
 This version runs a cut-overlap mesh with the Euler equations, laminar Navier-Stokes or the Spalart-Allmaras model in
 its plain form (`turbulence = SA`), one grid level and one MPI process (OpenMP threads are fine), without `102` records
