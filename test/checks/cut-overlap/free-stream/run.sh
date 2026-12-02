@@ -75,6 +75,42 @@
 #  and the groups (1.1e-4, 1.4e-4). Each face takes mu and k at the state of
 #  its centroid, where the flux of a linear field is exact; the pieces with mu
 #  and k at the two cells' states: 2e-3 in the cut cells at rest.
+#  The thin plane T (one cell thick, t = 1e-3 h, 1e4 from the origin; its faces
+#  across the thickness 0): the free stream of the rest state and of the
+#  uniform flow in units of the area of a face across the plane, V / h = h t:
+#  at most 3e-11 (1.0e-11 measured: the round-off of the open areas and pieces
+#  that ATLAS computes at coordinates of 1e4, about eps 1e4 / h).
+#  The other Riemann solvers on A20 at level 1, the rest state and the uniform
+#  flow, the same bound (1.0e-15 measured, every solver): HLLC+Tramel and
+#  HLLC+Chen (their shock detectors on), HLLC-PC (with its preconditioned
+#  update), HLLE, HLLE++, SLAU, SLAU2, LMRoe, MiczekRoe, AUSM+, AUSM+M, LLF,
+#  Rusanov, exact, riemann-options-Mco = 0.1 (HLLC+Chen, LMRoe and AUSM+M need
+#  it). Left out: the uniform flow with the exact solver, which misses the free
+#  stream by 1.6e-3 in the cells of G at its extrapolated faces and by 2e-4 in
+#  the cut cells and the groups (to 1e-16 everywhere else, and in the cube G1
+#  alone, periodic).
+#  The CFL ramp (cfl-rise-threshold = 4): the step of every cell of the first
+#  iteration a quarter of the plain one, bit for bit, the cut cells and the
+#  groups too (their own branch of Compute_dt), with the Euler equations and
+#  with Navier-Stokes.
+#  The mean diffusive metric: the linear velocity's viscous closure of A20 at
+#  level 1, the bounds of stencil (the same figures: the key acts on the faces
+#  between regular cells, which the decks hold uniform; the faces of the cut
+#  take their own metric).
+#  The walls at rest on B (all its outer faces): slip (300), adiabatic (301),
+#  at the temperature of the rest state (302), Navier-Stokes: the free stream,
+#  the same bound (2.1e-15 measured). At rest the viscous flux of a wall is zero:
+#  these runs show no spurious flux, not the flux of a wall (Cut.Conservation).
+#  The point-implicit factor of Spalart-Allmaras next to a wall: B at rest,
+#  uniform density, pressure and nu~ (uniform+nut), the face y = 0 an adiabatic
+#  wall (301), one residual with the factor of a steady step (the default) and
+#  one without it (point-implicit = false): per cell (the groups left out) the
+#  ratio of the two rates of rho nu~ against 1 + dt 2 cw1 fw nu~ / d^2, d the
+#  distance of the centre of the whole cell (the mean of its nodes) from the
+#  wall, fw at rest (check_cut.py implicit): relative miss at most 1e-12 (1.25e-13
+#  measured; the factor from 0.284 to 1). Without the factor in the cut cells'
+#  source (SA_Source_Cut), or with the call's flag false, the cut cells miss by
+#  orders of magnitude; the decks without a wall cannot see it (d = 1e8).
 #===============================================================================
 set -uo pipefail
 
@@ -113,6 +149,33 @@ mkcase $c B 1 symmetry uniform res && runcase $c 1 && list+=($c) || fail=1
 
 python3 -B "$DECKS/check_cut.py" freestream "${list[@]}" || fail=1
 
+# the thin plane: one cell thick, the faces across the thickness 0
+plane=()
+for st in uniform oblique; do
+  c=OUTPUT/T-r1-$st
+  mkcase $c T 1 extrapolation $st res && runcase $c 1 && plane+=($c) || fail=1
+done
+python3 -B "$DECKS/check_cut.py" freestream -t 3e-11 "${plane[@]}" || fail=1
+
+# the other Riemann solvers
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov exact"
+schemes=()
+for s in $SCHEMES; do
+  for st in uniform oblique; do
+    c=OUTPUT/A20-r1-$st-${s//+/p}
+    extra="riemann-solver = $s;riemann-options-Mco = 0.1"
+    [[ $s == HLLC-PC ]] && extra="$extra;integration-variables = prec"
+    [[ $s == exact && $st == oblique ]] && continue
+    mkcase $c A20 1 extrapolation $st res "$extra" && runcase $c 1 && schemes+=($c) || fail=1
+  done
+done
+python3 -B "$DECKS/check_cut.py" freestream "${schemes[@]}" || fail=1
+
+# the CFL ramp: cfl-rise-threshold = 4, the first step a quarter of the plain one
+c=OUTPUT/A20-r1-oblique-ramp
+mkcase $c A20 1 extrapolation oblique res "cfl-rise-threshold = 4" && runcase $c 1 && \
+  python3 -B "$DECKS/check_cut.py" ramp 0 0.25 $c OUTPUT/A20-r1-oblique || fail=1
+
 # the viscous closure
 TRANSPORT=$HERE/../../../2D/viscous/mms/INPUT/transport.dat
 pairs=()
@@ -124,6 +187,27 @@ for deck in A20 Aeq0 A0e1e-6; do
 done
 python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 "H layer 1,G cut=3.5e-5,G grouped=5.5e-5" \
   "${pairs[@]}" || fail=1
+
+# the CFL ramp of a viscous step
+c=OUTPUT/A20-r1-linvel-ns-ramp
+mkcase $c A20 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl = 1e30;cfl-rise-threshold = 4" && \
+  runcase $c 1 && python3 -B "$DECKS/check_cut.py" ramp 0 0.25 $c OUTPUT/A20-r1-linvel-ns || fail=1
+
+# the mean diffusive metric
+ns=OUTPUT/A20-r1-linvel-ns-mean
+mkcase $ns A20 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl = 1e30;diffusive-metric = mean" && \
+  runcase $ns 1 && python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 $ns OUTPUT/A20-r1-linvel-euler || fail=1
+
+# the walls at rest: slip (300), adiabatic (301) and at the rest temperature (302), Navier-Stokes
+walls=()
+for w in 300 301 302; do
+  c=OUTPUT/B-r1-uniform-ns-$w
+  mkcase $c B 1 symmetry uniform res "Y:equations = navier-stokes" && \
+    { [[ $w == 300 ]] || python3 -B "$DECKS/make_deck.py" walls $c $w all T0 > /dev/null; } && runcase $c 1 && \
+    walls+=($c) || fail=1
+done
+python3 -B "$DECKS/check_cut.py" freestream "${walls[@]}" || fail=1
+
 
 # the turbulence closure
 sa=()
@@ -138,6 +222,17 @@ for c in A20:2e-3 Aeq0:8e-4 A0e1e-6:1.1e-3 G1:2e-3; do
   [[ " ${sa[*]} " == *" $d "* ]] || continue
   python3 -B "$DECKS/check_cut.py" turbulence 5e-11 0.25 "H layer 1=${c#*:},G cut=1e-3,G grouped=1.5e-3" "$d" || fail=1
 done
+
+# the point-implicit factor next to a wall (301 at y = 0): with it (the default of a steady step) and without
+pin=OUTPUT/B-r1-implicit
+pex=OUTPUT/B-r1-explicit
+for d in $pin $pex; do
+  extra="Y:equations = navier-stokes;Y:turbulence = SA"
+  [[ $d == $pex ]] && extra="$extra;T:point-implicit = false"
+  mkcase $d B 1 symmetry uniform+nut res "$extra" && \
+    python3 -B "$DECKS/make_deck.py" walls $d 301 y0 > /dev/null && runcase $d 1 || fail=1
+done
+python3 -B "$DECKS/check_cut.py" implicit 1e-12 $pin $pex || fail=1
 
 # the viscous closure, mu and k proportional to the temperature
 TRANSPORT=$HERE/OUTPUT/transport-linear.dat

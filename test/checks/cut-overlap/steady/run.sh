@@ -12,6 +12,14 @@
 #  2000 relative density residuals (MOSE's norm, relative to the first step).
 #  The pair then runs with res-threshold = 10 x that floor and must stop on it
 #  before 30200 steps.
+#  The same pair with the primitive update (integration-variables = prim) and
+#  with implicit residual smoothing (irs-beta = 0.5): each stops on the same
+#  threshold, and its field matches the pair's (check_cut.py same: per region
+#  the largest difference over the largest rho, |u| and rho |u|^2 / 2) to 4e-14
+#  and 5e-11 (3.7e-15 and 4.4e-12 measured, gfortran 12 TESTING).
+#  Preconditioning (integration-variables = prec, HLLC-PC, the reference
+#  velocity smoothed twice over the face neighbours): the cube alone gives its
+#  own floor, the pair must stop on 10 x that floor before 30200 steps.
 #===============================================================================
 set -uo pipefail
 
@@ -60,6 +68,42 @@ if [[ $fail -eq 0 ]]; then
       fail=1
     fi
   fi
+fi
+
+# stops <case> <threshold>: the run stopped on its threshold before 30200 steps
+stops() {
+  local n last fl
+  read -r n last fl < <(hist $1/OUTPUT/residual-history.dat)
+  if [[ $n -lt 30200 ]] && python3 -c "import sys; sys.exit(0 if $last <= $2 else 1)"; then
+    echo "  [ok  ] $(basename $1) stops on res-threshold $2 after $n steps (last relative residual $last)"
+  else
+    echo "  [FAIL] $(basename $1): $n steps, last relative residual $last (res-threshold $2, before 30200 steps)"
+    return 1
+  fi
+}
+
+# the same pair with the primitive update and with implicit residual smoothing: the same threshold, the same field
+declare -A SAME=([prim]=4e-14 [irs]=5e-11)
+if [[ $fail -eq 0 ]]; then
+  for v in prim irs; do
+    extra="integration-variables = prim"
+    [[ $v == irs ]] && extra="irs-beta = 0.5"
+    mkcase OUTPUT/pair-$v B 1 steady shear0 loc:30200 "$KEYS;$extra;P:res-threshold = $thr" && \
+      runcase OUTPUT/pair-$v 1 && stops OUTPUT/pair-$v $thr && \
+      python3 -B "$DECKS/check_cut.py" same ${SAME[$v]} OUTPUT/pair-$v OUTPUT/pair || fail=1
+  done
+fi
+
+# preconditioning (the preconditioned flux, the reference velocity smoothed twice): the one block's own floor
+PKEYS="$KEYS;integration-variables = prec;riemann-solver = HLLC-PC;preconditioning-Ur-smooth = 2"
+mkcase OUTPUT/one-block-prec G1 1 steady shear0 loc:30200 "$PKEYS;P:res-threshold = 1e-30" && \
+  runcase OUTPUT/one-block-prec 1 || fail=1
+if [[ -f OUTPUT/one-block-prec/OUTPUT/residual-history.dat ]]; then
+  read -r n last floor < <(hist OUTPUT/one-block-prec/OUTPUT/residual-history.dat)
+  pthr=$(python3 -c "print('%.6e' % (10.0 * $floor))")
+  echo "  one block, preconditioned: $n steps, floor $floor, last $last -> res-threshold $pthr"
+  mkcase OUTPUT/pair-prec B 1 steady shear0 loc:30200 "$PKEYS;P:res-threshold = $pthr" && \
+    runcase OUTPUT/pair-prec 1 && stops OUTPUT/pair-prec $pthr || fail=1
 fi
 if [[ $fail -eq 0 ]]; then
   echo "CutSteady: all checks passed"
