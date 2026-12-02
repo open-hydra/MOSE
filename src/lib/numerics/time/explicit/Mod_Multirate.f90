@@ -2560,19 +2560,22 @@ contains
       case (401) ! inlet: T0 + p0
         call BC_Inlet_StagnCond ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), bc % T0, bc % p0, &
                                   bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), &
-                                  bc % mdot, error )
+                                  bc % mdot, error, &
+                                  u_face = bc % u_face )
         if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
       case (402) ! inlet: T0 + time-varying p0 (at the stage time)
         if (bc % p0time % exists) bc % p0 = bc % p0time % update(domain % time)
         call BC_Inlet_StagnCond ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), bc % T0, bc % p0, &
                                   bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), &
-                                  bc % mdot, error )
+                                  bc % mdot, error, &
+                                  u_face = bc % u_face )
         if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
       case (403) ! inlet: T0 + mass flux
         call BC_Inlet_MassFlux_T0 ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), bc % T0, bc % mdot, bc % rel_fac, &
-                                    bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error )
+                                    bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error, &
+                                    u_face = bc % u_face )
         if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
       case (404) ! inlet: T + mass flux; an SRM grain of mode 2 (srm_inflow)
@@ -2581,10 +2584,12 @@ contains
           bc % g_srm = g   ! the gas mass flux of this face at this pressure, for the couplers (hydra-MI2)
           T0 = SRM_Static_Temperature ( bc % T0, g, domain % blk(Bm) % P(np,Im,Jm,Km), bc % ci(nrans+1:nrans+nsc) )
           call BC_Inlet_MassFlux_T ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), T0, g, 1d0, bc % alpha, bc % beta, &
-                                     bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error, always_in = .true. )
+                                     bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error, always_in = .true., &
+                                     u_face = bc % u_face )
         else
           call BC_Inlet_MassFlux_T ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), bc % T0, bc % mdot, bc % rel_fac, &
-                                     bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error )
+                                     bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error, &
+                                     u_face = bc % u_face )
         end if
         if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
@@ -2604,7 +2609,8 @@ contains
 
       case (408) ! inlet: T + normal velocity
         call BC_Inlet_un_T ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), bc % T0, bc % un, bc % rel_fac, &
-                             bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error )
+                             bc % alpha, bc % beta, bc % ci(nrans+1:nrans+nsc), bc % ci(1:nrans), error, &
+                             u_face = bc % u_face )
         if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
       case (410) ! mapped Q2D state (ghost cells at the stage time)

@@ -36,6 +36,10 @@ endif()
 # the tests that run it find it through MOSE_MMS_BIN (the scripts by hand: build/test/MOSE_mms, or MOSE_MMS_BIN).
 add_fortran_executable(MOSE_mms unit/mms.f90)
 list(APPEND _MOSE_TEST_ENV "MOSE_MMS_BIN=$<TARGET_FILE:MOSE_mms>")
+# The driver of BoundaryConditions.InletFaceVelocity, test/unit/inlet_face_velocity.f90: the set-up of the case and one
+# evaluation of its residual, then bc%u_face of its inflow records; found through MOSE_FACEVEL_BIN.
+add_fortran_executable(inlet_face_velocity_check unit/inlet_face_velocity.f90)
+list(APPEND _MOSE_TEST_ENV "MOSE_FACEVEL_BIN=$<TARGET_FILE:inlet_face_velocity_check>")
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -330,6 +334,10 @@ mose_test(BoundaryConditions.Inlets
     DIR checks/boundary-conditions/inlets
     KIND exact  LABELS physics 1D
     DESC "inlets at total conditions, mass flux, normal velocity: fluxes against the face state")
+mose_test(BoundaryConditions.InletFaceVelocity
+    DIR checks/boundary-conditions/inlet-face-velocity
+    KIND exact  LABELS physics implementation 1D
+    DESC "the velocity of the face state of the inflow records kept for the couplers (bc%u_face): 401 403 404 408 and a grain of mode 2 against the face state computed apart; 0 on a closed face")
 mose_test(BoundaryConditions.Manifold
     DIR checks/boundary-conditions/manifold
     KIND identity  LABELS numerics 1D

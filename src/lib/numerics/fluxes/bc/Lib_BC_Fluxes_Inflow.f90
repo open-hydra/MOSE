@@ -19,7 +19,7 @@ contains
   ! The gas enters when p0 is above the pressure that the gas of the cell reaches at rest
   ! (Stagn_Inflow); otherwise error = 1 and the caller makes the face a slip wall.
   subroutine BC_Inlet_StagnCond ( Bm, Im, Jm, Km, Fm, Blk, BC_T0, BC_p0, &
-                                   BC_alpha, BC_beta, BC_ci, BC_RANS, BC_mdot, error )
+                                   BC_alpha, BC_beta, BC_ci, BC_RANS, BC_mdot, error, u_face )
     use MOSE_Config_Types_m, only: obj_rot
     use MOSE_Lib_RotatingFrame, only: RF_Convert_BC_Inflow
     use FLINT_Lib_Thermodynamic
@@ -30,6 +30,7 @@ contains
     real(R8), intent(in)    :: BC_ci(nsc), BC_RANS(1:)
     real(R8), intent(out)   :: BC_mdot
     integer,  intent(inout) :: error
+    real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when the face closes)
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, alpha, beta
@@ -65,7 +66,7 @@ contains
     Flux = 0d0
     call Stagn_Inflow ( Bound_Prim, Bound_Sound, Bound_Gamma, Riem,          &
                                alpha_loc, beta_loc, BC_ci, BC_RANS, T0_loc, p0_loc, &
-                               BC_Sign, t_Vec, Normal, Area, Flux, BC_mdot, enters )
+                               BC_Sign, t_Vec, Normal, Area, Flux, BC_mdot, enters, u_face )
 
     ! The reservoir does not drive gas in: a pure inlet lets none out, the face is a slip wall
     if ( .not. enters ) then
@@ -83,7 +84,7 @@ contains
   ! Pressure is extrapolated from the interior. g is positive into the domain on every face
   ! (IO_BC.f90, Need_Inward).
   subroutine BC_Inlet_MassFlux_T0 ( Bm, Im, Jm, Km, Fm, Blk, BC_T0, BC_g, &
-                                     BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error )
+                                     BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error, u_face )
     use FLINT_Lib_Thermodynamic
     implicit none
     type(MOSE_block_type), intent(inout) :: Blk
@@ -91,6 +92,7 @@ contains
     real(R8), intent(in)    :: BC_T0, BC_g, BC_rel_fac, BC_alpha, BC_beta
     real(R8), intent(in)    :: BC_ci(nsc), BC_RANS(1:)
     integer,  intent(inout) :: error
+    real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when the face closes)
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass, g
@@ -101,6 +103,7 @@ contains
     real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
 
     error = 0
+    if (present(u_face)) u_face = 0d0
 
     call Setup_Inflow_Geometry ( Blk, Im, Jm, Km, Fm, modfm, modfm1, modfm2, modfm3, &
                                   Int_i, Int_j, Int_k, Normal, Area, t_Vec, BC_Sign,   &
@@ -158,6 +161,7 @@ contains
     Face_rho       = rho3
     Face_Prim(1:nsc)  = Face_rho * BC_ci
     Face_Prim(nu:nw)  = Un3 * Normal + Ut3 * t_Vec + Ub3 * b_Vec
+    if (present(u_face)) u_face = Face_Prim(nu:nw)   ! the velocity of the face state, for the couplers (hydra-MI2)
     Face_Prim(np)     = p3
     if (model==2) Face_Prim(nt:nprim) = BC_RANS * Face_rho  ! specific inputs (nuTilde, k, omega, Rij of ATLAS) times the inlet density
 
@@ -173,7 +177,7 @@ contains
   ! (IO_BC.f90, Need_Inward). An SRM grain in its inflow mode (502, mode 2) comes here with always_in
   ! (BC_Fluxes): the face is not closed when the gas of the cell is at rest or moves out.
   subroutine BC_Inlet_MassFlux_T ( Bm, Im, Jm, Km, Fm, Blk, BC_T, BC_g, &
-                                    BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error, always_in )
+                                    BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error, always_in, u_face )
     use FLINT_Lib_Thermodynamic
     implicit none
     type(MOSE_block_type), intent(inout) :: Blk
@@ -182,6 +186,7 @@ contains
     real(R8), intent(in)    :: BC_ci(nsc), BC_RANS(1:)
     integer,  intent(inout) :: error
     logical,  intent(in), optional :: always_in   ! .true.: the gas enters whatever the gas of the cell does
+    real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when the face closes)
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass, g
@@ -192,6 +197,7 @@ contains
     real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
 
     error = 0
+    if (present(u_face)) u_face = 0d0
 
     call Setup_Inflow_Geometry ( Blk, Im, Jm, Km, Fm, modfm, modfm1, modfm2, modfm3, &
                                  Int_i, Int_j, Int_k, Normal, Area, t_Vec, BC_Sign,  &
@@ -248,6 +254,7 @@ contains
     Face_rho          = rho3
     Face_Prim(1:nsc)  = Face_rho * BC_ci
     Face_Prim(nu:nw)  = Un3 * Normal + Ut3 * t_Vec + Ub3 * b_Vec
+    if (present(u_face)) u_face = Face_Prim(nu:nw)   ! the velocity of the face state, for the couplers (hydra-MI2)
     Face_Prim(np)     = p3
     if (model==2) Face_Prim(nt:nprim) = BC_RANS * Face_rho  ! specific inputs (nuTilde, k, omega, Rij of ATLAS) times the inlet density
 
@@ -262,7 +269,7 @@ contains
   ! Pressure is extrapolated from the interior. un is positive into the domain on every face
   ! (IO_BC.f90, Need_Inward).
   subroutine BC_Inlet_un_T ( Bm, Im, Jm, Km, Fm, Blk, BC_T, BC_un, &
-                                    BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error )
+                                    BC_rel_fac, BC_alpha, BC_beta, BC_ci, BC_RANS, error, u_face )
     use FLINT_Lib_Thermodynamic
     implicit none
     type(MOSE_block_type), intent(inout) :: Blk
@@ -270,6 +277,7 @@ contains
     real(R8), intent(in)    :: BC_T, BC_un, BC_rel_fac, BC_alpha, BC_beta
     real(R8), intent(in)    :: BC_ci(nsc), BC_RANS(1:)
     integer,  intent(inout) :: error
+    real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when the face closes)
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass
@@ -280,6 +288,7 @@ contains
     real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
 
     error = 0
+    if (present(u_face)) u_face = 0d0
 
     call Setup_Inflow_Geometry ( Blk, Im, Jm, Km, Fm, modfm, modfm1, modfm2, modfm3, &
                                  Int_i, Int_j, Int_k, Normal, Area, t_Vec, BC_Sign,  &
@@ -329,6 +338,7 @@ contains
     Face_rho          = rho3
     Face_Prim(1:nsc)  = Face_rho * BC_ci
     Face_Prim(nu:nw)  = Un3 * Normal + Ut3 * t_Vec + Ub3 * b_Vec
+    if (present(u_face)) u_face = Face_Prim(nu:nw)   ! the velocity of the face state, for the couplers (hydra-MI2)
     Face_Prim(np)     = p3
     if (model==2) Face_Prim(nt:nprim) = BC_RANS * Face_rho  ! specific inputs (nuTilde, k, omega, Rij of ATLAS) times the inlet density
 
@@ -529,7 +539,7 @@ contains
   ! root exists (Riem <= 0 with D Riem**2 > (g a0)**2), the face is choked.
   subroutine Stagn_Inflow ( Prim, Sound, Gamma, Riem, alpha, beta, &
                                  BC_ci, BC_RANS, BC_T0, BC_p0, BC_Sign, &
-                                 t_Vec, Normal, Area, Flux, Fmass, enters )
+                                 t_Vec, Normal, Area, Flux, Fmass, enters, u_face )
     use FLINT_Lib_Thermodynamic
     implicit none
     real(R8), intent(in)  :: Prim(nprim), Sound, Gamma, Riem, alpha, beta
@@ -537,6 +547,7 @@ contains
     real(R8), intent(in)  :: BC_Sign, t_Vec(3), Normal(3), Area
     real(R8), intent(out) :: Flux(nprim), Fmass
     logical,  intent(out) :: enters
+    real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when nothing enters)
     ! Local
     integer  :: s
     real(R8) :: Face_Rgas, Sound0, Coef_D, Coef_C, YA, YB, YC, Discr, Un3, Sound3
@@ -575,6 +586,7 @@ contains
     enters = ( Riem > 0d0 .and. YC < 0d0 ) .or. ( Riem <= 0d0 .and. BC_p0 > 0d0 .and. Sound0 > 0d0 )
     Flux  = 0d0
     Fmass = 0d0
+    if (present(u_face)) u_face = 0d0
     if ( .not. enters ) return
 
     Coef_D = ( 1d0 + E1**2 + E2**2 ) * ( Gamma - 1d0 )/2d0
@@ -617,6 +629,7 @@ contains
     Face_rho = Gamma * Face_Prim(np) / Face_Sound**2
     Face_Prim(1:nsc) = BC_ci * Face_rho
     Face_Prim(nu:nw) = Un3 * Normal + Ut3 * t_Vec + Ub3 * b_Vec
+    if (present(u_face)) u_face = Face_Prim(nu:nw)   ! the velocity of the face state, for the couplers (hydra-MI2)
     Face_Un = Un3
     if (model==2) Face_Prim(nt:nprim) = BC_RANS * Face_rho  ! specific inputs (nuTilde, k, omega, Rij of ATLAS) times the inlet density
 
