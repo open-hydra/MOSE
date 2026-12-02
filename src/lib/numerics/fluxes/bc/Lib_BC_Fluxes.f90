@@ -83,18 +83,24 @@ contains
   !> the temperature temp of the boundary cell; the difference dT = T_cell - T_wall across the half cell, from the heat flux
   !> with that conductivity and the metric Mc of the cell along the face direction Dir; the wall temperature Twall = temp - dT
   !> and the density rho_wall = p / (R Twall) (boundary layer, non-catalytic wall).
-  subroutine Wall_State_Heat ( Prim, rho, Rgas, Heat_Flux, Mc, normal, Dir, temp, mil, kl, dT, Twall, rho_wall )
+  subroutine Wall_State_Heat ( Prim, rho, Rgas, Heat_Flux, Mc, normal, Dir, temp, mil, kl, dT, Twall, rho_wall, y )
     use MOSE_Global_m, only: nsc, np
     use FLINT_Lib_Thermodynamic, only: co_k_mi_lam_Wilke, EOS
     implicit none
     real(R8), intent(in)  :: Prim(:), rho, Rgas, Heat_Flux, Mc(3,3), normal(3)
     integer,  intent(in)  :: Dir
     real(R8), intent(out) :: temp, mil, kl, dT, Twall, rho_wall
+    ! a wall of a cut cell or of a group (cut-overlap mesh): the distance from the wall of the point where the state of
+    ! the cell stands (bc % wy), which then replaces that of the whole cell's centre, 1 / (2 Mc(Dir,:) . normal)
+    real(R8), optional, intent(in) :: y
 
     temp = EOS( p=prim(np), rho=rho, R=Rgas )
     call co_k_mi_lam_Wilke ( Prim(1:nsc), rho, temp, mil, kl )
     ! Heat_Flux is positive into the fluid on every face: the wall is hotter than the cell when it heats the fluid
     dT = -Heat_Flux / ( 2d0*kl*dot_product( Mc(Dir,:), normal ) )
+    if ( present(y) ) then
+      if ( y > 0d0 ) dT = -Heat_Flux * y / kl
+    end if
     Twall = temp - dT
     rho_wall = Prim(np)/( Rgas * Twall ) ! EOS
 
