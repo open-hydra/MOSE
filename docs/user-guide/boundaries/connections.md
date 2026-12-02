@@ -31,7 +31,9 @@ parts of the faces of the cut cells and the pieces (the part of a `105` face ins
 MOSE then advances:
 
 - the cells of H, and the cells of G that are not retired, a cut cell with the volume of its open part and a group as
-  one cell (the two members take one state, with the volume of the group);
+  one cell (the two members take one state, with the volume of the group: at set-up the mean of their conserved
+  variables weighted by their open volumes, so members holding different velocities give the group a temperature above
+  theirs by the spread of their kinetic energy);
 - across each piece one flux, added to the cell of H and taken from the cut cell; across the open part of each face of
   a cut cell its flux; a closed face carries none. Next to the cut the states of these faces come from least-squares
   gradients limited by Barth and Jespersen. With viscous terms each of these faces and pieces also carries the viscous
