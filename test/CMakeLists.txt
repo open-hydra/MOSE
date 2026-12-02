@@ -529,7 +529,7 @@ mose_test(Cut.FreeStream
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it, with every Riemann solver and limiter and with two species")
+    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it, with every Riemann solver and limiter and with two species whose fractions vary")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D

@@ -43,14 +43,15 @@ MOSE then advances:
   of the convective flux there; the sources of Spalart-Allmaras take the velocity, `nu~` and density gradients of these
   cells and of the owner's cells that hold pieces from the same least-squares stencils;
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
-  cells of G, as blends with the weights of the files, at the start of each stage; then, from the retired cells, the
-  ghost cells of every boundary face whose fill takes one: the faces of the retired cells (a wall or a wedge face of G)
-  and the faces beside them (the second cell of a wall, the source one cell deep of a connection), and the tangential
-  neighbours of the source cells of the connections that their viscous flux takes (a retired one, or a ghost cell
-  filled from one, only where the owner's boundary passes exactly through an edge of the source cell's face: elsewhere
-  the set-up refuses such a source, a cell beside a retired cell being cut and its face then listed). Each fill takes
-  the current state of its donors only, so a second fill at once would change nothing; a restart reproduces the run in
-  one go, bit for bit.
+  cells of G, as means of the donors' primitive variables (partial densities, velocity, pressure, and rho times the
+  turbulence variable) with the weights of the files, exact for a linear field whatever the gas, at the start of each
+  stage; then, from the retired cells, the ghost cells of every boundary face whose fill takes one: the faces of the
+  retired cells (a wall or a wedge face of G) and the faces beside them (the second cell of a wall, the source one cell
+  deep of a connection), and the tangential neighbours of the source cells of the connections that their viscous flux
+  takes (a retired one, or a ghost cell filled from one, only where the owner's boundary passes exactly through an edge
+  of the source cell's face: elsewhere the set-up refuses such a source, a cell beside a retired cell being cut and its
+  face then listed). Each fill takes the current state of its donors only, so a second fill at once would change
+  nothing; a restart reproduces the run in one go, bit for bit.
 
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)

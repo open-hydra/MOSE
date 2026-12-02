@@ -16,7 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   over the whole mesh); the positions and limited least-squares gradients of the
   cells next to the cut; one flux per piece and per open face; groups advanced as one cell; retired cells and the ghost
   cells of `105`/`106` faces filled from the other block; the time step of groups and cut cells (its viscous part from
-  the width of the open cell). Tests
+  the width of the open cell). The fills take means of the primitive variables, not of the conserved ones: a uniform
+  pressure and velocity are preserved for any gas, where the mean of the conserved variables put the spread of the
+  kinetic energy over the donors into the pressure. Tests
   `Cut.CellCentroid`, `Cut.KnownAnswer`, `Cut.FileChecks`, `Cut.FillOrder`, `InputChecks.CutOverlap`,
   `MPICutOverlapRanks`, `Restart` (three pairs, bit for bit), and on decks written by ATLAS
   (`test/checks/cut-overlap/decks`) `Cut.FreeStream`,
