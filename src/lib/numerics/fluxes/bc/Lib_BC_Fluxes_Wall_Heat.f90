@@ -31,7 +31,7 @@ contains
     real(R8) :: mil, kl, Stress(3), Flux(nprim)
     integer  :: vgrad_i
     real(R8) :: gvec1, gvec2, gvec3, VelGrad(3,3), Prim_Wall(nprim), rho_wall, Twall, dl
-    real(R8) :: kr, mit, dT
+    real(R8) :: kr, mit, dT, yw
     real(R8), pointer, contiguous :: M(:,:), Mc(:,:)   ! metrics of the face and of the cell, read in place
     logical  :: wst
 
@@ -161,10 +161,17 @@ contains
 
     ! qw given as k grad T . n along the face normal of the solver, as the other walls (Heat_Flux is positive into the
     ! gas): the wall output writes Heat_Flux itself on every face
-    if (present(Ovar)) call Compute_Wall_Properties(stress=Stress, pw=prim(np), into=-modfm2, &
-                                                    qw=modfm2 * Heat_Flux,                    &
-                                                    y=blk%dl(im,jm,km)%c(dir)*0.5d0,          &
-                                                    Tw=Twall, rhow=rho_wall, mu=mil, exit_array=Ovar)
+    ! the distance of the wall output (y+): that of the point where the state stands on a cut cell or a group
+    if (present(Ovar)) then
+      yw = blk%dl(im,jm,km)%c(dir)*0.5d0
+      if ( present(rec) ) then
+        if ( rec % wy > 0.0_R8 ) yw = rec % wy
+      end if
+      call Compute_Wall_Properties(stress=Stress, pw=prim(np), into=-modfm2, &
+                                   qw=modfm2 * Heat_Flux,                    &
+                                   y=yw,                                     &
+                                   Tw=Twall, rhow=rho_wall, mu=mil, exit_array=Ovar)
+    end if
 
   end subroutine BC_Wall_Heat
 
