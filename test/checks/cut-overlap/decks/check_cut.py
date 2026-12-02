@@ -79,13 +79,15 @@ usage: check_cut.py <mode> <case>... [options]
   same <tol> <case> <reference case>   two converged steady runs of the same flow: per region the largest difference of
                            rho, u, v, w, p over the reference's largest rho, largest |u| and largest dynamic pressure
                            rho |u|^2 / 2 (p), retired cells left out, bound <tol>.
-  chemistry <tol> <etol> <itol> <case>   steps of the reacting gas of test/1D/Fer14 (make_deck.py's react): the
-                           totals over the open volumes (retired cells left out) of the mass and of each element (H, O,
-                           Ar: the atoms of each species from its name, its molar mass from INPUT/phase.txt) against
-                           INPUT/ic.tec, relative drift bounds <tol> (mass), <etol> (the elements of several species)
-                           and <itol> (an element of one species alone, Ar: no reaction touches it, so its total is the
-                           transport's); every group's members one state (field.tec, every variable but cut_class);
-                           printed the water formed, its total over the hydrogen's at the start.
+  chemistry <factor> <itol> <case> <twin case>   steps of the reacting gas of test/1D/Fer14 (make_deck.py's react)
+                           on a cut mesh and on the cube alone (the twin): the totals over the open volumes (retired
+                           cells left out) of the mass and of each element (H, O, Ar: the atoms of each species from its
+                           name, its molar mass from INPUT/phase.txt) against INPUT/ic.tec; the relative drift of the
+                           mass and of each element of several species (the chemistry step's own, on the twin too) at
+                           most <factor> times the twin's, that of an element of one species alone (Ar: no reaction
+                           touches it, so its total is the transport's) at most <itol>; every group's members one state
+                           (field.tec, every variable but cut_class); printed the water formed, its total over the
+                           hydrogen's at the start.
   merge <tol> <case>...    one residual (a steady forward-Euler step) from a state whose two members of a group differ:
                            the state after the set-up is the field less the step's increment (diagnostic.tec holds
                            -R dt / V_upd), each group's members one state; per group, the change of the total over
@@ -775,20 +777,20 @@ def same(tol, folder, ref):
                 % (name, key, os.path.basename(os.path.normpath(ref)), e, q, kk, tol))
 
 
-def chemistry(tol, etol, itol, folder):
+def chemistry_drifts(folder):
+    """(finite, the relative drift of the total mass, {element: relative drift}, the species, their atoms, the regions,
+    the positions, the initial and final fields, the final field's names) of a run of the state react"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
-    name = os.path.basename(os.path.normpath(folder))
     reg, geo, _ = regions(folder)
     ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
     fi, n1, fin = finite_field(folder)
-    verdict(fin, '%s: the solution is finite' % name)
-    if not fin:
-        return
     sp = [l.split() for l in open(os.path.join(folder, 'INPUT', 'phase.txt')).read().split('\n')[1:] if l.strip()]
+    atoms = [make_deck.elements(s) for s, _ in sp]
+    if not fin:
+        return fin, None, None, sp, atoms, reg, geo, ic, fi, n1
     c0 = ['rho%d' % (s + 1) for s in range(len(sp))]
     c1 = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
-    atoms = [make_deck.elements(s) for s, _ in sp]
     els = sorted({e for a in atoms for e in a})
 
     def tot(cv, cols):
@@ -804,12 +806,27 @@ def chemistry(tol, etol, itol, folder):
         return m, el
     m0, e0 = tot(ic, c0)
     m1, e1 = tot(fi, c1)
-    d = abs(m1 - m0) / m0
-    verdict(d <= tol, '%s: relative drift of the total mass %.2e (bound %g)' % (name, d, tol))
-    for e in els:
-        d = abs(e1[e] - e0[e]) / e0[e]
-        b = itol if sum(1 for a in atoms if e in a) == 1 else etol
-        verdict(d <= b, '%s: relative drift of the total of the element %s %.2e (bound %g)' % (name, e, d, b))
+    return fin, abs(m1 - m0) / m0, {e: abs(e1[e] - e0[e]) / e0[e] for e in els}, sp, atoms, reg, geo, ic, fi, n1
+
+
+def chemistry(factor, itol, folder, twin):
+    name = os.path.basename(os.path.normpath(folder))
+    fin, dm, de, sp, atoms, reg, geo, ic, fi, n1 = chemistry_drifts(folder)
+    tfin, tm, tde = chemistry_drifts(twin)[:3]
+    verdict(fin and tfin, '%s: the solution and its twin\'s finite' % name)
+    if not (fin and tfin):
+        return
+    verdict(dm <= factor * tm, '%s: relative drift of the total mass %.2e, the cube alone %.2e (bound %g times it)'
+            % (name, dm, tm, factor))
+    for e in sorted(de):
+        if sum(1 for a in atoms if e in a) == 1:
+            verdict(de[e] <= itol, '%s: relative drift of the total of the element %s %.2e, the cube alone %.2e '
+                    '(bound %g)' % (name, e, de[e], tde[e], itol))
+        else:
+            verdict(de[e] <= factor * tde[e], '%s: relative drift of the total of the element %s %.2e, the cube alone '
+                    '%.2e (bound %g times it)' % (name, e, de[e], tde[e], factor))
+    c0 = ['rho%d' % (s + 1) for s in range(len(sp))]
+    c1 = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
     iw = [s for s, _ in sp].index('H2O')
     ih = [s for s, _ in sp].index('H2')
     w = sum(fi[kk][c1[iw]] * geo[kk]['vo'] for kk in fi if not reg[kk].startswith('G retired'))
@@ -1212,7 +1229,7 @@ if __name__ == '__main__':
     elif mode == 'same':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':
-        chemistry(float(a[1]), float(a[2]), float(a[3]), a[4])
+        chemistry(float(a[1]), float(a[2]), a[3], a[4])
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))
