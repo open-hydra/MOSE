@@ -17,10 +17,11 @@ usage:
         B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
         (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
         face (the set-up refuses a connection on a listed face), 400 elsewhere; INPUT/bc.txt rewritten
-  make_deck.py walls <case dir> <code> <faces> [<T>]
+  make_deck.py walls <case dir> <code> <faces> [<value>]
         the slip walls (300) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks, y = 0 on B) rewritten
-        as no-slip walls: 301 (its line q, ks, eps: 0 0 0, adiabatic) or 302 (T, 0, 0: the wall at <T> K; T0: at
-        LINT_T0, the temperature of the rest state)
+        as no-slip walls: 301 (its line q, ks, eps: q the heat flux into the gas, <value> W/m2, 0 without it; kG:
+        -k WALLT_G, that of walltemp, k of the case's transport table at LINT_T0; T0: adiabatic) or 302 (T, 0, 0: the
+        wall at <value> K; T0: at LINT_T0, the temperature of the rest state)
   make_deck.py fer14 <case dir>
         INPUT/phase.txt, thermo.dat, chemistry-info.txt, chemistry-Arrhenius.dat of test/1D/Fer14 linked (the links that
         cases.sh makes replaced), and INPUT/composition.txt of its species (elements H, O, AR), for the state react
@@ -70,7 +71,8 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   a state name ending in -own: the members of each group take the state at their own positions (their open
   centroids) instead of the group's, so that they differ (the set-up's merge of the group then acts);
   walltemp (at rest, uniform pressure, the temperature LINT_T0 + WALLT_G y, linear in y, the density p / (R T): no
-  convective flux, the conduction of a wall y = 0 at LINT_T0); contact2 (two species, rho_s = a + b . x of CONTACT2, so
+  convective flux, the conduction of a wall y = 0 at LINT_T0); walltempp (the same temperature at the uniform density
+  RHO, the pressure RHO R T: every variable of the fills linear, not at rest in the momentum); contact2 (two species, rho_s = a + b . x of CONTACT2, so
   their fractions vary in space, their sum the density of contact; its flow and pressure; the gas of make_deck.py
   gas); react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
   REACT_T[0] + REACT_T[1] f, f the
@@ -368,6 +370,8 @@ def bump_f(name, x):
 def state(name, x):
     if name == 'walltemp':
         return [P / (RG * (LINT_T0 + WALLT_G * x[1])), 0.0, 0.0, 0.0, P]
+    if name == 'walltempp':
+        return [RHO, 0.0, 0.0, 0.0, RHO * RG * (LINT_T0 + WALLT_G * x[1])]
     if name == 'contact2':
         return [a + sum(b[d] * x[d] for d in range(3)) for a, b in CONTACT2] + [60.0, 30.0, 15.0, P]
     if name == 'react':
@@ -507,13 +511,30 @@ def periodic_k(d):
     print('periodic-k: %d records of 201' % (2 * n))
 
 
-def walls(d, code, faces, T=None):
+def table_k(d, T):
+    """the conductivity of the transport table of a case (INPUT/transport.dat) at T, linear between its rows"""
+    rows = []
+    for l in open(os.path.join(d, 'INPUT', 'transport.dat')):
+        t = l.split()
+        if len(t) == 3:
+            try:
+                rows.append((float(t[0]), float(t[2])))
+            except ValueError:
+                pass
+    for (t0, k0), (t1, k1) in zip(rows, rows[1:]):
+        if t0 <= T <= t1:
+            return k0 + (k1 - k0) * (T - t0) / (t1 - t0)
+    raise SystemExit('the temperature %g is outside the transport table of %s' % (T, d))
+
+
+def walls(d, code, faces, value=None):
+    """value: of 302 the wall temperature, of 301 the heat flux into the gas (0: adiabatic)"""
     out, n = [], 0
     for l in open(d + '/INPUT/bc.txt').read().split('\n'):
         t = l.split()
         if len(t) == 6 and t[5] == '300' and (faces == 'all' or (faces == 'y0' and t[4] == '3')):
             out.append(l[:-3] + '%3d' % code)
-            out.append('  %.17E,  0.0,  0.0' % (T if code == 302 else 0.0))
+            out.append('  %.17E,  0.0,  0.0' % (value if value is not None else 0.0))
             n += 1
             continue
         out.append(l)
@@ -689,7 +710,13 @@ if __name__ == '__main__':
     elif len(a) == 2 and a[0] == 'periodic-k':
         periodic_k(a[1])
     elif len(a) in (4, 5) and a[0] == 'walls':
-        walls(a[1], int(a[2]), a[3], (LINT_T0 if a[4] == 'T0' else float(a[4])) if len(a) == 5 else None)
+        v = None
+        if len(a) == 5:
+            if a[4] == 'T0':
+                v = LINT_T0 if a[2] == '302' else None
+            else:
+                v = -table_k(a[1], LINT_T0) * WALLT_G if a[4] == 'kG' else float(a[4])
+        walls(a[1], int(a[2]), a[3], v)
     elif len(a) == 2 and a[0] == 'fer14':
         fer14(a[1])
     elif len(a) >= 3 and a[0] == 'gas':

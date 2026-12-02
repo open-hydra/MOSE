@@ -117,6 +117,13 @@
 #  traction alike, and the same with the cut block alone (no cut file, its 106
 #  faces slip walls): the regular scheme's wall gradient next to a symmetry face
 #  of the sheared block, not the cut.
+#  The wall that heats the gas (301, the heat flux -k G of walltemp into it),
+#  B and W, walltempp (the temperature of walltemp at the uniform density, the
+#  pressure rho R T): the wall temperature that the wall estimates against the
+#  exact one, LINT_T0 (the conductivity of the table is constant): at most
+#  2e-13 G h in the cut cells and groups (1.7e-14 measured; with the distance of
+#  the whole cell's centre 0.20 G h on W, 2.0e-2 on B). The whole cells of B are
+#  printed, not gated.
 #  The point-implicit factor of Spalart-Allmaras next to a wall: B and W at
 #  rest, uniform density, pressure and nu~ (uniform+nut), the face y = 0 an
 #  adiabatic wall (301), one residual with the factor of a steady step (the
@@ -243,6 +250,17 @@ for deck in B W; do
       python3 -B "$DECKS/make_deck.py" walls $c $w y0 T0 > /dev/null && runcase $c 1 && \
       python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 stress $c || fail=1
   done
+done
+
+# the wall that heats the gas (301, the heat flux -k G of walltemp into it): the wall temperature it estimates against
+# the exact one, on walltempp (the temperature of walltemp at a uniform density)
+for deck in B W; do
+  shown=()
+  [[ $deck == B ]] && shown=(-s)
+  c=OUTPUT/$deck-r1-walltempp-301
+  mkcase $c $deck 1 symmetry walltempp res "Y:equations = navier-stokes;cfl = 1e-13" && \
+    python3 -B "$DECKS/make_deck.py" walls $c 301 y0 kG > /dev/null && runcase $c 1 && \
+    python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 tw $c || fail=1
 done
 
 
