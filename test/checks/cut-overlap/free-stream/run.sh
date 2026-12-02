@@ -22,20 +22,20 @@
 #  at most 5e-11 (the cut cells and groups, their pieces, the cells of H next to
 #  them), 0.25 in the first layer of H (its faces between two of its cells take
 #  a tangential gradient from the ghost cells of the 105 faces, convex blends).
-#  With Navier-Stokes the energy of the same residual: the work of the stress,
-#  tau : grad u per cell (u linear), against its closed form, in units of
-#  |tau| |u| h^2 (u at the cell): at most 6e-11 in the regular cells. Next to
-#  the cut the state is not that of the closed form: a group takes the mean of
-#  the conserved variables of its two members at set-up, so its temperature
-#  exceeds the uniform one by the spread of the kinetic energy over them, and
-#  heat conduction carries that excess across the faces of the group and of
-#  its neighbours (every band face takes the linear velocity at its centroid,
-#  to round-off; without conduction the band of G is at round-off too); the
-#  pieces take the owner's state through the convex fills: MEASURED bounds,
-#  about 3 times the largest of the three decks: 4.5e-5 in the band of G,
-#  1.6e-4 in the cut cells and the groups, 0.4 in the first layer of H
-#  (measured 1.4e-5, 5.4e-5, 5.2e-5, 0.13). The work of the band faces at the
-#  two cells' states instead of the face's: 1.8e-4 in the band of A20.
+#  With Navier-Stokes, the conduction switched off (prandtl = 1e30), the
+#  energy of the same residual: the work of the stress, tau : grad u per cell
+#  (u linear), against its closed form, in units of |tau| |u| h^2 (u at the
+#  cell): at most 6e-11 in the regular cells and in the band of G (every band
+#  face takes the linear velocity at its centroid). With conduction the band
+#  would miss: a group takes the mean of the conserved variables of its two
+#  members at set-up, so its temperature exceeds the uniform one by the spread
+#  of the kinetic energy over them, and conduction carries that excess across
+#  its faces and its neighbours' (1.4e-5 measured in the band); conduction is
+#  the linear-temperature leg's. The pieces take the owner's state through the
+#  convex fills: MEASURED bounds, about 3 times the largest of the three decks,
+#  3.5e-5 in the cut cells, 5.5e-5 in the groups, 0.4 in the first layer of H
+#  (measured 1.1e-5, 1.8e-5, 0.13). The work of the band faces at the two
+#  cells' states instead of the face's: 1.8e-4, 5.6e-5, 6.9e-5 in the band.
 #  The turbulence closure: on A20, Aeq0 and A0e1e-6 at level 1 and on the one
 #  block G1 (periodic), one residual of Spalart-Allmaras at rest, uniform
 #  density and pressure, nu~ linear (make_deck.py's state linnut), no wall
@@ -119,11 +119,11 @@ pairs=()
 for deck in A20 Aeq0 A0e1e-6; do
   ns=OUTPUT/$deck-r1-linvel-ns
   eu=OUTPUT/$deck-r1-linvel-euler
-  mkcase $ns $deck 1 extrapolation linvel res "Y:equations = navier-stokes" && runcase $ns 1 && \
-    mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
+  mkcase $ns $deck 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl = 1e30" && \
+    runcase $ns 1 && mkcase $eu $deck 1 extrapolation linvel res && runcase $eu 1 && pairs+=($ns $eu) || fail=1
 done
-python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 \
-  "H layer 1,G band=4.5e-5,G cut=1.6e-4,G grouped=1.6e-4" "${pairs[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 "H layer 1,G cut=3.5e-5,G grouped=5.5e-5" \
+  "${pairs[@]}" || fail=1
 
 # the turbulence closure
 sa=()
