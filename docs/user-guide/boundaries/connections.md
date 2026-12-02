@@ -82,7 +82,8 @@ are refused: the rotation and curvature terms (`SA-RC`, `SST-RC`) and the source
 models take central differences next to the cut, and `SA-R` and `SAcomp` have no test on a cut mesh. The reconstruction
 is `space-reconstruction = MUSCL`: the cut cells and the cells beside them reconstruct with their limited least-squares
 gradients whatever the key says, so a first-order run would be first order on the other cells only. Soot
-(`soot-generation`) is not supported. Otherwise it stops at set-up with one of:
+(`soot-generation`) is not supported, nor the exact Riemann solver (`riemann-solver = exact`: its energy flux
+takes the total enthalpy with the normal speed only). Otherwise it stops at set-up with one of:
 
 ```text
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
@@ -92,6 +93,7 @@ gradients whatever the key says, so a first-order run would be first order on th
 [ERROR] MOSE: <prefix>bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-order reconstruction are not supported by this version: a cut-overlap mesh runs space-reconstruction = MUSCL
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = <model> are not supported by this version
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = exact are not supported by this version
 ```
 
 The multirate integrator (`[MOSE-Multirate]`) refuses a cut-overlap mesh at its first step.

@@ -393,7 +393,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA, a first-order reconstruction, soot, a connection or 3-D sector face or a coupler, inflow, outflow or injecting face on the cut region: refused at set-up, Navier-Stokes runs")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA, a first-order reconstruction, soot, the exact Riemann solver, a connection or 3-D sector face or a coupler, inflow, outflow or injecting face on the cut region: refused at set-up, Navier-Stokes runs")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
@@ -516,11 +516,11 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall, the thin plane, every Riemann solver, the CFL ramp, the mean diffusive metric, the walls at rest")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall, the thin plane, every Riemann solver but the exact one, the CFL ramp, the mean diffusive metric, the walls at rest")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it, with every Riemann solver and limiter and with two species whose fractions vary")
+    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it, with every Riemann solver but the exact one and every limiter, and with two species whose fractions vary")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
