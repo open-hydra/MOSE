@@ -36,7 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   grid levels, two MPI processes, `102` records beside them, a connection record on a retired cell or on a face that
   the cut file lists, or a turbulence model other than `SA`; tests `InputChecks.CutOverlap`, `Cut.Connections`. It
   runs with viscous terms: the viscous flux (with the diffusion of species, turbulence variables and soot) crosses the
-  open faces next to the cut and the pieces.
+  open faces next to the cut and the pieces. On the walls `301` and `302` of a cut cell or of a group the stress and the
+  heat flux take the distance from the wall of the point where its state stands.
 
 ## [1.0.0] - 2026-12-10
 

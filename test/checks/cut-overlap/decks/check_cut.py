@@ -60,6 +60,16 @@ usage: check_cut.py <mode> <case>... [options]
                            heat) of |rate| V_upd / (k G h^2). Bound <fill> in the regions of the list <fill regions>
                            (an item may carry its own bound), <exact> in every other. Printed: the cut cell in no group
                            whose wall face is the least open, its rate V against k G A_y (A_y its open wall area).
+  wall [-s] <tol> heat|stress <case>   one residual at cfl 1e-13 (the walls of the state as it starts) of walltemp
+                           (heat) or wallvel (stress) with Navier-Stokes, the wall y = 0 (302 at LINT_T0, or 301), the
+                           other outer faces symmetry: from OUTPUT/wall.tec, on every face y = 0 of a cell that is not
+                           retired, the heat flux into the gas against its closed form -k G (k of the case's table at
+                           LINT_T0, G = WALLT_G), or the traction of the gas on the wall against (mu G, 0, 0) (mu at
+                           LINT_T0, G = WALLV_G), the miss over k G or mu G; per class of the cell (whole, cut,
+                           grouped: a member of a group), bound <tol>; with -s the whole cells are printed, not gated.
+                           Printed too: the ratio farthest from 1, over the cut cells and the members of groups, of
+                           the distances from the wall of the cell's centre (the mean of its nodes) and of the point
+                           where its state stands: a wall gradient over the first distance misses by that ratio less 1.
   species <case>...        one residual of contact2 (two species of different molar masses, each partial density
                            linear, their fractions varying; uniform flow and pressure): the rate of each species from
                            the field after the step, (rho_s - rho_s at the start) / dt (diagnostic.tec holds their sum),
@@ -621,6 +631,89 @@ def wallheat(exact, fill_regions, folder):
                   (k * G * ay[kk])))
 
 
+def wall_faces(path):
+    """the cell-centred values of the zones of a wall file: {(block, i, j, k, face): {name: value}}"""
+    lines = open(path).read().split('\n')
+    names = lines[0].split('=', 1)[1].replace('"', ' ').split()
+    zones, cur = [], None
+    for l in lines[1:]:
+        s = l.strip()
+        if s.startswith('ZONE'):
+            t = s.split('T =')[1].split(',')[0].strip().strip('"')
+            dims = [int(s.split(' %s=' % q)[1].split(',')[0]) for q in ('I', 'J', 'K')]
+            cur = [int(t[1:t.index('F')]), int(t[t.index('F') + 1:]), dims, []]
+            zones.append(cur)
+        elif s and cur is not None:
+            cur[3].extend(s.split())
+    out = {}
+    for b, face, d, toks in zones:
+        nn = d[0] * d[1] * d[2]
+        nc = [max(1, n - 1) for n in d]
+        vals = [float(v) for v in toks]
+        pos = 3 * nn
+        var = {}
+        for nm in names[3:]:
+            var[nm] = vals[pos:pos + nc[0] * nc[1] * nc[2]]
+            pos += nc[0] * nc[1] * nc[2]
+        for k in range(nc[2]):
+            for j in range(nc[1]):
+                for i in range(nc[0]):
+                    n = i + nc[0] * (j + nc[1] * k)
+                    out[(b, i + 1, j + 1, k + 1, face)] = {v: var[v][n] for v in var}
+    return out
+
+
+def wall(tol, kind, folder, shown=False):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    name = os.path.basename(os.path.normpath(folder))
+    reg, geo, _ = regions(folder)
+    L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+    i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+    cls = {}
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        cls[tuple(int(v) for v in t[:4])] = (int(t[4]), int(t[5]))
+    T0 = make_deck.LINT_T0
+    if kind == 'heat':
+        scale = k_of(folder, T0) * make_deck.WALLT_G
+    else:
+        scale = mu_of(folder, T0) * make_deck.WALLV_G
+    cen = centres(os.path.join(folder, 'INPUT', 'ic.tec'))
+    worst, ratio = {}, (1.0, None)
+    for (b, i, j, k, face), v in wall_faces(os.path.join(folder, 'OUTPUT', 'wall.tec')).items():
+        if face != 3:
+            continue
+        c, g = cls.get((b, i, j, k), (0, 0))
+        if c == 2:
+            continue
+        key = 'grouped' if g > 0 else ('cut' if c == 1 else 'whole')
+        if key != 'whole':
+            q = cen[(b, i, j, k)][1] / geo[(b, i, j, k)]['x'][1]
+            if abs(q - 1.0) > abs(ratio[0] - 1.0):
+                ratio = (q, (b, i, j, k))
+        if kind == 'heat':
+            e = abs(v['qw'] + scale) / scale
+        else:
+            e = math.sqrt((v['tauX'] - scale) ** 2 + v['tauY'] ** 2 + v['tauZ'] ** 2) / scale
+        if key not in worst or e > worst[key][0]:
+            worst[key] = (e, (b, i, j, k))
+    what = 'heat flux' if kind == 'heat' else 'traction'
+    for key in ('whole', 'cut', 'grouped'):
+        if key not in worst:
+            continue
+        e, kk = worst[key]
+        if key == 'whole' and shown:
+            print('         not gated: %s: the %s of the wall at y = 0, whole cells: largest miss %.2e at %s'
+                  % (name, what, e, kk))
+        else:
+            verdict(e <= tol, '%s: the %s of the wall at y = 0, %s cells: largest miss %.2e at %s (bound %g)'
+                    % (name, what, key, e, kk, tol))
+    if ratio[1] is not None:
+        print('         %s: distance from the wall of the centre over that of the state, farthest from 1: %.3f at %s'
+              % (name, ratio[0], ratio[1]))
+
+
 def species(folders):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
@@ -1110,6 +1203,11 @@ if __name__ == '__main__':
         wallheat(float(a[1]), region_bounds(float(a[2]), a[3].split(',')), a[4])
     elif mode == 'species':
         species(a[1:])
+    elif mode == 'wall':
+        if a[1] == '-s':
+            wall(float(a[2]), a[3], a[4], True)
+        else:
+            wall(float(a[1]), a[2], a[3])
     elif mode == 'same':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':

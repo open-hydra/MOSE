@@ -66,6 +66,7 @@ contains
         call Setup_Band_Faces ( domain )
         call Setup_Band_Ghosts ( domain )
         call Consolidate_Groups ( domain )
+        call Wall_Distances ( domain )
         call Mark_Late_Records ( domain )
         domain % cut % active = .true.
       end if
@@ -669,6 +670,80 @@ contains
     end do
 
   end subroutine Open_Geometry
+
+
+  !> The walls (301, 302) of the cut cells and of the members of the groups: the distance wy from the plane of the wall
+  !> face (through the mean of its nodes, along its normal) of the point where the state of the cell stands, the
+  !> centroid of the open part of a cut cell or the centroid of a group. Their fluxes take the differences across the
+  !> wall over it (BC_Wall_Heat, BC_Wall_Temperature; the wall state of Ghost_Wall), where the metric gives the distance
+  !> of the whole cell's centre.
+  subroutine Wall_Distances ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Lib_BC_Fluxes, only: Face_Index
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    type :: cell_line_type
+      integer, allocatable :: c(:,:,:)
+    end type cell_line_type
+    type(cell_line_type), allocatable :: line(:)   ! per block: the line of CELLS of each cut cell
+    integer  :: r, c, b, g, dir, fi, fj, fk, a1, a2, a3, lo1, lo2, lo3, hi1, hi2, hi3
+    real(R8) :: xs(3), xf(3)
+
+    allocate ( line(domain % nb) )
+    do c = 1, size(domain % cut % cl)
+      b = domain % cut % cl(c) % c(1)
+      if ( domain % cut % cl(c) % class /= 1 ) cycle
+      if ( .not. allocated ( line(b) % c ) ) then
+        allocate ( line(b) % c(domain % blk(b) % dim(1), domain % blk(b) % dim(2), domain % blk(b) % dim(3)) )
+        line(b) % c = 0
+      end if
+      line(b) % c(domain % cut % cl(c) % c(2), domain % cut % cl(c) % c(3), domain % cut % cl(c) % c(4)) = c
+    end do
+    do r = 1, domain % nbound
+      if ( domain % bc(r) % type /= 301 .and. domain % bc(r) % type /= 302 ) cycle
+      b = domain % bc(r) % b
+      if ( .not. allocated ( domain % blk(b) % cut_class ) ) cycle
+      g = domain % blk(b) % cut_group(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k)
+      if ( g > 0 ) then
+        xs = domain % cut % grp(g) % xc
+      else if ( domain % blk(b) % cut_class(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k) == 1 ) then
+        xs = domain % cut % cl(line(b) % c(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k)) % xc
+      else
+        cycle
+      end if
+      call Face_Index ( domain % bc(r) % f, dir, domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k, fi, fj, fk )
+      ! the nodes of the face: the cell's nodes (i - 1 : i, j - 1 : j, k - 1 : k) on the node plane fi, fj or fk
+      lo1 = domain % bc(r) % i - 1
+      lo2 = domain % bc(r) % j - 1
+      lo3 = domain % bc(r) % k - 1
+      hi1 = domain % bc(r) % i
+      hi2 = domain % bc(r) % j
+      hi3 = domain % bc(r) % k
+      select case ( dir )
+        case ( 1 )
+          lo1 = fi
+          hi1 = fi
+        case ( 2 )
+          lo2 = fj
+          hi2 = fj
+        case default
+          lo3 = fk
+          hi3 = fk
+      end select
+      xf = 0.0_R8
+      do a3 = lo3, hi3
+        do a2 = lo2, hi2
+          do a1 = lo1, hi1
+            xf = xf + domain % blk(b) % node(a1,a2,a3) % c
+          end do
+        end do
+      end do
+      xf = 0.25_R8 * xf
+      domain % bc(r) % wy = abs ( dot_product ( xs - xf, domain % blk(b) % dir(dir) % f(fi,fj,fk) % n ) )
+    end do
+
+  end subroutine Wall_Distances
 
 
   !> One state per group (an initial state or a restart from another mesh may differ in the two members): members

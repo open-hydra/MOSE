@@ -99,6 +99,22 @@
 #  at the temperature of the rest state (302), Navier-Stokes: the free stream,
 #  the same bound (2.1e-15 measured). At rest the viscous flux of a wall is zero:
 #  these runs show no spurious flux, not the flux of a wall (Cut.Conservation).
+#  The walls of the cut cells and groups: B and W (the unit cube, a box whose
+#  face y = 0.6 h cuts its first layer parallel to the wall: make_deck.py W),
+#  the face y = 0 a wall at the rest temperature (302) or adiabatic (301), the
+#  other outer faces symmetry, Navier-Stokes, one residual at cfl 1e-13: the
+#  wall file holds the walls of the state as it starts (at cfl 1e-10 the cells
+#  whose residual is not zero, next to the cut and to a symmetry face normal to
+#  the flow, move them by up to 6e-11). The heat flux of walltemp (T linear in
+#  y) and the traction of wallvel (u = 60 y) against -k dT/dy and (mu du/dy, 0,
+#  0) (check_cut.py wall): at most 2e-13 in the cut cells and groups of both
+#  decks and in the whole cells of W (6.6e-14 measured); with the distance of
+#  the whole cell's centre the cut cells miss by the ratio of the two distances
+#  less one (0.40 on W, 3.9e-2 on B). The whole wall cells of B are printed, not
+#  gated: next to its symmetry face z = 1 they miss by 5.6e-3, heat flux and
+#  traction alike, and the same with the cut block alone (no cut file, its 106
+#  faces slip walls): the regular scheme's wall gradient next to a symmetry face
+#  of the sheared block, not the cut.
 #  The point-implicit factor of Spalart-Allmaras next to a wall: B at rest,
 #  uniform density, pressure and nu~ (uniform+nut), the face y = 0 an adiabatic
 #  wall (301), one residual with the factor of a steady step (the default) and
@@ -204,6 +220,25 @@ for w in 300 301 302; do
     walls+=($c) || fail=1
 done
 python3 -B "$DECKS/check_cut.py" freestream "${walls[@]}" || fail=1
+
+
+# the walls of the cut cells and groups: B and W (the cut parallel to its wall through the first layer), the face
+# y = 0 at the rest temperature (302) or adiabatic (301), the others symmetry; at cfl 1e-13 the wall file holds the
+# walls of the state as it starts: the heat flux of walltemp and the traction of wallvel against their closed forms
+for deck in B W; do
+  shown=()
+  [[ $deck == B ]] && shown=(-s)
+  c=OUTPUT/$deck-r1-walltemp-302
+  mkcase $c $deck 1 symmetry walltemp res "Y:equations = navier-stokes;cfl = 1e-13" && \
+    python3 -B "$DECKS/make_deck.py" walls $c 302 y0 T0 > /dev/null && runcase $c 1 && \
+    python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 heat $c || fail=1
+  for w in 301 302; do
+    c=OUTPUT/$deck-r1-wallvel-$w
+    mkcase $c $deck 1 symmetry wallvel res "Y:equations = navier-stokes;cfl = 1e-13" && \
+      python3 -B "$DECKS/make_deck.py" walls $c $w y0 T0 > /dev/null && runcase $c 1 && \
+      python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 stress $c || fail=1
+  done
+done
 
 
 # the turbulence closure
