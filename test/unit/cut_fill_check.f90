@@ -18,6 +18,15 @@
 !> with walls (301, 302) whose faces are planes, the wall distance of the turbulence model of every cut cell and group
 !> member (MOSE_Mod_Cut: Open_Wall_Distance) against the distance from the nearest plane of a wall face of the point
 !> where its state stands: relative miss at most 1e-12.
+!>
+!> With the argument linear (a case with cut-overlap-fill = linear, the default): every cell takes a field linear in
+!> every stored row (the partial densities, the velocity, the pressure and the rows beyond it as MOSE stores them, rho
+!> phi; the density linear too) at the position it stands for (Cut_Cell_Position: a cut cell at its centroid, both
+!> members of a group at the group's), and the stage's fill runs once: every ghost cell of both layers of every 105
+!> face, over the sum of its donors' weights, must hold the field at its position (domain % cut % xg), per row within
+!> 1e-12 of the row's gradient times 1 m (the reader takes weights whose sum is 1 within 1e-12: without the division
+!> the velocity row would miss by up to 80 times that).
+!> Exit status 0 when it does and at least one 105 face was checked.
 program cut_fill_check
 #if defined (_OPENMP)
   use omp_lib
@@ -27,7 +36,7 @@ program cut_fill_check
   use MOSE_Advanced_Types_m, only: MOSE_simulation_type, MOSE_domain_type
   use MOSE_Config_Types_m,   only: obj_sim_param
   use MOSE_Procedures_m,     only: MOSE_type
-  use MOSE_Global_m,         only: nprim, nsc, nu, nw, np
+  use MOSE_Global_m,         only: nprim, nsc, nu, nv, nw, np
   use MOSE_Lib_Ghost,        only: Fill_Ghost_Cell
   use MOSE_Lib_Cut,          only: Cut_Holder
   use MOSE_Lib_Preconditioning, only: Update_Derived_Variables, obj_prec
@@ -55,6 +64,7 @@ program cut_fill_check
   real(R8) :: xs(3), xf(3), ye, wmiss
   real(R8) :: s1, s2, s3
   logical :: ok
+  character(len=16) :: mode
 
   call mpi_init_env()
   obj_sim_param%nthreads = 1
@@ -66,11 +76,24 @@ program cut_fill_check
   !$omp end parallel
 #endif
 
+  mode = ''
+  if ( command_argument_count() > 0 ) call get_command_argument ( 1, mode )
   call MOSE%setup ( simulation )
   dom => simulation % domain(1)
   if ( .not. dom % cut % active ) then
     write(*,'(A)') ' cut_fill_check: the case is not a cut-overlap mesh'
     error stop 1
+  end if
+  if ( mode == 'linear' ) then
+    call Linear_Ghosts ( ok )
+    if ( ok ) then
+      write(*,'(A)') 'CutFill: all checks passed'
+    else
+      write(*,'(A)') 'CutFill: FAILED'
+    end if
+    call mpi_finalize_env()
+    if ( .not. ok ) error stop 1
+    stop
   end if
 
   ! the records filled after the retired cells
@@ -206,6 +229,78 @@ contains
     if ( i1 > dom % blk(b1) % dim(1) .or. j1 > dom % blk(b1) % dim(2) .or. k1 > dom % blk(b1) % dim(3) ) return
     Retired = dom % blk(b1) % cut_class(i1, j1, k1) == 2
   end function Retired
+
+  !> The sum of the weights of the donors of ghost layer lay of the record rr (the file's, 1 within 1e-12)
+  real(R8) function Weight_Sum ( rr, lay )
+    integer, intent(in) :: rr, lay
+    if ( lay == 1 ) then
+      Weight_Sum = sum ( dom % bc(rr) % volume_fraction(1:dom % bc(rr) % ni(1)) )
+    else
+      Weight_Sum = sum ( dom % bc(rr) % volume_fraction(dom % bc(rr) % ni(1) + 1:sum ( dom % bc(rr) % ni )) )
+    end if
+  end function Weight_Sum
+
+  !> The check of the argument linear (see the head): the field, the fill, the 105 ghost cells against it
+  subroutine Linear_Ghosts ( ok )
+    use MOSE_Lib_Cut,      only: Cut_Cell_Position
+    use MOSE_Parameters_m, only: guide
+    logical, intent(out) :: ok
+    integer  :: bb, ii, jj, kk, rr, lay, v, ng, gi, gj, gk
+    real(R8) :: q0(nprim), gq(nprim,3), gn(nprim), miss(nprim), x(3)
+
+    if ( .not. dom % cut % linear_fill ) then
+      write(*,'(A)') ' cut_fill_check linear: the case does not set the linear fill'
+      ok = .false.
+      return
+    end if
+    ! the field: rho = 1.3 + (1.1, -0.7, 0.5) . x shared by the species, the velocity (30, 15, 7.5) + A x, the pressure
+    ! 1e5 + (12000, -9000, 6000) . x, each row beyond it 60 + (24, -18, 12) . x
+    q0(1:nsc) = 1.3_R8 / nsc
+    gq(1:nsc,1) = 1.1_R8 / nsc
+    gq(1:nsc,2) = -0.7_R8 / nsc
+    gq(1:nsc,3) = 0.5_R8 / nsc
+    q0(nu:nw) = [ 30.0_R8, 15.0_R8, 7.5_R8 ]
+    gq(nu,:) = [ 0.3_R8, -0.2_R8, 0.1_R8 ]
+    gq(nv,:) = [ 0.05_R8, 0.4_R8, -0.3_R8 ]
+    gq(nw,:) = [ -0.1_R8, 0.2_R8, 0.25_R8 ]
+    q0(np) = 1.0e5_R8
+    gq(np,:) = [ 12000.0_R8, -9000.0_R8, 6000.0_R8 ]
+    do v = np + 1, nprim
+      q0(v) = 60.0_R8
+      gq(v,:) = [ 24.0_R8, -18.0_R8, 12.0_R8 ]
+    end do
+    gn = sqrt ( gq(:,1)**2 + gq(:,2)**2 + gq(:,3)**2 )
+    do bb = 1, dom % nb
+      do kk = 1, dom % blk(bb) % dim(3)
+        do jj = 1, dom % blk(bb) % dim(2)
+          do ii = 1, dom % blk(bb) % dim(1)
+            x = Cut_Cell_Position ( dom, bb, ii, jj, kk )
+            dom % blk(bb) % P(:,ii,jj,kk) = q0 + matmul ( gq, x )
+          end do
+        end do
+      end do
+    end do
+    call Fill ( )
+    miss = 0.0_R8
+    ng = 0
+    do rr = 1, dom % nbound
+      if ( dom % bc(rr) % type /= 105 ) cycle
+      do lay = 1, 2
+        gi = dom % bc(rr) % i - lay * guide(dom % bc(rr) % f, 1)
+        gj = dom % bc(rr) % j - lay * guide(dom % bc(rr) % f, 2)
+        gk = dom % bc(rr) % k - lay * guide(dom % bc(rr) % f, 3)
+        x = dom % cut % xg(:,lay,rr)
+        miss = max ( miss, abs ( dom % blk(dom % bc(rr) % b) % P(:,gi,gj,gk) / Weight_Sum ( rr, lay ) - q0 - &
+                                 matmul ( gq, x ) ) / gn )
+        ng = ng + 1
+      end do
+    end do
+    write(*,'(A,I0,A)') ' linear field, the ghost cells of the 105 faces (', ng, ' of both layers):'
+    do v = 1, nprim
+      write(*,'(A,I0,A,ES10.3,A)') '   row ', v, ': largest miss ', miss(v), ' x |gradient| x 1 m'
+    end do
+    ok = ng > 0 .and. all ( miss <= 1.0e-12_R8 )
+  end subroutine Linear_Ghosts
 
   !> The stage's fill, inside a parallel region as in a stage
   subroutine Fill ( )

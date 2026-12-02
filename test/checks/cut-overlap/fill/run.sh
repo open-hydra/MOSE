@@ -41,6 +41,13 @@
 #  after the retired cells; moving that copy before the retired cells leaves
 #  this check green on both decks (measured: it turns red only on a periodic
 #  box with connections on listed faces, which the set-up refuses).
+#  The linear fill of the 105 ghost cells: on A20 at level 1 (Navier-Stokes,
+#  Spalart-Allmaras, cut-overlap-fill = linear) the program with the argument
+#  linear sets every cell to a field linear in every stored row (the partial
+#  density, the velocity, the pressure, rho nu~ as MOSE stores it; the density
+#  linear) at the position it stands for and fills once: every ghost cell of
+#  both layers of every 105 face holds, over the sum of its donors' weights,
+#  the field at its position, per row within 1e-12 of its gradient times 1 m.
 #===============================================================================
 set -uo pipefail
 
@@ -83,4 +90,19 @@ for c in B B-per B-wall W-wall; do
     status=1
   fi
 done
+
+d=OUTPUT/A20-linear
+if mkcase $d A20 1 extrapolation linnut res "Y:equations = navier-stokes;Y:turbulence = SA"; then
+  ( cd $d && OMP_NUM_THREADS=1 "$BIN" linear > fill.log 2>&1 ) || status=1
+  grep -a -E '^ +(linear field|row)' $d/fill.log | sed "s/^/  A20-linear:/"
+  if grep -a -q '^CutFill: all checks passed' $d/fill.log; then
+    echo "  [ok  ] A20-linear: the 105 ghost cells hold the linear field"
+  else
+    echo "  [FAIL] A20-linear: see $d/fill.log"
+    grep -a -m3 -E 'ERROR|STOP|forrtl' $d/fill.log | sed 's/^ */        /'
+    status=1
+  fi
+else
+  status=1
+fi
 exit $status
