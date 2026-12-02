@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Cut-overlap meshes (boundary codes `105`, `106`, written by ATLAS with the cut file `INPUT/<prefix>cut.txt`): a
-  conservative overlap of two blocks, inviscid or viscous, on one grid level and one MPI process. The reader of the cut file with
+  conservative overlap of two blocks, inviscid or viscous, on one grid level and one MPI process, MUSCL, without soot;
+  no connection, 3-D sector, coupler, inflow, outflow or injecting face on the cut region. The reader of the cut file with
   its checks (closure of the cut cells and of the owner's faces, groups, indices, the faces of the retired cells, the
   weights of the fills; an open fraction of 0.5 within 1e-9 is not below the merging threshold; group ids as numbered
   over the whole mesh); the positions and limited least-squares gradients of the

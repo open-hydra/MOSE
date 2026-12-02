@@ -57,6 +57,7 @@ contains
     else
       call Read_Cut_File ( domain, path, msg )
       if ( len(msg) == 0 ) call Check_Connections ( domain, bcname, msg )
+      if ( len(msg) == 0 ) call Check_Region_Codes ( domain, bcname, msg )
       if ( len(msg) == 0 ) call Check_Retired_Faces ( domain, cutname, msg )
       if ( len(msg) == 0 ) call Check_Records ( domain, bcname, cutname, msg )
       if ( len(msg) == 0 ) call Setup_Cut_Band ( domain, msg )
@@ -83,11 +84,13 @@ contains
   !> 3-D mesh a 200 face joins its cell to the cell next to the opposite k face of the block (a sector turned by its
   !> angle, or translated), and the record of face 6 computes the flux of the pair once and gives it to both cells: a
   !> retired cell on one side only would leave the other cell's face without its flux or its share lost; the set-up stops
-  !> on it too (two retired cells take none). A face of either kind that the cut file lists (a face of a cut cell that is
-  !> not whole) stops the set-up as well: the flux of a connection, computed once, takes the open area of the face of
-  !> its record's side (Open_Geometry) and gives it to both sides, whose open areas are equal only under an exact
-  !> periodicity of the cut; and its index stencils (the reconstruction with the ghost cells, the central differences of
-  !> the viscous flux) take the values of cut cells, which stand at their open centroids, as values at cell centres.
+  !> on it too. A face of either kind that the cut file lists (a face of a cut cell that is not whole) stops the set-up as
+  !> well: the flux of a connection, computed once, takes the open area of the face of its record's side (Open_Geometry)
+  !> and gives it to both sides, whose open areas are equal only under an exact periodicity of the cut; and its index
+  !> stencils (the reconstruction with the ghost cells, the central differences of the viscous flux) take the values of
+  !> cut cells, which stand at their open centroids, as values at cell centres. For the same stencils a connection may
+  !> not reach a cut cell at all, a whole face included (the partner of a group, a whole cell, may carry one), and a 200
+  !> face of a 3-D mesh no cut, grouped or retired cell on either side; each with its own text, after those above.
   subroutine Check_Connections ( domain, bcname, msg )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: ndir
@@ -114,13 +117,24 @@ contains
                   ' to the retired cell '//Cell_Str(o)//' across the k faces of a 3-D mesh: a retired cell takes no flux'
             return
           end if
-          if ( Retired ( c ) ) cycle
+          if ( Retired ( c ) ) then
+            msg = Sector ( c, o )
+            return
+          end if
           if ( Listed ( c, bc % f ) ) then
             msg = Partly_Closed ( 200, c, bc % f )
             return
           end if
           if ( Listed ( o, 11 - bc % f ) ) then
             msg = Partly_Closed ( 200, o, 11 - bc % f )
+            return
+          end if
+          if ( Cut_Region ( domain, c ) /= 0 ) then
+            msg = Sector ( c, o )
+            return
+          end if
+          if ( Cut_Region ( domain, o ) /= 0 ) then
+            msg = Sector ( o, c )
             return
           end if
           cycle
@@ -141,6 +155,18 @@ contains
           end if
           if ( Listed ( c, f ) ) then
             msg = Partly_Closed ( bc % type, c, f )
+            return
+          end if
+        end do
+        do side = 1, 2
+          if ( side == 1 ) then
+            c = [ bc % b, bc % i, bc % j, bc % k ]
+          else
+            c = [ bc % bs, bc % is, bc % js, bc % ks ]
+          end if
+          if ( Cut_Region ( domain, c ) == 1 ) then
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') joins the cut '// &
+                  'cell '//Cell_Str(c)//': the cut region may not reach a connection of the cut block'
             return
           end if
         end do
@@ -174,6 +200,17 @@ contains
       Listed = domain % cut % blk(c4(1)) % face(d) % at(fi(1), fi(2), fi(3)) /= 0
     end function Listed
 
+    !> A 200 record of a 3-D mesh whose cell c4 is cut, grouped or retired; o4 the cell across the k faces
+    function Sector ( c4, o4 ) result ( str )
+      integer, intent(in) :: c4(4), o4(4)
+      character(len=:), allocatable :: str
+      character(len=8), parameter :: word(3) = [ 'cut     ', 'retired ', 'grouped ' ]
+      str = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' (200) joins the '// &
+            trim(word(Cut_Region ( domain, c4 )))//' cell '//Cell_Str(c4)//' to the cell '//Cell_Str(o4)// &
+            ' across the k faces of a 3-D mesh: a 200 face of a cut, grouped or retired cell is not supported by '// &
+            'this version'
+    end function Sector
+
     function Partly_Closed ( code, c4, ff ) result ( str )
       integer, intent(in) :: code, c4(4), ff
       character(len=:), allocatable :: str
@@ -189,6 +226,57 @@ contains
     end function Cell_Str
 
   end subroutine Check_Connections
+
+
+  !> Where the cell (b, i, j, k) = c4 stands in the cut region: 1 a cut cell, 2 a retired cell, 3 the partner of a group
+  !> (class 0 in a group), 0 any other cell, or one outside the cells of the mesh
+  integer function Cut_Region ( domain, c4 )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in)                :: c4(4)
+    Cut_Region = 0
+    if ( c4(1) < 1 .or. c4(1) > domain % nb ) return
+    if ( .not. allocated ( domain % blk(c4(1)) % cut_class ) ) return
+    if ( any ( c4(2:4) < 1 ) .or. any ( c4(2:4) > domain % blk(c4(1)) % dim ) ) return
+    Cut_Region = domain % blk(c4(1)) % cut_class(c4(2), c4(3), c4(4))
+    if ( Cut_Region /= 0 .or. .not. allocated ( domain % blk(c4(1)) % cut_group ) ) return
+    if ( domain % blk(c4(1)) % cut_group(c4(2), c4(3), c4(4)) /= 0 ) Cut_Region = 3
+  end function Cut_Region
+
+
+  !> The boundary records the cut region does not take: a coupler face (103, 104), an inflow or outflow face (401-408,
+  !> 410, 420), a manifold (501) or a wall of 502-506 on a cut, grouped or retired cell. Their routines take the face's
+  !> open area but nothing else of the cut (the coupler's flux, the inflow's tables and mass flow, the wall's injection),
+  !> and no test runs one there; the set-up stops on the first.
+  subroutine Check_Region_Codes ( domain, bcname, msg )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)         :: domain
+    character(len=*), intent(in)               :: bcname
+    character(len=:), allocatable, intent(out) :: msg
+    ! Local
+    integer :: r, w
+    character(len=8), parameter :: word(3) = [ 'cut     ', 'retired ', 'grouped ' ]
+
+    msg = ''
+    do r = 1, domain % nbound
+      associate ( bc => domain % bc(r) )
+        select case ( bc % type )
+        case ( 103, 104, 401:408, 410, 420, 501:506 )
+          w = Cut_Region ( domain, [ bc % b, bc % i, bc % j, bc % k ] )
+          if ( w /= 0 ) then
+            msg = '[ERROR] MOSE: '//bcname//' record '//Int_Str(r)//' ('//Int_Str(bc % type)//') lies on the '// &
+                  trim(word(w))//' cell ('//Int_Str(bc % b)//', '//Int_Str(bc % i)//', '//Int_Str(bc % j)//', '// &
+                  Int_Str(bc % k)//'): boundary code '//Int_Str(bc % type)//' on a cut, grouped or retired cell '// &
+                  'is not supported by this version'
+            return
+          end if
+        end select
+      end associate
+    end do
+
+  end subroutine Check_Region_Codes
 
 
   !> The ghost cells that bound the limiter of a least-squares cell of a cut block besides its stencil (e % gb): the first
