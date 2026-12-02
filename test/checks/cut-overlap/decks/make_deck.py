@@ -67,9 +67,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   a state name ending in -own: the members of each group take the state at their own positions (their open
   centroids) instead of the group's, so that they differ (the set-up's merge of the group then acts);
   walltemp (at rest, uniform pressure, the temperature LINT_T0 + WALLT_G y, linear in y, the density p / (R T): no
-  convective flux, the conduction of a wall y = 0 at LINT_T0); contact2 (two species, fractions CONTACT2 of the density
-  of contact, so each linear, the flow and pressure of contact; the gas of make_deck.py gas); react (the gas of
-  test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature REACT_T[0] + REACT_T[1] f, f the
+  convective flux, the conduction of a wall y = 0 at LINT_T0); contact2 (two species, rho_s = a + b . x of CONTACT2, so
+  their fractions vary in space, their sum the density of contact; its flow and pressure; the gas of make_deck.py
+  gas); react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
+  REACT_T[0] + REACT_T[1] f, f the
   fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14)
 Standard library only.
 """
@@ -90,7 +91,7 @@ LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (
 SHEARV_A = 1.0                                                                        # m/s
 NUT0 = 50.0                                                                          # m2/s
 WALLT_G = 40.0                                                                        # K/m, along y
-CONTACT2 = (0.3, 0.7)                                                     # the mass fractions of contact2's species
+CONTACT2 = ((0.6, (0.8, -0.2, 0.3)), (0.7, (0.3, -0.5, 0.2)))             # contact2: rho_s = a + b . x, kg/m3
 FER14 = os.path.join(HERE, '..', '..', '..', '1D', 'Fer14', 'INPUT')     # the reacting gas H2-O2-Ar of test/1D/Fer14
 FER14_Y = {'H2': 0.0127, 'O2': 0.1013, 'AR': 0.8861}                    # its mass fractions (test/1D/Fer14/input.ini)
 REACT_T = (900.0, 4500.0)                                                # react: T = T0 + dT f, f the bump's fraction
@@ -357,8 +358,7 @@ def state(name, x):
     if name == 'walltemp':
         return [P / (RG * (LINT_T0 + WALLT_G * x[1])), 0.0, 0.0, 0.0, P]
     if name == 'contact2':
-        rho = state('contact', x)[0]
-        return [y * rho for y in CONTACT2] + [60.0, 30.0, 15.0, P]
+        return [a + sum(b[d] * x[d] for d in range(3)) for a, b in CONTACT2] + [60.0, 30.0, 15.0, P]
     if name == 'react':
         sp = [l.split() for l in open(os.path.join(FER14, 'phase.txt')).read().split('\n')[1:] if l.strip()]
         y = [FER14_Y.get(s, 0.0) for s, _ in sp]

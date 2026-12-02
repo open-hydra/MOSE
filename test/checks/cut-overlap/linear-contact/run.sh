@@ -39,12 +39,18 @@
 #  dissipation, the full wave speeds, acts on the jumps that the convex fills of
 #  the 105 ghost cells leave at the faces of the first layer).
 #  Two species (make_deck.py gas: A of the molar mass of air, B of 44, both the
-#  table of test/common/Air), each a fixed fraction (0.3, 0.7) of the density of
-#  contact, so linear: the rate of each against -u . grad rho_s, from the field
-#  after the step (check_cut.py species), the two parts and bounds of contact.
-#  With fractions that vary in space the gradients of the species are no longer
-#  parallel to the density's, and the limiter of the least-squares cells acts in
-#  the band (4.5e-5 and 2.5e-4 there): first order, not a defect.
+#  table of test/common/Air), each partial density linear with its own gradient
+#  (make_deck.py CONTACT2), so the fractions vary and the gas constant with them:
+#  the rate of each against -u . grad rho_s, from the field after the step
+#  (check_cut.py species), the error over |u| |grad rho_s| (the second
+#  species' gradient is nearly normal to the flow), the two parts and bounds of
+#  contact: exact part 5.3e-14 and 4.2e-14, band part 0.059 and 0.056 measured
+#  (0.049 for the density of contact by the same measure). The fills of the
+#  retired cells and of the 105 and 106 ghost cells take the mean of the donors'
+#  primitive variables, exact for the field; a mean of the conserved variables
+#  puts the pressure of a retired cell off by 3e-5 (rho E is not linear in the
+#  partial densities when the gas constant varies with them): the exact part
+#  3.5e-5.
 #===============================================================================
 set -uo pipefail
 

@@ -142,12 +142,15 @@ contains
     if ( .not. domain % cut % active ) call Connection_Tangential ( domain )
 
     ! Chimera ghost fill: all donor data (local and remote) is now current. The 105 faces of a cut-overlap owner take
-    ! the same blend of their donors, cells of the cut block
+    ! the mean of their donors, cells of the cut block (Ghost_Cut)
     !$omp do schedule (dynamic, 64) private(ii, i)
     do ii = 1, domain % n_local_bc
       i = domain % local_bc_idx(ii)
-      if (domain % bc(i) % type /= 102 .and. domain % bc(i) % type /= 105) cycle
-      call Ghost_Chimera ( domain % nb, domain % blk, domain % bc(i) )
+      if (domain % bc(i) % type == 102) then
+        call Ghost_Chimera ( domain % nb, domain % blk, domain % bc(i) )
+      else if (domain % bc(i) % type == 105) then
+        call Ghost_Cut ( domain % nb, domain % blk, domain % bc(i) )
+      end if
     enddo
 
     ! Cut-overlap mesh: the ghost cells of the 106 faces of a cut block and its retired cells, from cells of the owner
@@ -157,7 +160,7 @@ contains
       do ii = 1, domain % n_local_bc
         i = domain % local_bc_idx(ii)
         if (domain % bc(i) % type /= 106) cycle
-        call Ghost_Chimera ( domain % nb, domain % blk, domain % bc(i) )
+        call Ghost_Cut ( domain % nb, domain % blk, domain % bc(i) )
       enddo
       !$omp do schedule (dynamic, 64) private(i)
       do i = 1, size ( domain % cut % ret )
@@ -518,45 +521,68 @@ contains
   end subroutine Ghost_Local_Record
 
 
-  !> A retired cell of a cut block (cut-overlap mesh) from its donors, cells of the owner: the conservative blend of
-  !> Ghost_Chimera with the weights of the cut file. The temperature that starts the iteration of cons2prim is that of
-  !> the donor of the largest weight: the fill is a function of the donors alone (the cell's own state is its previous
-  !> fill, which a restart reads back and fills once more at set-up)
+  !> A retired cell of a cut block (cut-overlap mesh) from its donors, cells of the owner, with the weights of the cut
+  !> file (Donor_Mean)
   subroutine Fill_Retired ( nb, Blk, ret )
-    use FLINT_Lib_Thermodynamic
     implicit none
     integer, intent(in)                       :: nb
     type(MOSE_block_type), intent(inout)      :: Blk(nb)
     type(MOSE_cut_retired_type), intent(in)   :: ret
-    ! Local
-    integer  :: Bm, Im, Jm, Km, Bs, Is, Js, Ks, c
-    real(R8) :: rho, Rgas, temperature, consi(nprim), consg(nprim)
 
-    Bm = ret % c(1)
-    Im = ret % c(2)
-    Jm = ret % c(3)
-    Km = ret % c(4)
-    c = maxloc ( ret % w(1:ret % nd), dim = 1 )
-    Bs = ret % donor(c,1)
-    Is = ret % donor(c,2)
-    Js = ret % donor(c,3)
-    Ks = ret % donor(c,4)
-    call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
-    temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
-    consg = 0.d0
-    do c = 1, ret % nd
-      Bs = ret % donor(c,1)
-      Is = ret % donor(c,2)
-      Js = ret % donor(c,3)
-      Ks = ret % donor(c,4)
-      consi(1:np)       = prim2cons ( blk(Bs) % P (1:np,Is,Js,Ks) )
-      consi(np+1:nprim) = blk(Bs) % P (np+1:nprim,Is,Js,Ks) * sum ( blk(Bs) % P (1:nsc,Is,Js,Ks) )
-      consg = consg + consi * ret % w(c)
-    enddo
-    blk(Bm) % P (1:np,Im,Jm,Km)       = cons2prim ( consg(1:np), temperature )
-    blk(Bm) % P (np+1:nprim,Im,Jm,Km) = consg(np+1:nprim) / sum ( consg(1:nsc) )
+    blk(ret % c(1)) % P (:,ret % c(2),ret % c(3),ret % c(4)) = Donor_Mean ( nb, Blk, ret % donor, ret % w, 1, ret % nd )
 
   end subroutine Fill_Retired
+
+
+  !> The two ghost cells of a 105 face (cut-overlap owner, donors in the cut block) or of a 106 face (cut block, donors in
+  !> the owner and its first ghost layer), each from its layer of donors with the weights of the file (Donor_Mean)
+  subroutine Ghost_Cut ( nb, Blk, bc )
+    implicit none
+    integer, intent(in)                  :: nb
+    type(MOSE_block_type), intent(inout) :: Blk(nb)
+    type(MOSE_bc_type), intent(inout)    :: bc
+    ! Local
+    integer :: Bm, Ig, Jg, Kg, Ig2, Jg2, Kg2
+
+    Bm = bc % b
+    Ig = bc % i - guide(bc % f,1)
+    Jg = bc % j - guide(bc % f,2)
+    Kg = bc % k - guide(bc % f,3)
+    Ig2 = bc % i - guide(bc % f,1)*2
+    Jg2 = bc % j - guide(bc % f,2)*2
+    Kg2 = bc % k - guide(bc % f,3)*2
+    blk(Bm) % P (:,Ig,Jg,Kg) = Donor_Mean ( nb, Blk, bc % donorID, bc % volume_fraction, 1, bc % ni(1) )
+    bc % Pg (:,1) = blk(Bm) % P (:,Ig,Jg,Kg)
+    blk(Bm) % P (:,Ig2,Jg2,Kg2) = Donor_Mean ( nb, Blk, bc % donorID, bc % volume_fraction, bc % ni(1)+1, sum ( bc % ni ) )
+    bc % Pg (:,2) = blk(Bm) % P (:,Ig2,Jg2,Kg2)
+
+  end subroutine Ghost_Cut
+
+
+  !> The mean of the primitive variables of the donor cells donor(n1:n2,:) (block, i, j, k) of a cut-overlap fill, with
+  !> the weights w(n1:n2): partial densities, velocity and pressure, and the rows beyond the pressure (rho times a
+  !> turbulence variable, conserved variables already). Exact on a linear field whatever the gas, and a function of the
+  !> donors alone (a second fill, or a restart's fill at set-up, gives the same values)
+  function Donor_Mean ( nb, Blk, donor, w, n1, n2 ) result ( Pm )
+    implicit none
+    integer, intent(in)               :: nb, n1, n2
+    type(MOSE_block_type), intent(in) :: Blk(nb)
+    integer, intent(in)               :: donor(:,:)
+    real(R8), intent(in)              :: w(:)
+    real(R8)                          :: Pm(nprim)
+    ! Local
+    integer :: c, Bs, Is, Js, Ks
+
+    Pm = 0.0_R8
+    do c = n1, n2
+      Bs = donor(c,1)
+      Is = donor(c,2)
+      Js = donor(c,3)
+      Ks = donor(c,4)
+      Pm = Pm + Blk(Bs) % P (:,Is,Js,Ks) * w(c)
+    enddo
+
+  end function Donor_Mean
 
 
   subroutine Ghost_Chimera ( nb, Blk, bc )
@@ -584,21 +610,8 @@ contains
     Kg2 = Km - guide(Fm,3)*2
           
     ! RIEMPIMPENTO GHOST CON VARIABILI CONSERVATE
-    ! The temperature that starts the iteration of cons2prim: that of the record's cell; on a 106 face of a cut block,
-    ! whose cell may be retired (its previous fill), that of the donor of the largest weight of the layer, so that the
-    ! fill is a function of the donors alone
-    if ( bc % type == 106 ) then
-      c = maxloc ( bc % volume_fraction(1:bc % ni(1)), dim = 1 )
-      Bs = bc % donorID(c,1)
-      Is = bc % donorID(c,2)
-      Js = bc % donorID(c,3)
-      Ks = bc % donorID(c,4)
-      call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
-      temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
-    else
-      call co_rotot_Rtot ( blk(Bm) % P (1:nsc,im,jm,km), rho, Rgas )
-      temperature = EOS( blk(Bm) % P (np,im,jm,km), rho, Rgas)
-    end if
+    call co_rotot_Rtot ( blk(Bm) % P (1:nsc,im,jm,km), rho, Rgas )
+    temperature = EOS( blk(Bm) % P (np,im,jm,km), rho, Rgas)
     ! First row of ghost cell coordinates
     consg = 0.d0
     do c = 1, bc % ni(1)
@@ -616,15 +629,6 @@ contains
     bc % Pg (:,1) = blk(Bm) % P (:, Ig,Jg,Kg)
 
     ! Second row of ghost cell coordinates
-    if ( bc % type == 106 ) then
-      c = bc % ni(1) + maxloc ( bc % volume_fraction(bc % ni(1)+1:sum ( bc % ni )), dim = 1 )
-      Bs = bc % donorID(c,1)
-      Is = bc % donorID(c,2)
-      Js = bc % donorID(c,3)
-      Ks = bc % donorID(c,4)
-      call co_rotot_Rtot ( blk(Bs) % P (1:nsc,Is,Js,Ks), rho, Rgas )
-      temperature = EOS( blk(Bs) % P (np,Is,Js,Ks), rho, Rgas)
-    end if
     consg = 0.d0
     do c = bc % ni(1)+1, sum ( bc % ni )
       Bs = bc % donorID(c,1)

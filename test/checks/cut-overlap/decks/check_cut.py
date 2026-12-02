@@ -60,10 +60,12 @@ usage: check_cut.py <mode> <case>... [options]
                            heat) of |rate| V_upd / (k G h^2). Bound <fill> in the regions of the list <fill regions>
                            (an item may carry its own bound), <exact> in every other. Printed: the cut cell in no group
                            whose wall face is the least open, its rate V against k G A_y (A_y its open wall area).
-  species <case>...        one residual of contact2 (two species of different molar masses, each a fixed fraction of
-                           the density of contact, so linear; uniform flow and pressure): the rate of each species from
+  species <case>...        one residual of contact2 (two species of different molar masses, each partial density
+                           linear, their fractions varying; uniform flow and pressure): the rate of each species from
                            the field after the step, (rho_s - rho_s at the start) / dt (diagnostic.tec holds their sum),
-                           against -u . grad rho_s, the parts and bounds of contact.
+                           against -u . grad rho_s, the error over |u| |grad rho_s| (the second species' gradient is
+                           nearly normal to the flow: |u . grad rho_s| would magnify its error seven times); the parts
+                           and bounds of contact.
   same <tol> <case> <reference case>   two converged steady runs of the same flow: per region the largest difference of
                            rho, u, v, w, p over the reference's largest rho, largest |u| and largest dynamic pressure
                            rho |u|^2 / 2 (p), retired cells left out, bound <tol>.
@@ -633,15 +635,15 @@ def species(folders):
             continue
         cols = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
         u = [ic[(1, 1, 1, 1)][q] for q in ('u', 'v', 'w')]
-        g = (1.1, -0.7, 0.5)                                    # the gradient of the density of contact
         for s, (c0, c1) in enumerate(zip(['rho1', 'rho2'], cols)):
-            ex = -make_deck.CONTACT2[s] * sum(u[d] * g[d] for d in range(3))
+            ex = -sum(u[d] * make_deck.CONTACT2[s][1][d] for d in range(3))
+            scale = math.sqrt(sum(x * x for x in u)) * math.sqrt(sum(x * x for x in make_deck.CONTACT2[s][1]))
             part = {'exact': [], 'band': []}
             for kk, val in cv.items():
                 r = reg[kk]
                 if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
                     continue
-                e = abs((fi[kk][c1] - ic[kk][c0]) / val['dt'] - ex) / abs(ex)
+                e = abs((fi[kk][c1] - ic[kk][c0]) / val['dt'] - ex) / scale
                 base = r.split(' (')[0]
                 if base in ('G regular', 'G band', 'H inner'):
                     part['exact'].append((e, kk, r))
