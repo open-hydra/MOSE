@@ -23,8 +23,10 @@
 !>
 !> States. The convective flux of a face or piece takes the state of each side at its centroid, reconstructed with a
 !> limited gradient: on the cut block the least-squares gradient limited by Barth and Jespersen (Cut_Limit_Gradient), on the
-!> owner the limited slopes of the regular reconstruction along its index lines (Cut_Owner_Gradient); the partial densities
-!> are kept within [0, 2 rho_s] of the cell at every point where the cell's state is taken.
+!> owner the limited slopes of the regular reconstruction along its index lines, each variable that must stay positive
+!> scaled by a factor of its own so that its values at the pieces do (Cut_Owner_Gradient); the partial densities are
+!> kept within [0, 2 rho_s] of the cell at every
+!> point where the cell's state is taken (on the owner also the turbulence variables of a one- or two-equation model).
 module MOSE_Lib_Cut
   use iso_fortran_env, only: R8 => real64
 
@@ -778,12 +780,19 @@ contains
   !> Gradient g of the primitive variables in the cell c of an owner, for the states of its pieces: the limited slopes of
   !> the regular reconstruction along its three index lines (MOSE_Lib_Reconstruction: the slope between the cell and each
   !> neighbour per unit of length, limited with the bounds of the lengths of the cells), per index (times the length of the
-  !> cell), mapped to Cartesian components with the metric of the cell, sum over d of s_d M(d,:). The partial densities
-  !> are scaled so that their values reconstructed at the pieces of the cell (e % xt, about e % xc) stay within [0, 2 rho_s]
-  !> of the cell; then times beta.
+  !> cell), mapped to Cartesian components with the metric of the cell, sum over d of s_d M(d,:). The partial densities and
+  !> the turbulence variables of a one- or two-equation model (all positive; not the Reynolds stresses of the
+  !> seven-equation one) are scaled so that their values reconstructed at the pieces of the cell (e % xt, about e % xc)
+  !> stay within [0, 2 q] of the cell's value q. Then each of these variables and the pressure scaled by a factor of its
+  !> own, the largest in [0, 1] for which it stays at least half the cell's value at every piece: the slopes keep the
+  !> states of the faces of the cell within its neighbours along each index line, not at the pieces, where the three
+  !> directions add up (a jump of pressure across the cut would reconstruct a negative pressure, a steep front of the
+  !> turbulence variable or of a trace species a negative one). The pressure is a variable of the reconstruction, as the
+  !> others: no factor depends on another variable, and the velocity is not touched. A variable that stays within half
+  !> the cell's value at the pieces is not touched. Then times beta.
   subroutine Cut_Owner_Gradient ( blk, c, e, beta, g )
     use MOSE_Advanced_Types_m, only: MOSE_block_type, MOSE_cut_band_type
-    use MOSE_Global_m, only: nsc
+    use MOSE_Global_m, only: nsc, np, nt, nrans, model
     use MOSE_Lib_Limiters, only: rlimiter
     implicit none
     type(MOSE_block_type), intent(in)    :: blk
@@ -792,8 +801,9 @@ contains
     real(R8), intent(in)                 :: beta
     real(R8), intent(out)                :: g(:,:)
     ! Local
-    real(R8) :: dl(-1:1), l0, l1, dll, s0, s1, sd, amax
+    real(R8) :: dl(-1:1), l0, l1, dll, s0, s1, sd, amax, theta, dv
     integer  :: d, v, t, cm(3), cp(3)
+    logical  :: pos(size(g,1))
 
     g = 0.0_R8
     do d = 1, 3
@@ -814,12 +824,27 @@ contains
         g(v,:) = g(v,:) + sd * blk % M(c(1), c(2), c(3)) % c(d,:)
       end do
     end do
-    do v = 1, nsc
+    ! the variables that stay positive: the partial densities and the turbulence variables of a one- or two-equation
+    ! model (MOSE_Lib_Newstate: Count_Negative_Turbulence)
+    pos = .false.
+    pos(1:nsc) = .true.
+    if ( model == 2 .and. nrans <= 2 ) pos(nt:nt+nrans-1) = .true.
+    do v = 1, size(g, 1)
+      if ( .not. pos(v) ) cycle
       amax = 0.0_R8
       do t = 1, size(e % xt, 2)
         amax = max ( amax, abs ( dot_product ( g(v,:), e % xt(:,t) - e % xc ) ) )
       end do
       if ( amax > blk % P(v, c(1), c(2), c(3)) ) g(v,:) = g(v,:) * ( blk % P(v, c(1), c(2), c(3)) / amax )
+    end do
+    do v = 1, size(g, 1)
+      if ( .not. ( pos(v) .or. v == np ) ) cycle
+      theta = 1.0_R8
+      do t = 1, size(e % xt, 2)
+        dv = dot_product ( g(v,:), e % xt(:,t) - e % xc )
+        if ( dv < -0.5_R8 * blk % P(v, c(1), c(2), c(3)) ) theta = min ( theta, -0.5_R8 * blk % P(v, c(1), c(2), c(3)) / dv )
+      end do
+      g(v,:) = theta * g(v,:)
     end do
     g = beta * g
 

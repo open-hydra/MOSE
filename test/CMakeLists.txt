@@ -39,6 +39,9 @@ list(APPEND _MOSE_TEST_ENV "MOSE_MMS_BIN=$<TARGET_FILE:MOSE_mms>")
 # The idempotence check of the ghost fill of a cut-overlap mesh, test/unit/cut_fill_check.f90: the set-up of the solver
 # on a case folder, then two fills (Cut.FillOrder finds it through MOSE_CUT_FILL_BIN)
 add_fortran_executable(cut_fill_check unit/cut_fill_check.f90)
+# The owner's states at the pieces of a cut-overlap mesh, test/unit/cut_owner_check.f90: the set-up of the solver on a
+# case folder, then the state of every piece as its flux takes it (Cut.Positivity finds it through MOSE_CUT_OWNER_BIN)
+add_fortran_executable(cut_owner_check unit/cut_owner_check.f90)
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -533,6 +536,11 @@ mose_test(Cut.SmallCells
     DIR checks/cut-overlap/small-cells
     KIND robustness  LABELS numerics 3D
     DESC "a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps")
+mose_test(Cut.Positivity
+    DIR checks/cut-overlap/positivity
+    KIND robustness  LABELS numerics 3D
+    ENV "MOSE_CUT_OWNER_BIN=$<TARGET_FILE:cut_owner_check>"
+    DESC "a Riemann problem of pressure ratio 100 across the cut of a cut-overlap pair, finite and positive with both fills, and the owner's states at its pieces at a steep front of the Spalart-Allmaras variable and of a trace species, at least half the cell's value, the trace species' factor on its own slope only")
 mose_test(Cut.Order
     DIR checks/cut-overlap/order
     KIND order  LABELS numerics 3D  TIMEOUT 10800

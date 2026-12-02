@@ -85,7 +85,15 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   gas); react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
   REACT_T[0] + REACT_T[1] f, f the
   fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14); wallvel (uniform density and pressure,
-  the velocity (WALLV_G y, 0, 0) along a wall y = 0, zero on it: a uniform shear stress mu WALLV_G)
+  the velocity (WALLV_G y, 0, 0) along a wall y = 0, zero on it: a uniform shear stress mu WALLV_G);
+  tc (A20, at rest, rho 1.2, p 1e5: the turbulence variable of Spalart-Allmaras behind the plane normal to x one h_G
+  before the centre of H's lower x face, oblique to every face of H, nu~ = TC_NUT, and beyond it TC_NUT exp(-s / (0.3
+  h_G)), s the distance to the plane: a step with a steep foot);
+  trace (A20, the nine species of test/common/CHO-N2-viscous: N2 and O2 of air at rho 1.2, H2 a trace of mass fraction
+  TRACE_Y behind the plane of tc and TRACE_Y exp(-s / (0.3 h_G)) beyond it, the velocity of linvel, the pressure
+  1e5 (1 + 0.02 (x + y + z)): a steep foot of one species in a flow whose velocity and pressure are not uniform);
+  rp (A20: a Riemann problem at rest, rho 12 | 1.2, p 1e6 | 1e4, across the plane normal to x one h_G before the centre
+  of H's lower x face, oblique to every face of H)
 Standard library only.
 """
 import math
@@ -106,13 +114,16 @@ LINT_T0, LINT_G = P / (RHO * RG), (40.0, -30.0, 20.0)                           
 LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (k: that of test/2D/viscous/mms)
 SHEARV_A = 1.0                                                                        # m/s
 NUT0 = 50.0                                                                          # m2/s
+TC_NUT = 1.0e-3                                                                      # m2/s
+TRACE_Y = 1.0e-4                                    # the state trace: the mass fraction of H2 behind its plane
+TRACE_SPECIES = 9                                   # test/common/CHO-N2-viscous: CO CO2 H H2 H2O N2 O OH O2
 WALLT_G = 40.0                                                                        # K/m, along y
 WALLV_G = 60.0                                                                        # 1/s, du/dy of wallvel
 CONTACT2 = ((0.6, (0.8, -0.2, 0.3)), (0.7, (0.3, -0.5, 0.2)))             # contact2: rho_s = a + b . x, kg/m3
 FER14 = os.path.join(HERE, '..', '..', '..', '1D', 'Fer14', 'INPUT')     # the reacting gas H2-O2-Ar of test/1D/Fer14
 FER14_Y = {'H2': 0.0127, 'O2': 0.1013, 'AR': 0.8861}                    # its mass fractions (test/1D/Fer14/input.ini)
 REACT_T = (900.0, 4500.0)                                                # react: T = T0 + dT f, f the bump's fraction
-SPECIES = {'contact2': 2, 'react': 9}                                    # states of more than one species
+SPECIES = {'contact2': 2, 'react': 9, 'trace': TRACE_SPECIES}           # states of more than one species
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
 
@@ -371,13 +382,24 @@ def bc_faces(path):
     return out
 
 
+def a20_owner(r):
+    """the owner H of A20 at level r as geometry() builds it: its centre, its edges and its axes (unit vectors)"""
+    h = 1.0 / (12 * r)
+    c = [0.5137, 0.4871, 0.5063]
+    hH = 0.8 * h
+    nH = [max(2, rnd(L / hH)) for L in (0.5, 0.4, 0.4)]
+    L = [nH[a] * hH for a in range(3)]
+    R = rotation(*[a * (PI / 180.0) for a in (20.0, 15.0, 10.0)])
+    return c, L, [[R[i][a] for i in range(3)] for a in range(3)]
+
+
 # ---------------------------------------------------------------- states
 def bump_f(name, x):
     c = (0.5, 0.5, 0.5) if name == 'bump' else (0.55, 0.45, 0.0)
     return 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
 
 
-def state(name, x):
+def state(name, x, r=1):
     if name == 'walltemp':
         return [P / (RG * (LINT_T0 + WALLT_G * x[1])), 0.0, 0.0, 0.0, P]
     if name == 'walltempp':
@@ -391,8 +413,26 @@ def state(name, x):
         r = 8314.46261815324 * sum(v / float(w) for v, (_, w) in zip(y, sp))
         rho = P / (r * (REACT_T[0] + REACT_T[1] * bump_f('bump', x)))
         return [v * rho for v in y] + [0.0, 0.0, 0.0, P]
+    if name == 'trace':
+        c, L, ax = a20_owner(r)
+        s = x[0] - (c[0] - 0.5 * L[0] * ax[0][0] - 1.0 / (12 * r))
+        y = TRACE_Y if s < 0.0 else TRACE_Y * math.exp(-s / (0.3 / (12 * r)))
+        sp = [0.0] * TRACE_SPECIES
+        sp[3], sp[5], sp[8] = RHO * y, 0.767 * RHO, 0.233 * RHO
+        return sp + state('linvel', x)[1:4] + [P * (1.0 + 0.02 * (x[0] + x[1] + x[2]))]
+    if name == 'tc':
+        # the plane x = (the centre of H's lower x face) - h_G, oblique to every face of H
+        c, L, ax = a20_owner(r)
+        s = x[0] - (c[0] - 0.5 * L[0] * ax[0][0] - 1.0 / (12 * r))
+        nut = TC_NUT if s < 0.0 else TC_NUT * math.exp(-s / (0.3 / (12 * r)))
+        return [RHO, 0.0, 0.0, 0.0, P, RHO * nut]
+    if name == 'rp':
+        # the plane x = (the centre of H's lower x face) - h_G, oblique to every face of H
+        c, L, ax = a20_owner(r)
+        s = x[0] - (c[0] - 0.5 * L[0] * ax[0][0] - 1.0 / (12 * r))
+        return [12.0, 0.0, 0.0, 0.0, 1.0e6] if s < 0.0 else [1.2, 0.0, 0.0, 0.0, 1.0e4]
     if name.endswith('+nut'):
-        s = state(name[:-4], x)
+        s = state(name[:-4], x, r)
         f = bump_f(name[:-4], x) if name[:-4] in ('bump', 'bumpw') else 0.0
         return s + [s[0] * NUT0 * (1.0 + 20.0 * f)]
     if name == 'linnut':
@@ -713,7 +753,7 @@ def case(name, r, faces, sname, cdir):
                     elif b == Gb and cls.get(key, 0) != 2:
                         if not grp.get(key, 0) or min(members[grp[key]], key=lambda m: (m[0], m[3], m[2], m[1])) == key:
                             gpos[key] = x[0]
-                    s = state(sname, xc[key] if own and b == Gb and grp.get(key, 0) else x)
+                    s = state(sname, xc[key] if own and b == Gb and grp.get(key, 0) else x, r)
                     for q in range(nv):
                         vals[q].append(s[q])
                     rows.append('%d %d %d %d %s|%.17e %.17e %.17e %.17e %.17e %.17e\n'

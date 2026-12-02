@@ -60,6 +60,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of the donors' stencils; `convex` keeps the mean of the donors' values. A linear contact is then exact in the cut and
   grouped cells and in the owner's first layers too, away from the cut block's outer faces (`Cut.LinearContact`), and so
   are the viscous, temperature and Spalart-Allmaras closures (`Cut.FreeStream`).
+- Cut-overlap pieces: the owner's state at each piece keeps the partial densities, the pressure and the turbulence
+  variables of a one- or two-equation model at least half the cell's value (each by a factor of its own on its limited
+  slope, the velocity untouched; the partial densities and those turbulence variables also within twice it); the limited
+  slopes alone reconstructed a negative pressure there when a jump of pressure ratio 100 met the cut, and the run
+  stopped, and a negative `nu~` at the steep foot of a front of it; a steep trace species scales its own slope only
+  (`Cut.Positivity`). A variable that falls by less than half the cell's value toward every piece is not touched; a
+  species born from zero (the radicals of a finite-rate mechanism) can be.
 
 ### Changed
 
