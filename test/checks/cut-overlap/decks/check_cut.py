@@ -11,16 +11,17 @@ usage: check_cut.py <mode> <case>... [options]
                            With -t (a plane one cell thick, h the side in the plane) in units of V / h, the area of a
                            face across the plane, bound <bound>.
   contact [-b <band>] <case>...   one residual of a linear density carried by a uniform flow at uniform pressure:
-                           |d rho/dt + u . grad rho| / |u . grad rho| per region, over the cells two or more from the
-                           outer faces of G (closer, a stencil holds a ghost cell of an outer face, whose linear
-                           extrapolation of T and p is not linear in rho, or the face's flux of the cell). Exact
-                           part (G regular, G band, H inner) bound 6e-11; band part (G cut, G grouped, H layers 1-2)
-                           bound 0.25: the fills of the 105 ghosts are convex blends, first order where a donor is
-                           dropped.
+                           |d rho/dt + u . grad rho| / (|u| |grad rho|) per region (the unit of every contact leg: u .
+                           grad rho vanishes as the flow turns normal to the gradient, the error of a fill does not),
+                           over the cells two or more from the outer faces of G (closer, a stencil holds a ghost cell
+                           of an outer face, whose linear extrapolation of T and p is not linear in rho, or the face's
+                           flux of the cell). Exact part (G regular, G band, H inner) bound 6e-11; band part (G cut,
+                           G grouped, H layers 1-2) bound <band> (default 0.25): the fills of the 105 ghosts are
+                           convex blends, first order where a donor is dropped.
   contact106 <bound> <case>...   the contact of contact-x on B, whose cut block has 106 faces: per region over every
                            cell, the outer faces of the cut block included (the band next to its 106 face lies on
                            them), but only the regions of the cut: G band and H layer 2 at most 6e-11; G cut, G grouped
-                           and H layer 1 at most <bound> (0.25 with the fills ATLAS writes; with the exact fills of
+                           and H layer 1 at most <bound> (0.22 with the fills ATLAS writes; with the exact fills of
                            the state contact-x-exact, 6e-11). G regular and H inner are printed, not gated: next to the
                            faces x = 0 of the owner and x = 1 of the cut block, normal to the flow, the regular
                            scheme's one-sided stencils are not exact for a linear field.
@@ -70,12 +71,11 @@ usage: check_cut.py <mode> <case>... [options]
                            Printed too: the ratio farthest from 1, over the cut cells and the members of groups, of
                            the distances from the wall of the cell's centre (the mean of its nodes) and of the point
                            where its state stands: a wall gradient over the first distance misses by that ratio less 1.
-  species <case>...        one residual of contact2 (two species of different molar masses, each partial density
-                           linear, their fractions varying; uniform flow and pressure): the rate of each species from
-                           the field after the step, (rho_s - rho_s at the start) / dt (diagnostic.tec holds their sum),
-                           against -u . grad rho_s, the error over |u| |grad rho_s| (the second species' gradient is
-                           nearly normal to the flow: |u . grad rho_s| would magnify its error seven times); the parts
-                           and bounds of contact.
+  species [-b <band>] <case>...   one residual of contact2 (two species of different molar masses, each partial
+                           density linear, their fractions varying; uniform flow and pressure): the rate of each
+                           species from the field after the step, (rho_s - rho_s at the start) / dt (diagnostic.tec
+                           holds their sum), against -u . grad rho_s, the error over |u| |grad rho_s| (the unit of
+                           contact); the parts and bounds of contact.
   same <tol> <case> <reference case>   two converged steady runs of the same flow: per region the largest difference of
                            rho, u, v, w, p over the reference's largest rho, largest |u| and largest dynamic pressure
                            rho |u|^2 / 2 (p), retired cells left out, bound <tol>.
@@ -174,6 +174,9 @@ RU, W, CP = 8314.46261815324, 28.970418, 1004.5     # test/common/Air (constant 
 RG = RU / W
 GAMMA = CP / (CP - RG)
 EXACT = {'contact': -(60.0 * 1.1 + 30.0 * (-0.7) + 15.0 * 0.5), 'contact-x': -(60.0 * 1.1)}
+# |u| |grad rho| of the two states (make_deck.py): the unit of the error of the contact legs
+NORM = {'contact': math.sqrt(60.0 ** 2 + 30.0 ** 2 + 15.0 ** 2) * math.sqrt(1.1 ** 2 + 0.7 ** 2 + 0.5 ** 2),
+        'contact-x': 60.0 * 1.1}
 fails = 0
 
 
@@ -294,7 +297,7 @@ def one_residual(folder, contact, thin=False):
             if contact:
                 if n != rn:
                     continue
-                e = abs(rate - EXACT[state]) / abs(EXACT[state])
+                e = abs(rate - EXACT[state]) / NORM[state]
             else:
                 q = 'mass' if n == rn else ('energy' if n.lower() in ('rhoe', 'rho_e', 'e') else 'mom')
                 area = geo[kk]['vu'] / geo[kk]['h'] if thin else geo[kk]['h'] ** 2
@@ -717,7 +720,7 @@ def wall(tol, kind, folder, shown=False):
               % (name, ratio[0], ratio[1]))
 
 
-def species(folders):
+def species(folders, band=0.25):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
     for folder in folders:
@@ -745,7 +748,7 @@ def species(folders):
                     part['exact'].append((e, kk, r))
                 elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
                     part['band'].append((e, kk, r))
-            for p, bound in (('exact', 6e-11), ('band', 0.25)):
+            for p, bound in (('exact', 6e-11), ('band', band)):
                 e, kk, r = max(part[p])
                 verdict(e <= bound, '%s: species %d, %s part max %.2e (%s, %s) (bound %g)'
                         % (name, s + 1, p, e, r, kk, bound))
@@ -1220,7 +1223,10 @@ if __name__ == '__main__':
     elif mode == 'wallheat':
         wallheat(float(a[1]), region_bounds(float(a[2]), a[3].split(',')), a[4])
     elif mode == 'species':
-        species(a[1:])
+        if a[1] == '-b':
+            species(a[3:], float(a[2]))
+        else:
+            species(a[1:])
     elif mode == 'wall':
         if a[1] == '-s':
             wall(float(a[2]), a[3], a[4], True)
