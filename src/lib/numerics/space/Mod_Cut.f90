@@ -835,7 +835,8 @@ contains
   !> One state per group (an initial state or a restart from another mesh may differ in the two members): members
   !> whose states differ take the mean of their conserved variables weighted by their open volumes (the rows beyond the
   !> pressure, rho times a turbulence or soot variable, are conserved variables already); members with equal states are
-  !> left as they are, bit for bit
+  !> left as they are, bit for bit. Conserved variables, where the fills take primitive ones: the merge replaces the
+  !> contents of two cells and keeps their mass, momentum and energy, while a fill interpolates a state and holds none
   subroutine Consolidate_Groups ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: nprim, np, nsc
