@@ -36,6 +36,28 @@
 #  at most 4e-15 (about 10 times the largest measured, 4.1e-16, gfortran 12
 #  TESTING; a merge of rho nu~ as a mass fraction, weighted by the members'
 #  masses: 6.3e-4).
+#  The walls with viscous terms: B, the bump at rest, Navier-Stokes (viscosity
+#  10 Pa s), ten RK3 steps, every outer face slip (300), adiabatic (301) or at
+#  the rest temperature (302): mass and energy at most 4.5e-14 (1.8e-15 and
+#  1.2e-16, 1.5e-15 and 0 measured), the mass alone with 302 (5.5e-16), whose
+#  wall gives or takes heat.
+#  The reacting gas of test/1D/Fer14 (H2, O2, Ar and the radicals of its 18
+#  reactions; make_deck.py react: 900 K, 1800 K at the centre of the bump, at
+#  rest at 1e5 Pa), A20 at level 1 in the periodic cube, the Euler equations,
+#  five RK3 steps; finite-rate chemistry (H-radau5) and equilibrium. Exact: the
+#  total of Ar, the element of one species that no reaction touches, at most
+#  1e-14 (1.1e-15, 3.8e-16 measured: the transport through the cut while the
+#  gas reacts); the members of every group one state through the chemistry.
+#  Not exact: the chemistry step itself moves the mass and the elements H and O,
+#  on the cube alone without a cut too (finite-rate 4.1e-6, 1.9e-5, 3.8e-5; with
+#  ode tolerances 1e-12 still 5.7e-9 to 5.3e-8: its Jacobian is of finite
+#  differences, the mechanism has no analytical one): MEASURED bounds about 3
+#  times the pair's figures, finite-rate 3e-6 (mass) and 3e-5 (H, O) (8.96e-7,
+#  4.18e-6, 8.32e-6 measured; 12 % of the hydrogen burnt), equilibrium 1e-10
+#  and 1e-9 (2.70e-11, 4.80e-11, 2.61e-10; the departure threshold of the
+#  equilibrium step, 1e-2, and its solver's tolerance). Chemistry_Newstate and
+#  Chemistry_Equilibrium leave the retired cells alone; Fill_Retired writes them
+#  again before any flux or output reads them, so no leg sees that.
 #===============================================================================
 set -uo pipefail
 
@@ -87,13 +109,38 @@ for r in 1 2; do
   mkcase $d A20 $r periodic bump+nut-own res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
     sares+=($d) || fail=1
 done
+# the walls with viscous terms: slip (300), adiabatic (301), at the rest temperature (302: the mass only)
+wsteps=()
+for w in 300 301 302; do
+  d=OUTPUT/B-r1-ns-$w
+  mkcase $d B 1 symmetry bump rk3:10 "Y:equations = navier-stokes" && \
+    { [[ $w == 300 ]] || python3 -B "$DECKS/make_deck.py" walls $d $w all T0 > /dev/null; } && runcase $d 1 && \
+    wsteps+=($d) || fail=1
+done
 unset TRANSPORT
+
+# the reacting gas of test/1D/Fer14 (Euler), finite-rate (the stiff integrator of the step, H-radau5) and equilibrium
+chem=()
+for m in finite-rate equilibrium; do
+  d=OUTPUT/A20-r1-react-$m
+  mkcase $d A20 1 periodic react rk3:5 "Y:chemistry = $m" && python3 -B "$DECKS/make_deck.py" fer14 $d && \
+    runcase $d 1 && chem+=($d) || fail=1
+done
 
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${steps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 "${one[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -m 3e-15 "${psteps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 -m 6e-15 "${pone[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" merge 4e-15 "${sares[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${wsteps[@]:0:2}" || fail=1
+for d in "${chem[@]}"; do
+  if [[ $d == *finite-rate ]]; then
+    python3 -B "$DECKS/check_cut.py" chemistry 3e-6 3e-5 1e-14 $d || fail=1
+  else
+    python3 -B "$DECKS/check_cut.py" chemistry 1e-10 1e-9 1e-14 $d || fail=1
+  fi
+done
+python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -n "${wsteps[@]:2}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutConservation: all checks passed"
 else
