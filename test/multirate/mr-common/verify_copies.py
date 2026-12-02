@@ -422,12 +422,21 @@ def Tags(src, mr):
 def SA_Cut_Copy(src):
     """SA_Source_Cut against the body of the cell loop of SA_Source_Blk (Lib_Spalart.f90): the original without the if
     that takes the velocity gradient and without the statements of the nu~ and density gradients, the copy from its
-    first statement of the cell (call Co_rotot_Rtot) on"""
+    first statement of the cell (call Co_rotot_Rtot) on. What is left out must be those gradients only: the if of 8
+    statements (if, its two branches assigning Gradvel, else, end if) and 8 statements assigning Gradnit or Gradrho"""
     path = os.path.join(src, 'lib', 'physics', 'turbulence', 'Lib_Spalart.f90')
     o = loop_body(path, 'SA_Source_Blk')
     a = o.index('Gradvel = gradv(i,j,k) % c') - 1
     b = next(n for n in range(a, len(o)) if o[n] in ('end if', 'endif'))
-    o = [x for x in o[:a] + o[b + 1:] if not re.match(r'(Gradnit|Gradrho)(\(\d\))? = ', x)]
+    grad = r'(Gradnit|Gradrho)(\(\d\))? = '
+    vel = [x for x in o[a:b + 1] if x not in ('else', 'end if', 'endif') and not x.startswith('if ')]
+    rest = o[:a] + o[b + 1:]
+    nug = [x for x in rest if re.match(grad, x)]
+    left = (b + 1 - a == 8 and all(re.match(r'Gradvel(\(:,\d\))? = ', x) for x in vel) and len(nug) == 8)
+    print('  SA_Source_Cut: left out of the original: the if of the velocity gradient, %d statements (8 expected, '
+          'Gradvel only: %s), %d statements of the nu~ and density gradients (8 expected)'
+          % (b + 1 - a, all(re.match(r'Gradvel(\(:,\d\))? = ', x) for x in vel), len(nug)))
+    o = [x for x in rest if not re.match(grad, x)]
     c = loop_body(path, 'SA_Source_Cut')
     c = c[next(n for n, x in enumerate(c) if x.startswith('call Co_rotot_Rtot')):]
     same = o == c and len(c) > 0
@@ -435,7 +444,7 @@ def SA_Cut_Copy(src):
           % (len(c), 'identical' if same else 'DIFFERENT'))
     if not same:
         first_difference(o, c)
-    return same
+    return same and left
 
 
 if __name__ == '__main__':
