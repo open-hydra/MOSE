@@ -28,7 +28,14 @@
 #  9.0e-16 and 1.9e-15, gfortran 12 TESTING). The viscous momentum of the
 #  pieces left out on the owner's side: 5.6e-5 or more. With the turbulence
 #  model on (Spalart-Allmaras, nu~ = 50 (1 + 20 f) m2/s on the bump f: the
-#  eddy viscosity 2.3 to 36 times the laminar one), the same cases and checks.
+#  eddy viscosity 2.3 to 36 times the laminar one), the same cases and checks;
+#  and one residual of the same state with the members of each group at their
+#  own positions (make_deck.py's -own: densities and rho nu~ differ), whose
+#  merge at set-up keeps, per group, the totals of mass and rho nu~ over the
+#  open volumes: the field less the step's increment against INPUT/ic.tec,
+#  at most 4e-15 (about 10 times the largest measured, 4.1e-16, gfortran 12
+#  TESTING; a merge of rho nu~ as a mass fraction, weighted by the members'
+#  masses: 6.3e-4).
 #===============================================================================
 set -uo pipefail
 
@@ -55,6 +62,7 @@ steps=()
 one=()
 psteps=()
 pone=()
+sares=()
 for c in A20:1:bump A20:2:bump Aeq0:1:bump A0e1e-6:1:bump D:1:bumpw B:1:bump; do
   deck=${c%%:*}; rest=${c#*:}; r=${rest%%:*}; st=${rest#*:}
   d=OUTPUT/$deck-r$r-steps
@@ -75,6 +83,9 @@ for r in 1 2; do
   d=OUTPUT/A20-r$r-sa-residual
   mkcase $d A20 $r periodic bump+nut res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
     pone+=($d) || fail=1
+  d=OUTPUT/A20-r$r-sa-own
+  mkcase $d A20 $r periodic bump+nut-own res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
+    sares+=($d) || fail=1
 done
 unset TRANSPORT
 
@@ -82,6 +93,7 @@ python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${steps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 "${one[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -m 3e-15 "${psteps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 -m 6e-15 "${pone[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" merge 4e-15 "${sares[@]}" || fail=1
 if [[ $fail -eq 0 ]]; then
   echo "CutConservation: all checks passed"
 else

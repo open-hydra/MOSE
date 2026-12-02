@@ -53,7 +53,9 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
-  the regular scheme along the index line, 2 x1 - x2 and 3 x1 - 2 x2 from the owner's cells 1 and 2
+  the regular scheme along the index line, 2 x1 - x2 and 3 x1 - 2 x2 from the owner's cells 1 and 2;
+  a state name ending in -own: the members of each group take the state at their own positions (their open
+  centroids) instead of the group's, so that they differ (the set-up's merge of the group then acts)
 Standard library only.
 """
 import math
@@ -468,6 +470,9 @@ def transport_linear(path):
 
 
 def case(name, r, faces, sname, cdir):
+    own = sname.endswith('-own')
+    if own:
+        sname = sname[:-len('-own')]
     exact = sname.endswith('-exact')
     if exact:
         sname = sname[:-len('-exact')]
@@ -540,7 +545,7 @@ def case(name, r, faces, sname, cdir):
                     elif b == Gb and cls.get(key, 0) != 2:
                         if not grp.get(key, 0) or min(members[grp[key]], key=lambda m: (m[0], m[3], m[2], m[1])) == key:
                             gpos[key] = x[0]
-                    s = state(sname, x)
+                    s = state(sname, xc[key] if own and b == Gb and grp.get(key, 0) else x)
                     for q in range(nv):
                         vals[q].append(s[q])
                     rows.append('%d %d %d %d %s|%.17e %.17e %.17e %.17e %.17e %.17e\n'

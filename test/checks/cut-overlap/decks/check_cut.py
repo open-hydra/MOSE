@@ -35,6 +35,12 @@ usage: check_cut.py <mode> <case>... [options]
   drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
+  merge <tol> <case>...    one residual (a steady forward-Euler step) from a state whose two members of a group differ:
+                           the state after the set-up is the field less the step's increment (diagnostic.tec holds
+                           -R dt / V_upd), each group's members one state; per group, the change of the total over
+                           its members' open volumes against INPUT/ic.tec of the mass and of every row beyond the
+                           pressure (rho times the turbulence variable), over the sum of their magnitudes: bound
+                           <tol> (the set-up's merge takes the volume-weighted mean of the conserved variables).
   rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
                            <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
   viscous <exact> <band> [-e <exact> <fill> <fill regions>] <ns case> <euler case> [<ns case> <euler case>...]
@@ -430,6 +436,41 @@ def drift_vs(factor, one, folder):
         drift(factor * d1, [folder])
 
 
+def merge(tol, folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+        fi, n1, fin = finite_field(folder)
+        dg, nd = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+        i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+        grp = {}
+        for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+            t = L[n].split()
+            if int(t[5]) != 0:
+                grp.setdefault(int(t[5]), []).append(tuple(int(v) for v in t[:4]))
+        r0, r1 = rho_name(n0), rho_name(n1)
+        extra = [v for v in n0[n0.index('p') + 1:]]
+        rows = [('mass', r0, r1, nd[0])] + [(v, v, v, v) for v in extra]
+        for q, a0, a1, ad in rows:
+            worst, at, moved = 0.0, None, 0
+            for g, mem in grp.items():
+                before = sum(ic[c][a0] * geo[c]['vo'] for c in mem)
+                after = sum((fi[c][a1] - dg[c][ad]) * geo[c]['vo'] for c in mem)
+                scale = sum(abs(ic[c][a0]) * geo[c]['vo'] for c in mem)
+                moved += any(ic[c][a0] != ic[mem[0]][a0] for c in mem)
+                e = abs(after - before) / scale if scale > 0.0 else 0.0
+                if e >= worst:
+                    worst, at = e, g
+            verdict(worst <= tol, '%s: %s, the total over the members of each group before and after the set-up: '
+                    'largest change %.2e at group %s, %d groups of %d with members that differ (bound %g)'
+                    % (name, q, worst, at, moved, len(grp), tol))
+
+
 def finite(folders):
     for folder in folders:
         verdict(finite_field(folder)[2], '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
@@ -753,6 +794,8 @@ if __name__ == '__main__':
         drift_vs(float(a[1]), a[2], a[3])
     elif mode == 'finite':
         finite(a[1:])
+    elif mode == 'merge':
+        merge(float(a[1]), a[2:])
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))
