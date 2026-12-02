@@ -67,8 +67,11 @@ the retired cells, which carry no flux. With viscous terms a cell beside a least
 itself) converts its gradients of the temperature, the species and the turbulence variables with the metric of the
 velocity for the flux of their common face: under `diffusive-metric = stencil` (the default) those metrics differ only
 where the cell's central differences read the ghost cell of a wall, and the difference reaches the flux only through
-the components tangential to the line between the two cells, on a face not orthogonal to it. No test covers a cut next
-to a wall.
+the components tangential to the line between the two cells, on a face not orthogonal to it. A cut next to the walls
+`300` to `302` holds the free stream at rest and conserves mass over its steps, and energy except where a wall holds a
+fixed temperature. The heat flux of a wall `302` on a cut cell takes the distance of the whole cell's centre from the wall, while
+the state of the cell stands at the centroid of its open part: it is off by the ratio of the two distances (4 % on a
+cut cell of the test deck). The wall distance of Spalart-Allmaras on a cut cell is that of the whole cell's centre too.
 
 This version runs a cut-overlap mesh with the Euler equations, laminar Navier-Stokes or the Spalart-Allmaras model in
 its plain form (`turbulence = SA`), one grid level and one MPI process (OpenMP threads are fine), without `102` records
