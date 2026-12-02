@@ -48,6 +48,16 @@
 #  linear) at the position it stands for and fills once: every ghost cell of
 #  both layers of every 105 face holds, over the sum of its donors' weights,
 #  the field at its position, per row within 1e-12 of its gradient times 1 m.
+#  The blend of the donors: on A20 at level 1 with two species of different
+#  molar masses (make_deck.py gas: A of the molar mass of air, B of 44), the
+#  argument composition sets a uniform velocity and pressure and a composition
+#  curved in space, on which the donors of a ghost cell disagree, and fills
+#  once: every ghost cell of both layers of every 105 face holds, over the sum
+#  of its donors' weights, that velocity and pressure within 1e-12 (a blend of
+#  the donors' conserved variables puts the pressure off by the spread of their
+#  internal energies). Again with the convex fill (cut-overlap-fill = convex:
+#  the mean of the donors' values), which holds them too. Euler: no transport
+#  table (the one of the viscous cases names air only).
 #===============================================================================
 set -uo pipefail
 
@@ -105,4 +115,24 @@ if mkcase $d A20 1 extrapolation linnut res "Y:equations = navier-stokes;Y:turbu
 else
   status=1
 fi
+
+for fill in linear convex; do
+  t=A20-composition
+  [[ $fill == convex ]] && t=$t-convex
+  d=OUTPUT/$t
+  if ( unset TRANSPORT; mkcase $d A20 1 extrapolation contact2 res "cut-overlap-fill = $fill" ) && \
+    python3 -B "$DECKS/make_deck.py" gas $d A:28.970418 B:44.0; then
+    ( cd $d && OMP_NUM_THREADS=1 "$BIN" composition > fill.log 2>&1 ) || status=1
+    grep -a -E '^ +(uniform velocity|largest)' $d/fill.log | sed "s/^/  $t:/"
+    if grep -a -q '^CutFill: all checks passed' $d/fill.log; then
+      echo "  [ok  ] $t: the 105 ghost cells hold the velocity and the pressure"
+    else
+      echo "  [FAIL] $t: see $d/fill.log"
+      grep -a -m3 -E 'ERROR|STOP|forrtl' $d/fill.log | sed 's/^ */        /'
+      status=1
+    fi
+  else
+    status=1
+  fi
+done
 exit $status
