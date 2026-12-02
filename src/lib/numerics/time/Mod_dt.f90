@@ -26,7 +26,7 @@ contains
     ! Local
     integer  :: i, j, k, b
     integer  :: ncut, ecut                  ! cut-overlap mesh: a cell of the step of the cut, its entry in band
-    integer  :: mcut(3,2), mm               ! its members
+    integer  :: mm                          ! its members
     integer  :: ci, cj, ck                  ! a member
     logical  :: cut_dt                      ! a block of a cut-overlap mesh
     real(R8) :: rate_vc                     ! its viscous rate of the open geometry (Cut_Cell_dt)
@@ -98,19 +98,19 @@ contains
       ! members, and the largest of their wedge terms and stiffness bounds (compute on each member, its own metric)
       if ( cut_dt ) then
         if ( allocated ( domain % cut % blk(b) % dtc ) ) then
-          !$omp do private ( ncut, ecut, mcut, dtcell, mm, ci, cj, ck, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er ), &
+          ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+          !$omp do private ( ncut, ecut, dtcell, mm, ci, cj, ck, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er ), &
           !$omp& private ( dtmember ) reduction ( min : dtglobal )
           do ncut = 1, size(domain % cut % blk(b) % dtc)
             ecut = domain % cut % blk(b) % dtc(ncut)
-            mcut = domain % cut % blk(b) % band(ecut) % m
             if ( model > 0 ) then
               dtcell = Cut_Cell_dt ( domain, b, ecut, cfl, rate_vc )
               diff_c = 0d0
               stiff_c = 0d0
               do mm = 1, domain % cut % blk(b) % band(ecut) % nm
-                ci = mcut(1,mm)
-                cj = mcut(2,mm)
-                ck = mcut(3,mm)
+                ci = domain % cut % blk(b) % band(ecut) % m(1,mm)
+                cj = domain % cut % blk(b) % band(ecut) % m(2,mm)
+                ck = domain % cut % blk(b) % band(ecut) % m(3,mm)
                 dstiff = 0d0
                 if ( explicit_sources ) dstiff = RANS_Stiffness_Bound ( domain%blk(b)%P(nt:nt+nRANS-1,ci,cj,ck), &
                                                                         sum ( domain%blk(b)%P(1:nsc,ci,cj,ck) ), &
@@ -138,8 +138,12 @@ contains
               dtcell = Cut_Cell_dt ( domain, b, ecut, cfl )
             end if
             if ( domain%iter < rampa_iter ) dtcell = dtcell * domain%iter / rampa_iter
-            domain % blk(b) % dtlocal(mcut(1,1), mcut(2,1), mcut(3,1)) = dtcell
-            if ( domain % cut % blk(b) % band(ecut) % nm == 2 ) domain % blk(b) % dtlocal(mcut(1,2), mcut(2,2), mcut(3,2)) = dtcell
+            do mm = 1, domain % cut % blk(b) % band(ecut) % nm
+              ci = domain % cut % blk(b) % band(ecut) % m(1,mm)
+              cj = domain % cut % blk(b) % band(ecut) % m(2,mm)
+              ck = domain % cut % blk(b) % band(ecut) % m(3,mm)
+              domain % blk(b) % dtlocal(ci, cj, ck) = dtcell
+            end do
             dtglobal = min ( dtcell, dtglobal )
           enddo
         end if

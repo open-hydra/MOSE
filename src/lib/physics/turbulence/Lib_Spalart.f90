@@ -259,31 +259,41 @@ contains
   end subroutine SA_Source_Blk
 
 
-  !> The place of the cell (i, j, k) of the block of cut among its least-squares cells: s = [1, entry, member] in band (a
-  !> cell of the cut block next to the cut; the two cells of a group share the entry, members 1 and 2), [2, entry, 1] in
-  !> own (a cell of the owner that holds pieces), 0 for any other cell. A cell in both takes its band entry.
-  pure function SA_Cut_Slot ( cut, i, j, k ) result ( s )
+  !> The place of the cell (i, j, k) of the block of cut among its least-squares cells: (sw, se, sm) = (1, entry, member)
+  !> in band (a cell of the cut block next to the cut; the two cells of a group share the entry, members 1 and 2),
+  !> (2, entry, 1) in own (a cell of the owner that holds pieces), sw = 0 for any other cell. A cell in both takes its
+  !> band entry.
+  pure subroutine SA_Cut_Slot ( cut, i, j, k, sw, se, sm )
     use MOSE_Advanced_Types_m, only: MOSE_cut_block_type
     implicit none
     type(MOSE_cut_block_type), intent(in) :: cut
-    integer, intent(in) :: i, j, k
-    integer :: s(3)
+    integer, intent(in)  :: i, j, k
+    integer, intent(out) :: sw, se, sm
 
-    s = 0
+    sw = 0
+    se = 0
+    sm = 0
     if ( allocated ( cut % band_at ) ) then
       if ( cut % band_at(i,j,k) > 0 ) then
-        s = [ 1, cut % band_at(i,j,k), 1 ]
-        if ( cut % band(s(2)) % nm == 2 ) then
-          if ( all ( cut % band(s(2)) % m(:,2) == [ i, j, k ] ) ) s(3) = 2
+        sw = 1
+        se = cut % band_at(i,j,k)
+        sm = 1
+        if ( cut % band(se) % nm == 2 ) then
+          if ( cut % band(se) % m(1,2) == i .and. cut % band(se) % m(2,2) == j .and. cut % band(se) % m(3,2) == k ) &
+            sm = 2
         end if
         return
       end if
     end if
     if ( allocated ( cut % own_at ) ) then
-      if ( cut % own_at(i,j,k) > 0 ) s = [ 2, cut % own_at(i,j,k), 1 ]
+      if ( cut % own_at(i,j,k) > 0 ) then
+        sw = 2
+        se = cut % own_at(i,j,k)
+        sm = 1
+      end if
     end if
 
-  end function SA_Cut_Slot
+  end subroutine SA_Cut_Slot
 
 
   !> A cut-overlap mesh: the first turbulence row of the residual of the least-squares cells of the block (SA_Cut_Slot)
@@ -296,15 +306,16 @@ contains
     real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(in) :: Res
     type(MOSE_cut_block_type), intent(inout) :: cut
     ! Local
-    integer :: i, j, k, s(3)
+    integer :: i, j, k, sw, se, sm
 
-    !$omp do collapse (3) private ( s, i, j, k )
+    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    !$omp do collapse (3) private ( sw, se, sm, i, j, k )
     do k = 1, n(3)
     do j = 1, n(2)
     do i = 1, n(1)
-      s = SA_Cut_Slot ( cut, i, j, k )
-      if ( s(1) == 1 ) cut % band(s(2)) % rt(s(3)) = Res(nt,i,j,k)
-      if ( s(1) == 2 ) cut % own(s(2)) % rt(s(3)) = Res(nt,i,j,k)
+      call SA_Cut_Slot ( cut, i, j, k, sw, se, sm )
+      if ( sw == 1 ) cut % band(se) % rt(sm) = Res(nt,i,j,k)
+      if ( sw == 2 ) cut % own(se) % rt(sm) = Res(nt,i,j,k)
     enddo ; enddo ; enddo
 
   end subroutine SA_Cut_Save
@@ -336,31 +347,31 @@ contains
     real(R8), dimension(n(1), n(2), n(3)), intent(in) :: dt
     type(MOSE_cut_block_type), intent(in) :: cut
     ! Local
-    integer :: i, j, k, s(3)
+    integer :: i, j, k, sw, se, sm
     real(R8) :: rho, Rgas, nit, mil, Gradvel(3,3), Gradnit(3), omega(3), Om, abs_Eij, Wij(3,3)
     real(R8) :: Eij(3,3), chi, Stilde, Sbar, fw, Gradnit2, r_Fun, g_Fun, fr1, D2, rtilde
     real(R8) :: Production, Diffusion, Destruction, Source, fnu, d, fv2_, Gradrho(3)
 
     !$omp do collapse (3) private ( rho, Rgas, nit, mil, Gradvel, Gradnit, omega, Om, abs_Eij, Wij, Gradrho ), &
     !$omp private ( Eij, chi, Stilde, Sbar, fw, Gradnit2, r_Fun, g_Fun, fr1, D2, rtilde ), &
-    !$omp private ( Production, Diffusion, Destruction, Source, fnu, d, fv2_, s, i, j, k)
+    !$omp private ( Production, Diffusion, Destruction, Source, fnu, d, fv2_, sw, se, sm, i, j, k)
 
     do k = 1, n(3)
     do j = 1, n(2)
     do i = 1, n(1)
 
-      s = SA_Cut_Slot ( cut, i, j, k )
-      if ( s(1) == 0 ) cycle
-      if ( s(1) == 1 ) then
-        Res(nt,i,j,k) = cut % band(s(2)) % rt(s(3))
-        Gradvel = cut % band(s(2)) % gv(nu:nw,:)
-        Gradnit = cut % band(s(2)) % gv(nt,:)
-        Gradrho = cut % band(s(2)) % gr
+      call SA_Cut_Slot ( cut, i, j, k, sw, se, sm )
+      if ( sw == 0 ) cycle
+      if ( sw == 1 ) then
+        Res(nt,i,j,k) = cut % band(se) % rt(sm)
+        Gradvel = cut % band(se) % gv(nu:nw,:)
+        Gradnit = cut % band(se) % gv(nt,:)
+        Gradrho = cut % band(se) % gr
       else
-        Res(nt,i,j,k) = cut % own(s(2)) % rt(s(3))
-        Gradvel = cut % own(s(2)) % gv(nu:nw,:)
-        Gradnit = cut % own(s(2)) % gv(nt,:)
-        Gradrho = cut % own(s(2)) % gr
+        Res(nt,i,j,k) = cut % own(se) % rt(sm)
+        Gradvel = cut % own(se) % gv(nu:nw,:)
+        Gradnit = cut % own(se) % gv(nt,:)
+        Gradrho = cut % own(se) % gr
       end if
 
       call Co_rotot_Rtot ( Prim(1:nsc,i,j,k), rho, Rgas )
