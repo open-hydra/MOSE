@@ -61,13 +61,15 @@ usage: check_cut.py <mode> <case>... [options]
                            heat) of |rate| V_upd / (k G h^2). Bound <fill> in the regions of the list <fill regions>
                            (an item may carry its own bound), <exact> in every other. Printed: the cut cell in no group
                            whose wall face is the least open, its rate V against k G A_y (A_y its open wall area).
-  wall [-s] <tol> heat|stress <case>   one residual at cfl 1e-13 (the walls of the state as it starts) of walltemp
-                           (heat) or wallvel (stress) with Navier-Stokes, the wall y = 0 (302 at LINT_T0, or 301), the
-                           other outer faces symmetry: from OUTPUT/wall.tec, on every face y = 0 of a cell that is not
-                           retired, the heat flux into the gas against its closed form -k G (k of the case's table at
-                           LINT_T0, G = WALLT_G), or the traction of the gas on the wall against (mu G, 0, 0) (mu at
-                           LINT_T0, G = WALLV_G), the miss over k G or mu G; per class of the cell (whole, cut,
-                           grouped: a member of a group), bound <tol>; with -s the whole cells are printed, not gated.
+  wall [-s] <tol> heat|stress|tw <case>   one residual at cfl 1e-13 (the walls of the state as it starts) of walltemp
+                           (heat), walltempp (tw) or wallvel (stress) with Navier-Stokes, the wall y = 0 (302 at
+                           LINT_T0, or 301; tw: 301 heating the gas by -k G), the other outer faces symmetry: from
+                           OUTPUT/wall.tec, on every face y = 0 of a cell that is not retired, the heat flux into the
+                           gas against its closed form -k G (k of the case's table at LINT_T0, G = WALLT_G), the
+                           traction of the gas on the wall against (mu G, 0, 0) (mu at LINT_T0, G = WALLV_G), or the
+                           wall temperature that 301 estimates against LINT_T0 (exact with the conductivity of the table
+                           constant), the miss over k G, mu G or G h; per class of the cell (whole, cut, grouped: a
+                           member of a group), bound <tol>; with -s the whole cells are printed, not gated.
                            Printed too: the ratio farthest from 1, over the cut cells and the members of groups, of
                            the distances from the wall of the cell's centre (the mean of its nodes) and of the point
                            where its state stands: a wall gradient over the first distance misses by that ratio less 1.
@@ -683,6 +685,8 @@ def wall(tol, kind, folder, shown=False):
     T0 = make_deck.LINT_T0
     if kind == 'heat':
         scale = k_of(folder, T0) * make_deck.WALLT_G
+    elif kind == 'tw':
+        scale = make_deck.WALLT_G
     else:
         scale = mu_of(folder, T0) * make_deck.WALLV_G
     cen = centres(os.path.join(folder, 'INPUT', 'ic.tec'))
@@ -700,11 +704,13 @@ def wall(tol, kind, folder, shown=False):
                 ratio = (q, (b, i, j, k))
         if kind == 'heat':
             e = abs(v['qw'] + scale) / scale
+        elif kind == 'tw':
+            e = abs(v['Tw'] - T0) / (scale * geo[(b, i, j, k)]['h'])
         else:
             e = math.sqrt((v['tauX'] - scale) ** 2 + v['tauY'] ** 2 + v['tauZ'] ** 2) / scale
         if key not in worst or e > worst[key][0]:
             worst[key] = (e, (b, i, j, k))
-    what = 'heat flux' if kind == 'heat' else 'traction'
+    what = {'heat': 'heat flux', 'tw': 'temperature', 'stress': 'traction'}[kind]
     for key in ('whole', 'cut', 'grouped'):
         if key not in worst:
             continue
