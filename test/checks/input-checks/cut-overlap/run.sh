@@ -137,9 +137,11 @@
 #                                                   grouped or retired cell";
 #    43. the same record written as an outlet (406)
 #                                                -> the same, code 406.
-#  Leg (pair):
+#  Legs (pair):
 #    44. riemann-solver = exact (its energy flux takes the total enthalpy
-#        with the normal speed only)             -> the Riemann solver message.
+#        with the normal speed only)             -> the Riemann solver message;
+#    45. riemann-solver = LMRoe, riemann-options-Mco = 0.1 (no gate holds it
+#        under the RELEASE flags)                -> the same, LMRoe.
 #  The 200 faces of a 3-D mesh on the cut region (the cut block's k faces a
 #  sector or a translation, the cut reaching them): no stored deck has one;
 #  the unit check Cut.Connections holds the rule.
@@ -178,6 +180,7 @@ FIRSTORDER='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-orde
 'by this version: a cut-overlap mesh runs space-reconstruction = MUSCL'
 SOOT='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = LIN are not supported by this version'
 EXACT='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = exact are not supported by this version'
+LMROE='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = LMRoe are not supported by this version'
 
 ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
@@ -610,6 +613,7 @@ open(p, 'w').write('\n'.join(lines))
 EOP
 pair firstorder;    sed -i 's/^space-reconstruction = MUSCL/space-reconstruction = first-order/' legs/firstorder/input.ini
 pair exact;         sed -i 's/^riemann-solver = HLLC/riemann-solver = exact/' legs/exact/input.ini
+pair lmroe;         sed -i 's/^riemann-solver = HLLC/riemann-solver = LMRoe\nriemann-options-Mco = 0.1/' legs/lmroe/input.ini
 pair soot;          sed -i 's/^equations = euler/&\nsoot-generation = LIN/' legs/soot/input.ini
                     rm -f legs/soot/INPUT/phase.txt legs/soot/INPUT/thermo.dat
                     python3 -B - legs/soot "$COMMON" <<'EOP'
@@ -765,6 +769,7 @@ refused samodel "$TURBULENCE"; verdict samodel $? "turbulence = SA-RC: refused"
 refused firstorder "$FIRSTORDER"; verdict firstorder $? "space-reconstruction = first-order: refused"
 refused soot "$SOOT";         verdict soot $? "soot-generation = LIN: refused"
 refused exact "$EXACT";       verdict exact $? "riemann-solver = exact: refused"
+refused lmroe "$LMROE";       verdict lmroe $? "riemann-solver = LMRoe: refused"
 refused_as cutconn;           verdict cutconn $? \
   "a 201 face of a cut cell, whole: refused ($(< legs/cutconn/expected.txt))"
 refused_as coupler;           verdict coupler $? \
