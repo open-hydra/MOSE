@@ -104,6 +104,13 @@ contains
       call RANS_Set_Wall_Values( mil, Prim(nt:nprim) * rho_wall / rho, Prim_Wall(nt:nprim), dl, kr )
       Gradient(nt:nprim,Dir) = ( Prim(nt:nprim)/rho - Prim_Wall(nt:nprim)/rho_wall ) * modfm3 
     end if
+    ! A wall of a cut cell or of a group (cut-overlap mesh): the differences across the wall over the distance rec % wy of
+    ! the point where the state stands, not over that of the whole cell's centre, 1 / |modfm3 M(Dir,:) . n|, which the
+    ! metric gives
+    if ( present(rec) ) then
+      if ( rec % wy > 0.0_R8 ) &
+        Gradient(:,Dir) = Gradient(:,Dir) / ( rec % wy * abs ( modfm3 * dot_product ( M(Dir,:), Normal ) ) )
+    end if
 
     ! Transformation
 

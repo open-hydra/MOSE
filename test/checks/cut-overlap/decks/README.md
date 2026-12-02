@@ -17,6 +17,7 @@ gates' `run.sh`.
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
 | `B` | 1 | symmetry, steady, extrapolation | common walls and a sheared face of the cut block, its `106` faces |
 | `T` | 1 | extrapolation | a plane one cell thick (t = 1e-3 h) 1e4 from the origin along x |
+| `W` | 1 | symmetry | the unit cube, its first layer cut parallel to the wall y = 0 by the face y = 0.6 h of a box of cells h / 4 |
 | `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
 
 Provenance: ATLAS `50dcb4d` (its BCB is byte-identical to that of `a7f2124`), built with gfortran 12.3.0, `RELEASE`

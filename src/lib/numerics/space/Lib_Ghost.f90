@@ -965,7 +965,8 @@ contains
           kr = rec % k_rough
           call Face_Index ( Fm, Dir, Im, Jm, Km, Face_i, Face_j, Face_k )
           call Wall_State_Heat ( blk % P(:,Im,Jm,Km), rho(1), Rgas(1), rec % qw, blk % M(Im,Jm,Km) % c, &
-                                 blk % dir(Dir) % f(Face_i,Face_j,Face_k) % n, Dir, temp, mil, kl, dT, Twall, rho_w )
+                                 blk % dir(Dir) % f(Face_i,Face_j,Face_k) % n, Dir, temp, mil, kl, dT, Twall, rho_w, &
+                                 rec % wy )
         case default
           call Face_Index ( Fm, Dir, Im, Jm, Km, Face_i, Face_j, Face_k )
           call Wall_State_Heat ( blk % P(:,Im,Jm,Km), rho(1), Rgas(1), 0d0, blk % M(Im,Jm,Km) % c, &

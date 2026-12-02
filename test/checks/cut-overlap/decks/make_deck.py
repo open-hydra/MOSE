@@ -45,6 +45,9 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
   T        a plane one cell thick, t = 1e-3 h, 1e4 from the origin along x: G the unit square [1e4, 1e4 + 1] x [0, 1],
            H the box of 0.5 x 0.4 of A20 in the plane (cells 0.8 h) rotated by 20 degrees about z; ATLAS writes the
            faces across the thickness as 0 (zero gradient)
+  W        G the unit cube, its face y = 0 a wall; H the box [0.3, 0.7] x [0.6 h, 0.55] x [0.3, 0.7] of cells about
+           h / 4 (its two ghost layers below the face y = 0.6 h inside G): that face cuts the first layer of G parallel
+           to the wall, open by 0.6
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
 faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, G1: the cube periodic in x, y and z),
   steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls); B's
@@ -71,7 +74,8 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   their fractions vary in space, their sum the density of contact; its flow and pressure; the gas of make_deck.py
   gas); react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
   REACT_T[0] + REACT_T[1] f, f the
-  fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14)
+  fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14); wallvel (uniform density and pressure,
+  the velocity (WALLV_G y, 0, 0) along a wall y = 0, zero on it: a uniform shear stress mu WALLV_G)
 Standard library only.
 """
 import math
@@ -91,6 +95,7 @@ LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (
 SHEARV_A = 1.0                                                                        # m/s
 NUT0 = 50.0                                                                          # m2/s
 WALLT_G = 40.0                                                                        # K/m, along y
+WALLV_G = 60.0                                                                        # 1/s, du/dy of wallvel
 CONTACT2 = ((0.6, (0.8, -0.2, 0.3)), (0.7, (0.3, -0.5, 0.2)))             # contact2: rho_s = a + b . x, kg/m3
 FER14 = os.path.join(HERE, '..', '..', '..', '1D', 'Fer14', 'INPUT')     # the reacting gas H2-O2-Ar of test/1D/Fer14
 FER14_Y = {'H2': 0.0127, 'O2': 0.1013, 'AR': 0.8861}                    # its mass fractions (test/1D/Fer14/input.ini)
@@ -219,6 +224,12 @@ def geometry(name, r, faces):
         f1 = {f: faces for f in range(1, 5)}
         f2 = {f: 'chimera-cut' for f in range(1, 5)}
         return [G, H], {1: f1, 2: f2}, {}
+    if name == 'W':
+        G = box_block([N, N, N], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], (0.0, 0.0, 0.0))
+        yc = 0.6 * h
+        L = [0.4, 0.55 - yc, 0.4]
+        H = box_block([max(2, rnd(L[a] / (0.25 * h))) for a in range(3)], [0.3, yc, 0.3], L)
+        return [G, H], {1: {f: 'symmetry' for f in range(1, 7)}, 2: cut}, {}
     if name == 'B':
         G = box_block([rnd(0.6 * N), N, N], [0.0, 0.0, 0.0], [0.6, 1.0, 1.0], (0.0, 0.0, 0.0))
         H = sheared_block([rnd(0.7 * N * 0.8), rnd(N * 0.8), rnd(N * 0.8)], 0.3, [0.7, 1.0, 1.0], [0.2, 0.1])
@@ -389,6 +400,8 @@ def state(name, x):
         return vortex(x, 0.0, 0.5, 0.5, True)
     if name == 'uniform':
         return [RHO, 0.0, 0.0, 0.0, P]
+    if name == 'wallvel':
+        return [RHO, WALLV_G * x[1], 0.0, 0.0, P]
     if name == 'shearv':
         return [RHO, SHEARV_A * math.cos(2.0 * PI * x[1]), 0.0, 0.0, P]
     if name == 'linvel':
