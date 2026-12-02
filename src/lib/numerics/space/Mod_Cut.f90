@@ -672,8 +672,9 @@ contains
 
 
   !> One state per group (an initial state or a restart from another mesh may differ in the two members): members
-  !> whose states differ take the mean of their conserved variables weighted by their open volumes; members with equal
-  !> states are left as they are, bit for bit
+  !> whose states differ take the mean of their conserved variables weighted by their open volumes (the rows beyond the
+  !> pressure, rho times a turbulence or soot variable, are conserved variables already); members with equal states are
+  !> left as they are, bit for bit
   subroutine Consolidate_Groups ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: nprim, np, nsc
@@ -697,14 +698,14 @@ contains
       consm = 0.0_R8
       do m = 1, 2
         cons(1:np) = prim2cons ( Pm(1:np,m) )
-        cons(np+1:nprim) = Pm(np+1:nprim,m) * sum ( Pm(1:nsc,m) )
+        cons(np+1:nprim) = Pm(np+1:nprim,m)
         consm = consm + v(m) * cons
       end do
       consm = consm / ( v(1) + v(2) )
       call co_rotot_Rtot ( Pm(1:nsc,1), rho, Rgas )
       temperature = EOS ( Pm(np,1), rho, Rgas )
       Pm(1:np,1) = cons2prim ( consm(1:np), temperature )
-      Pm(np+1:nprim,1) = consm(np+1:nprim) / sum ( consm(1:nsc) )
+      Pm(np+1:nprim,1) = consm(np+1:nprim)
       do m = 1, 2
         domain % blk(c(1,m)) % P(:, c(2,m), c(3,m), c(4,m)) = Pm(:,1)
       end do

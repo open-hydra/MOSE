@@ -524,7 +524,7 @@ mose_test(Cut.LinearContact
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps, momentum too in the periodic cube")
+    DESC "cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps, momentum too in the periodic cube, and the merge of a group at set-up keeping mass and rho nu~")
 mose_test(Cut.ViscousStep
     DIR checks/cut-overlap/viscous-step
     KIND robustness  LABELS numerics 3D
