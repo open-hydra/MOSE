@@ -75,8 +75,10 @@ its plain form (`turbulence = SA`), one grid level and one MPI process (OpenMP t
 in the same `bc.txt` (`104` is allowed) and without a rotating frame (`rotational-frame = rigid-body`: the frame
 velocity of a face is taken at the mean of its nodes, not at the centroid of its open part). The other turbulence models
 are refused: the rotation and curvature terms (`SA-RC`, `SST-RC`) and the sources of `SST`, `Wilcox2006` and the SSG/LRR
-models take central differences next to the cut, and `SA-R` and `SAcomp` have no test on a cut mesh. Otherwise it stops
-at set-up with one of:
+models take central differences next to the cut, and `SA-R` and `SAcomp` have no test on a cut mesh. The reconstruction
+is `space-reconstruction = MUSCL`: the cut cells and the cells beside them reconstruct with their limited least-squares
+gradients whatever the key says, so a first-order run would be first order on the other cells only. Soot
+(`soot-generation`) is not supported. Otherwise it stops at set-up with one of:
 
 ```text
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version
@@ -84,9 +86,19 @@ at set-up with one of:
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) run on one MPI process: this run has <n>
 [ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = <model> are not supported by this version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes or turbulence = SA
 [ERROR] MOSE: <prefix>bc.txt holds 102 (chimera) records beside 105/106 (cut-overlap) records: a phase uses one of the two (104 is allowed beside either)
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-order reconstruction are not supported by this version: a cut-overlap mesh runs space-reconstruction = MUSCL
+[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = <model> are not supported by this version
 ```
 
 The multirate integrator (`[MOSE-Multirate]`) refuses a cut-overlap mesh at its first step.
+
+The cut region (the cut cells, the groups and the retired cells of the cut block) may not reach a connection of the cut
+block: a connection or periodic face (`101`, `201`) of a retired or a cut cell, or one that the cut file lists, stops
+the set-up; the partner of a group, a whole cell, may carry one. On a 3-D mesh a `200` face may not belong to a cut,
+grouped or retired cell, on either side of the pair. A coupler face (`103`, `104`), an inflow or outflow face (`401` to
+`408`, `410`, `420`), a manifold (`501`) or a wall of `502` to `506` may not lie on a cut, grouped or retired cell: their
+routines take the open area of the face but nothing else of the cut. The walls `300` to `302`, the extrapolated faces
+(`400`), the wedge faces of a mesh one cell thick (`200`) and the faces without a flux (`0`) may.
 
 The two files must agree, and the cut file must be complete; the set-up stops otherwise, with one of:
 
@@ -119,6 +131,9 @@ The two files must agree, and the cut file must be complete; the set-up stops ot
 [ERROR] MOSE: <prefix>cut.txt: cell (<b>, <i>, <j>, <k>) is neither cut nor retired but has a face to the retired cell (<b>, <i>, <j>, <k>) (an internal wall: the cut misses it)
 [ERROR] MOSE: <prefix>bc.txt record <n> (<101 or 201>) joins the retired cell (<b>, <i>, <j>, <k>): the faces of a connection lie outside the owner
 [ERROR] MOSE: <prefix>bc.txt record <n> (200) joins the cell (<b>, <i>, <j>, <k>) to the retired cell (<b>, <i>, <j>, <k>) across the k faces of a 3-D mesh: a retired cell takes no flux
+[ERROR] MOSE: <prefix>bc.txt record <n> (<101 or 201>) joins the cut cell (<b>, <i>, <j>, <k>): the cut region may not reach a connection of the cut block
+[ERROR] MOSE: <prefix>bc.txt record <n> (200) joins the <cut, grouped or retired> cell (<b>, <i>, <j>, <k>) to the cell (<b>, <i>, <j>, <k>) across the k faces of a 3-D mesh: a 200 face of a cut, grouped or retired cell is not supported by this version
+[ERROR] MOSE: <prefix>bc.txt record <n> (<code>) lies on the <cut, grouped or retired> cell (<b>, <i>, <j>, <k>): boundary code <code> on a cut, grouped or retired cell is not supported by this version
 [ERROR] MOSE: <prefix>bc.txt record <n> (<101, 201 or 200>) lies on face <f> of the cut cell (<b>, <i>, <j>, <k>), which the cut file lists (FACES): a connection gives both sides the flux through the open area of one side, from index stencils that read values at open centroids
 [ERROR] MOSE: cut-overlap: the least-squares stencil of cell (<b>, <i>, <j>, <k>) does not span three directions
 ```

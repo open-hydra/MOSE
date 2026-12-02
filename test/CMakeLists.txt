@@ -393,7 +393,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA: refused at set-up, Navier-Stokes runs")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA, a first-order reconstruction, soot, a connection or 3-D sector face or a coupler, inflow, outflow or injecting face on the cut region: refused at set-up, Navier-Stokes runs")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
@@ -549,7 +549,7 @@ mose_test(Cut.Publics
 mose_test(Cut.Connections
     COMMAND cut_connections_check
     KIND unit  LABELS numerics unit
-    DESC "cut-overlap connection records: a 200 face of a 3-D mesh with a retired cell on one side refused (on both or neither accepted), a 201 face on a retired cell refused, a face the cut file lists refused")
+    DESC "cut-overlap connection records: a 200 face of a 3-D mesh refused when a cell of either side is cut, grouped or retired (a wedge accepted), a 201 face on a retired or cut cell or on a face the cut file lists refused, on a group partner accepted")
 mose_test(Cut.FillOrder
     DIR checks/cut-overlap/fill
     KIND invariant  LABELS numerics unit 3D

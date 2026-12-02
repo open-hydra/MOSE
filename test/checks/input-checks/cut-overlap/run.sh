@@ -119,6 +119,27 @@
 #    38. Navier-Stokes with turbulence = SA-RC (its rotation and curvature
 #        terms by central differences)          -> the turbulence-model
 #                                                   message, naming SA-RC.
+#  Legs (pair):
+#    39. space-reconstruction = first-order      -> the reconstruction message;
+#    40. soot-generation = LIN on two species named C2H2 and O2 (the table of
+#        common/Air under both names: the soot set-up asks for the names),
+#        the two soot variables zero             -> the soot message.
+#  Legs (the pair B of test/checks/cut-overlap/decks at level 1, its outer
+#  faces extrapolated; expected.txt: the first record, in the order of bc.txt,
+#  that the rule names):
+#    41. a periodic pair (201) between the face 4 (y = 1) of the first cut cell
+#        whose face 4 is whole and the face 3 of the first cell of the same k
+#        plane that is neither cut, grouped nor retired and whose face 3 is
+#        whole                                   -> "the cut region may not
+#                                                   reach a connection";
+#    42. its first record on a cut, grouped or retired cell written as a
+#        coupler face (103)                      -> "boundary code 103 on a cut,
+#                                                   grouped or retired cell";
+#    43. the same record written as an outlet (406)
+#                                                -> the same, code 406.
+#  The 200 faces of a 3-D mesh on the cut region (the cut block's k faces a
+#  sector or a translation, the cut reaching them): no stored deck has one;
+#  the unit check Cut.Connections holds the rule.
 #===============================================================================
 set -uo pipefail
 
@@ -150,6 +171,9 @@ MULTIRATE='[ERROR] [MOSE-Multirate] cut-overlap: boundary code 105/106 (cut-over
 ROTATING='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) in a rotating frame are not supported by this version'
 TURBULENCE='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = SA-RC are not supported by this '\
 'version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes or turbulence = SA'
+FIRSTORDER='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-order reconstruction are not supported '\
+'by this version: a cut-overlap mesh runs space-reconstruction = MUSCL'
+SOOT='[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = LIN are not supported by this version'
 
 ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
@@ -580,6 +604,104 @@ lines = open(p).read().split('\n')
 lines[1] = '# ' + ', '.join('word %03d = %d' % (n, n) for n in range(300))[:3998]
 open(p, 'w').write('\n'.join(lines))
 EOP
+pair firstorder;    sed -i 's/^space-reconstruction = MUSCL/space-reconstruction = first-order/' legs/firstorder/input.ini
+pair soot;          sed -i 's/^equations = euler/&\nsoot-generation = LIN/' legs/soot/input.ini
+                    rm -f legs/soot/INPUT/phase.txt legs/soot/INPUT/thermo.dat
+                    python3 -B - legs/soot "$COMMON" <<'EOP'
+import sys
+d, air = sys.argv[1], sys.argv[2]
+names = ('C2H2', 'O2')
+mw = open(air + '/phase.txt').read().split('\n')[1].split()[1]
+open(d + '/INPUT/phase.txt', 'w').write('ideal-gas phase\n' + ''.join('%s %s\n' % (n, mw) for n in names))
+T = open(air + '/thermo.dat').read().split('\n')
+z = next(n for n, l in enumerate(T) if l.startswith('ZONE'))
+rows = [l for l in T[z + 1:] if l.strip()]
+out = T[:z]
+for n in names:
+    out += ['ZONE T="%s"' % n] + rows
+open(d + '/INPUT/thermo.dat', 'w').write('\n'.join(out) + '\n')
+# the pair's state split equally between the two species, the soot variables (rho*Yp, rho*Np) zero
+L = open(d + '/INPUT/ic.tec').read().split('\n')
+out = [L[0].replace('"rho1"', '"rho1" "rho2"').replace('"p"', '"p" "rho*Yp" "rho*Np"')]
+n = 1
+while n < len(L):
+    l = L[n]
+    if not l.lstrip().startswith('ZONE'):
+        n += 1
+        continue
+    out.append(l.replace('[4-8]=CELLCENTERED', '[4-11]=CELLCENTERED'))
+    ni, nj, nk = (int(l.split(c + '=')[1].split(',')[0]) for c in ('I', 'J', 'K'))
+    nn, nc = ni * nj * nk, (ni - 1) * (nj - 1) * (nk - 1)
+    v = L[n + 1:n + 1 + 3 * nn + 5 * nc]
+    rho = [0.5 * float(x) for x in v[3 * nn:3 * nn + nc]]
+    out += v[:3 * nn] + [' %.17E' % x for x in rho] * 2 + v[3 * nn + nc:] + [' %.17E' % 0.0] * (2 * nc)
+    n += 1 + 3 * nn + 5 * nc
+open(d + '/INPUT/ic.tec', 'w').write('\n'.join(out) + '\n')
+EOP
+# region <tag> <rule>: legs/<tag>, B at level 1 with its outer faces extrapolated, one change of bc.txt (expected.txt:
+# the record the rule names first, in the order of bc.txt)
+region() {
+  ( DECKS=$HERE/../../cut-overlap/decks; source "$DECKS/cases.sh"
+    mkcase "$HERE/legs/$1" B 1 extrapolation uniform res ) > /dev/null
+  ini "legs/$1/input.ini" RK3 euler
+  python3 -B - "legs/$1" "$2" <<'EOP'
+import sys
+d, rule = sys.argv[1], sys.argv[2]
+zones = [l for l in open(d + '/INPUT/ic.tec') if l.lstrip().startswith('ZONE')]
+ni, nj, nk = (int(zones[1].split(x + '=')[1].split(',')[0]) - 1 for x in ('I', 'J', 'K'))
+L = open(d + '/INPUT/cut.txt').read().split('\n')
+i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+cls = {}
+for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+    t = L[n].split()
+    cls[tuple(int(v) for v in t[:4])] = (int(t[4]), int(t[5]))
+i = next(n for n, l in enumerate(L) if l.startswith('FACES'))
+faces = {tuple(int(v) for v in L[n].split()[:5]) for n in range(i + 1, i + 1 + int(L[i].split()[1]))}
+def region(c):
+    k, g = cls.get(c, (0, 0))
+    return {1: 'cut', 2: 'retired'}.get(k, 'grouped' if g != 0 else '')
+def listed(c, f):
+    dd = (f + 1) // 2
+    fi = list(c[1:])
+    if f % 2 == 1:
+        fi[dd - 1] -= 1
+    return (c[0], dd) + tuple(fi) in faces
+def cell(c):
+    return '(%d, %d, %d, %d)' % c
+B = open(d + '/INPUT/bc.txt').read().split('\n')
+heads = [(n, tuple(int(v) for v in l.split())) for n, l in enumerate(B) if len(l.split()) == 6]
+pre = '[ERROR] MOSE: bc.txt record %d '
+text, change = None, {}
+if rule == 'cutconn':
+    at = {h[:5]: (r, n) for r, (n, h) in enumerate(heads, 1) if h[5] == 400}
+    a = next(h[:4] for _, h in heads if h[:5] in at and h[4] == 4 and region(h[:4]) == 'cut' and not listed(h[:4], 4))
+    s = next((2, ci, 1, a[3]) for ci in range(1, ni + 1) if (2, ci, 1, a[3], 3) in at and
+             region((2, ci, 1, a[3])) == '' and not listed((2, ci, 1, a[3]), 3))
+    e = (a, 4), (s, 3)
+    for (c, f), (o, fo) in (e, e[::-1]):
+        change[at[c + (f,)][1]] = ['%8d%8d%8d%8d%8d%8d' % (c + (f, 201)),
+                                   '%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (o + (fo, 1, 0, 0, 1))]
+    r = min(at[a + (4,)][0], at[s + (3,)][0])
+    text = (pre + '(201) joins the cut cell %s: the cut region may not reach a connection of the cut block') % (
+        r, cell(a))
+else:
+    code, extra = {'coupler': (103, None), 'inflow': (406, '  1.0000000000000000E+05,  1.0000000000000000E+00,')}[rule]
+    r, (n, h) = next((r, nh) for r, nh in enumerate(heads, 1) if nh[1][5] in (300, 400) and region(nh[1][:4]))
+    c = h[:4]
+    change[n] = ['%8d%8d%8d%8d%8d%8d' % (h[:5] + (code,))]
+    change[n].append(extra if extra else '%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (h[:5] + (1, 0, 0, 1)))
+    text = (pre + '(%d) lies on the %s cell %s: boundary code %d on a cut, grouped or retired cell is not supported '
+            'by this version') % (r, code, region(c), cell(c), code)
+out = []
+for n, l in enumerate(B):
+    out.extend(change.get(n, [l]))
+open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+open(d + '/expected.txt', 'w').write((text or 'no record the rule names') + '\n')
+EOP
+}
+region cutconn cutconn
+region coupler coupler
+region inflow inflow
 
 for d in legs/*/; do run "$(basename "$d")"; done
 
@@ -635,6 +757,14 @@ refused_as partnervol;        verdict partnervol $? \
 refused_as listed;            verdict listed $? \
   "a 201 face of a cut cell that the cut file lists: refused ($(< legs/listed/expected.txt))"
 refused samodel "$TURBULENCE"; verdict samodel $? "turbulence = SA-RC: refused"
+refused firstorder "$FIRSTORDER"; verdict firstorder $? "space-reconstruction = first-order: refused"
+refused soot "$SOOT";         verdict soot $? "soot-generation = LIN: refused"
+refused_as cutconn;           verdict cutconn $? \
+  "a 201 face of a cut cell, whole: refused ($(< legs/cutconn/expected.txt))"
+refused_as coupler;           verdict coupler $? \
+  "a coupler face on the cut region: refused ($(< legs/coupler/expected.txt))"
+refused_as inflow;            verdict inflow $? \
+  "an outlet face on the cut region: refused ($(< legs/inflow/expected.txt))"
 ran comment && cmp -s legs/pair/OUTPUT/field.tec legs/comment/OUTPUT/field.tec
                               verdict comment $? "a comment line of 4000 characters: runs, the solution of the pair"
 
