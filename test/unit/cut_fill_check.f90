@@ -27,6 +27,13 @@
 !> 1e-12 of the row's gradient times 1 m (the reader takes weights whose sum is 1 within 1e-12: without the division
 !> the velocity row would miss by up to 80 times that).
 !> Exit status 0 when it does and at least one 105 face was checked.
+!>
+!> With the argument composition (a case of two species or more, either fill): every cell takes a uniform velocity and
+!> pressure and a composition curved in space (the first two partial densities 0.6 (1 + f) and 0.7 (1 - 0.6 f),
+!> f = sin(pi x) sin(pi y) sin(pi z); the others 1e-3), so that the donors of a ghost cell disagree on it; the stage's
+!> fill runs once: every ghost cell of both layers of every 105 face, over the sum of its donors' weights, must hold
+!> that velocity and that pressure, within 1e-12 of them. A blend of the donors' conserved variables misses the
+!> pressure there by the spread of their internal energies.
 program cut_fill_check
 #if defined (_OPENMP)
   use omp_lib
@@ -84,8 +91,9 @@ program cut_fill_check
     write(*,'(A)') ' cut_fill_check: the case is not a cut-overlap mesh'
     error stop 1
   end if
-  if ( mode == 'linear' ) then
-    call Linear_Ghosts ( ok )
+  if ( mode == 'linear' .or. mode == 'composition' ) then
+    if ( mode == 'linear' ) call Linear_Ghosts ( ok )
+    if ( mode == 'composition' ) call Composition_Ghosts ( ok )
     if ( ok ) then
       write(*,'(A)') 'CutFill: all checks passed'
     else
@@ -301,6 +309,60 @@ contains
     end do
     ok = ng > 0 .and. all ( miss <= 1.0e-12_R8 )
   end subroutine Linear_Ghosts
+
+  !> The check of the argument composition (see the head): the field, the fill, the 105 ghost cells against it
+  subroutine Composition_Ghosts ( ok )
+    use MOSE_Lib_Cut,      only: Cut_Cell_Position
+    use MOSE_Parameters_m, only: guide
+    logical, intent(out) :: ok
+    integer  :: bb, ii, jj, kk, rr, lay, ng, gi, gj, gk
+    real(R8) :: x(3), f, u0(3), p0, du, dp, ws
+    real(R8), parameter :: pi = 4.0_R8 * atan ( 1.0_R8 )
+
+    if ( nsc < 2 ) then
+      write(*,'(A)') ' cut_fill_check composition: the case holds one species'
+      ok = .false.
+      return
+    end if
+    u0 = [ 60.0_R8, 30.0_R8, 15.0_R8 ]
+    p0 = 1.0e5_R8
+    do bb = 1, dom % nb
+      do kk = 1, dom % blk(bb) % dim(3)
+        do jj = 1, dom % blk(bb) % dim(2)
+          do ii = 1, dom % blk(bb) % dim(1)
+            x = Cut_Cell_Position ( dom, bb, ii, jj, kk )
+            f = sin ( pi * x(1) ) * sin ( pi * x(2) ) * sin ( pi * x(3) )
+            dom % blk(bb) % P(1:nsc,ii,jj,kk) = 1.0e-3_R8
+            dom % blk(bb) % P(1,ii,jj,kk) = 0.6_R8 * ( 1.0_R8 + f )
+            dom % blk(bb) % P(2,ii,jj,kk) = 0.7_R8 * ( 1.0_R8 - 0.6_R8 * f )
+            dom % blk(bb) % P(nu:nw,ii,jj,kk) = u0
+            dom % blk(bb) % P(np,ii,jj,kk) = p0
+            if ( nprim > np ) dom % blk(bb) % P(np+1:nprim,ii,jj,kk) = 60.0_R8
+          end do
+        end do
+      end do
+    end do
+    call Fill ( )
+    du = 0.0_R8
+    dp = 0.0_R8
+    ng = 0
+    do rr = 1, dom % nbound
+      if ( dom % bc(rr) % type /= 105 ) cycle
+      do lay = 1, 2
+        gi = dom % bc(rr) % i - lay * guide(dom % bc(rr) % f, 1)
+        gj = dom % bc(rr) % j - lay * guide(dom % bc(rr) % f, 2)
+        gk = dom % bc(rr) % k - lay * guide(dom % bc(rr) % f, 3)
+        ws = Weight_Sum ( rr, lay )
+        du = max ( du, norm2 ( dom % blk(dom % bc(rr) % b) % P(nu:nw,gi,gj,gk) / ws - u0 ) / norm2 ( u0 ) )
+        dp = max ( dp, abs ( dom % blk(dom % bc(rr) % b) % P(np,gi,gj,gk) / ws - p0 ) / p0 )
+        ng = ng + 1
+      end do
+    end do
+    write(*,'(A,I0,A)') ' uniform velocity and pressure, curved composition, the ghost cells of the 105 faces (', ng, &
+      ' of both layers):'
+    write(*,'(A,ES10.3,A,ES10.3)') '   largest |u - u0| / |u0| ', du, ', largest |p - p0| / p0 ', dp
+    ok = ng > 0 .and. du <= 1.0e-12_R8 .and. dp <= 1.0e-12_R8
+  end subroutine Composition_Ghosts
 
   !> The stage's fill, inside a parallel region as in a stage
   subroutine Fill ( )
