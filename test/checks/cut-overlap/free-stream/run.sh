@@ -84,11 +84,9 @@
 #  flow, the same bound (1.0e-15 measured, every solver): HLLC+Tramel and
 #  HLLC+Chen (their shock detectors on), HLLC-PC (with its preconditioned
 #  update), HLLE, HLLE++, SLAU, SLAU2, LMRoe, MiczekRoe, AUSM+, AUSM+M, LLF,
-#  Rusanov, exact, riemann-options-Mco = 0.1 (HLLC+Chen, LMRoe and AUSM+M need
-#  it). Left out: the uniform flow with the exact solver, which misses the free
-#  stream by 1.6e-3 in the cells of G at its extrapolated faces and by 2e-4 in
-#  the cut cells and the groups (to 1e-16 everywhere else, and in the cube G1
-#  alone, periodic).
+#  Rusanov, riemann-options-Mco = 0.1 (HLLC+Chen, LMRoe and AUSM+M need it).
+#  The exact solver is refused on a cut mesh (InputChecks.CutOverlap): its
+#  energy flux takes the total enthalpy with the normal speed only.
 #  The CFL ramp (cfl-rise-threshold = 4): the step of every cell of the first
 #  iteration a quarter of the plain one, bit for bit, the cut cells and the
 #  groups too (their own branch of Compute_dt), with the Euler equations and
@@ -158,14 +156,13 @@ done
 python3 -B "$DECKS/check_cut.py" freestream -t 3e-11 "${plane[@]}" || fail=1
 
 # the other Riemann solvers
-SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov exact"
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov"
 schemes=()
 for s in $SCHEMES; do
   for st in uniform oblique; do
     c=OUTPUT/A20-r1-$st-${s//+/p}
     extra="riemann-solver = $s;riemann-options-Mco = 0.1"
     [[ $s == HLLC-PC ]] && extra="$extra;integration-variables = prec"
-    [[ $s == exact && $st == oblique ]] && continue
     mkcase $c A20 1 extrapolation $st res "$extra" && runcase $c 1 && schemes+=($c) || fail=1
   done
 done
