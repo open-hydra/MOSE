@@ -566,7 +566,7 @@ mose_test(Cut.FillOrder
     DIR checks/cut-overlap/fill
     KIND invariant  LABELS numerics unit 3D
     ENV "MOSE_CUT_FILL_BIN=$<TARGET_FILE:cut_fill_check>"
-    DESC "cut-overlap ghost fill on the box with walls and its periodic variant: a second fill at once changes no ghost cell, retired cell or connection array, the members of every group one reference velocity of the preconditioning, with a wall the model's wall distance of the cut cells and groups at the point where their state stands, and on A20 the linear fill of the 105 ghosts reproduces a field linear in every stored row")
+    DESC "cut-overlap ghost fill on the box with walls and its periodic variant: a second fill at once changes no ghost cell, retired cell or connection array, the members of every group one reference velocity of the preconditioning, with a wall the model's wall distance of the cut cells and groups at the point where their state stands, and on A20 the linear fill of the 105 ghosts reproduces a field linear in every stored row and keeps a uniform velocity and pressure across a curved composition of two species, as the convex fill does")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D
