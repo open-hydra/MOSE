@@ -102,7 +102,7 @@ The multirate integrator (`[MOSE-Multirate]`) refuses a cut-overlap mesh at its 
 The cut region (the cut cells, the groups and the retired cells of the cut block) may not reach a connection of the cut
 block: a connection or periodic face (`101`, `201`) of a retired or a cut cell, or one that the cut file lists, stops
 the set-up; the partner of a group, a whole cell, may carry one. On a 3-D mesh a `200` face may not belong to a cut,
-grouped or retired cell, on either side of the pair. A coupler face (`103`, `104`), an inflow or outflow face (`401` to
+grouped or retired cell, on either side of the pair (two retired cells included). A coupler face (`103`, `104`), an inflow or outflow face (`401` to
 `408`, `410`, `420`), a manifold (`501`) or a wall of `502` to `506` may not lie on a cut, grouped or retired cell: their
 routines take the open area of the face but nothing else of the cut. The walls `300` to `302`, the extrapolated faces
 (`400`), the wedge faces of a mesh one cell thick (`200`) and the faces without a flux (`0`) may.
