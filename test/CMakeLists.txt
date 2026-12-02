@@ -525,11 +525,11 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall, the thin plane, every Riemann solver, the CFL ramp, the mean diffusive metric, the walls at rest")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it")
+    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.25 next to it, with every Riemann solver and limiter and with two species")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
@@ -549,7 +549,7 @@ mose_test(Cut.Order
 mose_test(Cut.Steady
     DIR checks/cut-overlap/steady
     KIND invariant  LABELS numerics 3D
-    DESC "steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor")
+    DESC "steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor, with the primitive update and residual smoothing to the same field, preconditioned to its own floor")
 mose_test(Cut.Publics
     DIR checks/cut-overlap/publics
     KIND unit  LABELS numerics unit 3D

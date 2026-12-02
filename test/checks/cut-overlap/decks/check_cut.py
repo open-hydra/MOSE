@@ -4,11 +4,13 @@ INPUT/ic.tec, INPUT/cut.txt, OUTPUT/diagnostic.tec or field.tec, run.log). Each 
 "[ok  ]" or "[FAIL]" per verdict; the exit status is 1 when a verdict fails.
 
 usage: check_cut.py <mode> <case>... [options]
-  freestream <case>...     one residual of a uniform state (rest or a uniform flow): per region, max over the cells of
+  freestream [-t <bound>] <case>...   one residual of a uniform state (rest or a uniform flow): per region, max over the cells of
                            |R_q| V_upd / (F_q h^2) of each conserved q, F_q the scale of q's flux in the state; for a
                            closed cell R = F . (sum of its outward area vectors) / V_upd, so this is the closure defect
                            of the cell in units of h^2. Bound 3.7e-12, every region. At rest also the step ratio below.
-  contact <case>...        one residual of a linear density carried by a uniform flow at uniform pressure:
+                           With -t (a plane one cell thick, h the side in the plane) in units of V / h, the area of a
+                           face across the plane, bound <bound>.
+  contact [-b <band>] <case>...   one residual of a linear density carried by a uniform flow at uniform pressure:
                            |d rho/dt + u . grad rho| / |u . grad rho| per region, over the cells two or more from the
                            outer faces of G (closer, a stencil holds a ghost cell of an outer face, whose linear
                            extrapolation of T and p is not linear in rho, or the face's flux of the cell). Exact
@@ -28,13 +30,48 @@ usage: check_cut.py <mode> <case>... [options]
                            beside one, the second cell along the face of 103, 104, 301, 302, 400, 503-506, the second
                            and third of the codes of the default branch (502 among them), the cell next to the opposite
                            k face of 200 on a 3-D mesh; 101 and 201 are not counted here (a deck with them stops).
-  drift <tol> [-m <mtol>] <case>...   the run's totals of mass and energy (own open volumes, retired cells left out)
-                           against INPUT/ic.tec: relative drift bound <tol>, the solution finite. With -m (a periodic
-                           cube, whose total momentum is conserved) also each momentum component: the change of its
-                           total over the sum of |rho u_i| V at the end, bound <mtol>.
+  drift <tol> [-m <mtol> | -n] <case>...   the run's totals of mass and energy (own open volumes, retired cells left
+                           out) against INPUT/ic.tec: relative drift bound <tol>, the solution finite. With -m (a
+                           periodic cube, whose total momentum is conserved) also each momentum component: the change
+                           of its total over the sum of |rho u_i| V at the end, bound <mtol>. With -n the mass only (a
+                           wall at a fixed temperature takes or gives heat).
   drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
+  implicit <tol> <case> <explicit case>   one residual of Spalart-Allmaras at rest, uniform density, pressure and
+                           nu~ (make_deck.py's uniform+nut) on B with the wall y = 0 (301): the run with the point-
+                           implicit factor of a steady step (the default) and the run without it (point-implicit =
+                           false). Each rate of rho nu~ (the increment over the step) of the first is that of the
+                           second divided by 1 + dt 2 cw1 fw nu~ / d^2 (SA_Source_Blk, SA_Source_Cut), d the distance
+                           of the cell's centre (the mean of its nodes) from the wall, fw at rest at that distance:
+                           per region, max of the relative miss of rate_explicit / rate - 1 against dt 2 cw1 fw nu~ /
+                           d^2, bound <tol>. The groups are left out: their rate sums their members', each with its
+                           own factor (the centres of the two members differ).
+  ramp <tol> <factor> <case> <plain case>   one residual with cfl-rise-threshold set and without: the step of every
+                           cell (not retired) of the first is <factor> (the iteration over the threshold) times that of
+                           the second, relative miss bound <tol>.
+  wallheat <exact> <fill> <fill regions> <case>   one residual of the state walltemp (at rest, uniform pressure, a
+                           linear temperature in y, so no convective flux) with Navier-Stokes on B, the wall y = 0 at
+                           its temperature (302), slip walls elsewhere (300), a constant conductivity k: the energy rate
+                           is the conduction alone, whose closed form is zero in every cell (the flux of a uniform
+                           k grad T through the closed open polyhedron), the wall face of a cell at y = 0 carrying
+                           k G times the y component of its open area. Per region, the cells at y = 0 apart, max over
+                           the cells of the lower half (their position below y = 0.5; a slip wall at y = 1 takes no
+                           heat) of |rate| V_upd / (k G h^2). Bound <fill> in the regions of the list <fill regions>
+                           (an item may carry its own bound), <exact> in every other. Printed: the cut cell in no group
+                           whose wall face is the least open, its rate V against k G A_y (A_y its open wall area).
+  species <case>...        one residual of contact2 (two species of different molar masses, each a fixed fraction of
+                           the density of contact, so linear; uniform flow and pressure): the rate of each species from
+                           the field after the step, (rho_s - rho_s at the start) / dt (diagnostic.tec holds their sum),
+                           against -u . grad rho_s, the parts and bounds of contact.
+  same <tol> <case> <reference case>   two converged steady runs of the same flow: per region the largest difference of
+                           rho, u, v, w, p over the reference's largest rho, largest |u| and largest dynamic pressure
+                           rho |u|^2 / 2 (p), retired cells left out, bound <tol>.
+  chemistry <tol> <etol> <case>   steps of the reacting gas of test/1D/Fer14 (make_deck.py's react): the totals over the
+                           open volumes (retired cells left out) of the mass and of each element (H, O, Ar: the atoms of
+                           each species from its name, its molar mass from INPUT/phase.txt) against INPUT/ic.tec,
+                           relative drift bounds <tol> (mass) and <etol> (elements); every group's members one state
+                           (field.tec, every variable); printed the water formed, its total over that of hydrogen.
   merge <tol> <case>...    one residual (a steady forward-Euler step) from a state whose two members of a group differ:
                            the state after the set-up is the field less the step's increment (diagnostic.tec holds
                            -R dt / V_upd), each group's members one state; per group, the change of the total over
@@ -217,7 +254,7 @@ def pieces(folder):
     return npc, {c: m for m in gid.values() for c in m}
 
 
-def one_residual(folder, contact):
+def one_residual(folder, contact, thin=False):
     reg, geo, state = regions(folder)
     cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
     ic, _ = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
@@ -244,19 +281,22 @@ def one_residual(folder, contact):
                 e = abs(rate - EXACT[state]) / abs(EXACT[state])
             else:
                 q = 'mass' if n == rn else ('energy' if n.lower() in ('rhoe', 'rho_e', 'e') else 'mom')
-                e = abs(rate) * geo[kk]['vu'] / (scale[q] * geo[kk]['h'] ** 2)
+                area = geo[kk]['vu'] / geo[kk]['h'] if thin else geo[kk]['h'] ** 2
+                e = abs(rate) * geo[kk]['vu'] / (scale[q] * area)
             key = (r, n)
             if key not in worst or e > worst[key][0]:
                 worst[key] = (e, kk)
     return worst, dts, state, geo
 
 
-def freestream(folders):
+def freestream(folders, thin=None):
+    bound = thin if thin is not None else 3.7e-12
     for folder in folders:
-        worst, dts, state, geo = one_residual(folder, False)
+        worst, dts, state, geo = one_residual(folder, False, thin is not None)
         name = os.path.basename(os.path.normpath(folder))
         w = max(worst.values())
-        verdict(w[0] <= 3.7e-12, '%s, %s: max |R| V / (F h^2) = %.2e at %s (bound 3.7e-12)' % (name, state, w[0], w[1]))
+        verdict(w[0] <= bound, '%s, %s: max |R| V / (F %s) = %.2e at %s (bound %g)' % (
+            name, state, 'V / h' if thin is not None else 'h^2', w[0], w[1], bound))
         if state != 'uniform':
             continue
         regular = [v for r in dts if r in ('G regular', 'G band') for v in dts[r]]
@@ -274,7 +314,7 @@ def freestream(folders):
                                                  ratio, kk, area / geo[kk]['h'] ** 2, len(faces)))
 
 
-def contact(folders):
+def contact(folders, band=0.25):
     for folder in folders:
         worst, _, state, _ = one_residual(folder, True)
         name = os.path.basename(os.path.normpath(folder))
@@ -287,7 +327,7 @@ def contact(folders):
                 part['exact'].append((e, kk, r))
             elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
                 part['band'].append((e, kk, r))
-        for p, bound in (('exact', 6e-11), ('band', 0.25)):
+        for p, bound in (('exact', 6e-11), ('band', band)):
             e, kk, r = max(part[p])
             verdict(e <= bound, '%s: %s part max %.2e (%s, %s) (bound %g)' % (name, p, e, r, kk, bound))
 
@@ -394,7 +434,7 @@ def finite_field(folder):
     return fi, n1, bool(fi) and all(math.isfinite(v) for val in fi.values() for v in val.values())
 
 
-def drift(tol, folders, mtol=None):
+def drift(tol, folders, mtol=None, mass_only=False):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
         reg, geo, _ = regions(folder)
@@ -405,7 +445,7 @@ def drift(tol, folders, mtol=None):
             continue
         m0, e0 = totals(ic, reg, geo, rho_name(n0))
         m1, e1 = totals(fi, reg, geo, rho_name(n1))
-        for q, a, b in (('mass', m0, m1), ('energy', e0, e1)):
+        for q, a, b in (('mass', m0, m1), ('energy', e0, e1))[:1 if mass_only else 2]:
             d = abs(b - a) / a
             verdict(d <= tol, '%s: relative drift of the total %s %.2e (bound %g)' % (name, q, d, tol))
         if mtol is not None:
@@ -434,6 +474,259 @@ def drift_vs(factor, one, folder):
         os.path.basename(os.path.normpath(one)), '%.2e' % d1 if d1 is not None else '-'))
     if d1 is not None:
         drift(factor * d1, [folder])
+
+
+def centres(path):
+    """the mean of the eight nodes of each cell of a Tecplot BLOCK file"""
+    lines = open(path).read().split('\n')
+    out, n = {}, 1
+    b = 0
+    while n < len(lines):
+        s = lines[n].strip()
+        if not s.startswith('ZONE'):
+            n += 1
+            continue
+        b += 1
+        ni, nj, nk = (int(s.split(c + '=')[1].split(',')[0]) for c in (' I', ' J', ' K'))
+        nn = ni * nj * nk
+        toks = []
+        m = n + 1
+        while len(toks) < 3 * nn:
+            toks += lines[m].split()
+            m += 1
+        xyz = [[float(v) for v in toks[c * nn:(c + 1) * nn]] for c in range(3)]
+        for k in range(1, nk):
+            for j in range(1, nj):
+                for i in range(1, ni):
+                    ids = [(i - 1 + a) + ni * ((j - 1 + bb) + nj * (k - 1 + cc))
+                           for a in (0, 1) for bb in (0, 1) for cc in (0, 1)]
+                    out[(b, i, j, k)] = [sum(xyz[c][q] for q in ids) / 8.0 for c in range(3)]
+        n = m
+    return out
+
+
+def implicit(tol, folder, explicit):
+    name = os.path.basename(os.path.normpath(folder))
+    reg, geo, _ = regions(folder)
+    cp, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+    ce, _ = read_tec(os.path.join(explicit, 'OUTPUT', 'diagnostic.tec'))
+    ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+    cen = centres(os.path.join(folder, 'INPUT', 'ic.tec'))
+    s0 = ic[(1, 1, 1, 1)]
+    rho = s0[rho_name(n0)]
+    mu = mu_of(folder, s0['p'] / (rho * RG))
+    nt = [n for n in names if n not in ('dt', 'beta')][5]
+    worst, fmin = {}, 1.0
+    for kk, val in cp.items():
+        r = reg[kk]
+        if r.startswith('G retired') or r.startswith('G grouped'):
+            continue
+        _, cfi = sa_source(rho, mu, ic[kk]['rhoNuTilde'] / rho, cen[kk][1])
+        a = val['dt'] * cfi
+        fmin = min(fmin, 1.0 / (1.0 + a))
+        got = (ce[kk][nt] / ce[kk]['dt']) / (val[nt] / val['dt']) - 1.0
+        e = abs(got - a) / a
+        key = r.split(' (side')[0]
+        if key not in worst or e > worst[key][0]:
+            worst[key] = (e, kk)
+    print('  %s: the point-implicit factor from %.3f to 1' % (name, fmin))
+    for key in sorted(worst):
+        e, kk = worst[key]
+        verdict(e <= tol, '%s: %s max relative miss of the factor %.2e at %s (bound %g)' % (name, key, e, kk, tol))
+
+
+def ramp(tol, factor, folder, plain):
+    name = os.path.basename(os.path.normpath(folder))
+    reg, _, _ = regions(folder)
+    cr, _ = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+    cq, _ = read_tec(os.path.join(plain, 'OUTPUT', 'diagnostic.tec'))
+    worst = {}
+    for kk, val in cr.items():
+        r = reg[kk]
+        if r.startswith('G retired'):
+            continue
+        e = abs(val['dt'] - factor * cq[kk]['dt']) / (factor * cq[kk]['dt'])
+        key = r.split(' (side')[0]
+        if key not in worst or e > worst[key][0]:
+            worst[key] = (e, kk)
+    for key in sorted(worst):
+        e, kk = worst[key]
+        verdict(e <= tol, '%s: %s max |dt - %g dt_plain| / (%g dt_plain) %.2e at %s (bound %g)'
+                % (name, key, factor, factor, e, kk, tol))
+
+
+def k_of(folder, T):
+    """the conductivity of the transport table of a case at T, linear between its rows"""
+    rows = []
+    with open(os.path.join(folder, 'INPUT', 'transport.dat')) as f:
+        for l in f:
+            t = l.split()
+            if len(t) == 3:
+                try:
+                    rows.append((float(t[0]), float(t[2])))
+                except ValueError:
+                    pass
+    for (t0, k0), (t1, k1) in zip(rows, rows[1:]):
+        if t0 <= T <= t1:
+            return k0 + (k1 - k0) * (T - t0) / (t1 - t0)
+    raise SystemExit('the temperature %g is outside the transport table of %s' % (T, folder))
+
+
+def wallheat(exact, fill_regions, folder):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    G = make_deck.WALLT_G
+    name = os.path.basename(os.path.normpath(folder))
+    reg, geo, _ = regions(folder)
+    cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+    k = k_of(folder, make_deck.LINT_T0)
+    en = [n for n in names if n.lower() in ('rhoe', 'rho_e', 'e')][0]
+    L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+    i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+    cls = {}
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        cls[tuple(int(v) for v in t[:4])] = (int(t[4]), int(t[5]))
+    i = next(n for n, l in enumerate(L) if l.startswith('FACES'))
+    ay = {}
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        if t[1] == '2' and t[3] == '0':
+            ay[(int(t[0]), int(t[2]), 1, int(t[4]))] = abs(float(t[6]))
+    worst, least = {}, None
+    for kk, val in cv.items():
+        r = reg[kk]
+        if r.startswith('G retired') or geo[kk]['x'][1] > 0.5:
+            continue
+        q = val[en] / val['dt'] * geo[kk]['vu']
+        e = abs(q) / (k * G * geo[kk]['h'] ** 2)
+        key = r.split(' (side')[0] + (' (at the wall)' if kk[2] == 1 else '')
+        if key not in worst or e > worst[key][0]:
+            worst[key] = (e, kk)
+        if kk in ay and cls.get(kk, (0, 0)) == (1, 0) and (least is None or ay[kk] < ay[least[0]]):
+            least = (kk, q)
+    for key in sorted(worst):
+        e, kk = worst[key]
+        bound = fill_regions.get(key, exact)
+        verdict(e <= bound, '%s: %s max |rate| V / (k G h^2) = %.2e at %s (bound %g)' % (name, key, e, kk, bound))
+    if least:
+        kk, q = least
+        print('  %s: the cut cell %s, open wall area %.4e (%.4f h^2): rate V %.6e W against k G A_y %.6e W: the '
+              'heat it gives the wall over the closed form k G A_y %.6f if its other faces are exact' % (
+                  name, kk, ay[kk], ay[kk] / geo[kk]['h'] ** 2, q, k * G * ay[kk], (k * G * ay[kk] - q) /
+                  (k * G * ay[kk])))
+
+
+def species(folders):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        cv, _ = read_tec(os.path.join(folder, 'OUTPUT', 'diagnostic.tec'))
+        ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+        fi, n1, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        cols = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
+        u = [ic[(1, 1, 1, 1)][q] for q in ('u', 'v', 'w')]
+        g = (1.1, -0.7, 0.5)                                    # the gradient of the density of contact
+        for s, (c0, c1) in enumerate(zip(['rho1', 'rho2'], cols)):
+            ex = -make_deck.CONTACT2[s] * sum(u[d] * g[d] for d in range(3))
+            part = {'exact': [], 'band': []}
+            for kk, val in cv.items():
+                r = reg[kk]
+                if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
+                    continue
+                e = abs((fi[kk][c1] - ic[kk][c0]) / val['dt'] - ex) / abs(ex)
+                base = r.split(' (')[0]
+                if base in ('G regular', 'G band', 'H inner'):
+                    part['exact'].append((e, kk, r))
+                elif base in ('G cut', 'G grouped', 'H layer 1', 'H layer 2'):
+                    part['band'].append((e, kk, r))
+            for p, bound in (('exact', 6e-11), ('band', 0.25)):
+                e, kk, r = max(part[p])
+                verdict(e <= bound, '%s: species %d, %s part max %.2e (%s, %s) (bound %g)'
+                        % (name, s + 1, p, e, r, kk, bound))
+
+
+def same(tol, folder, ref):
+    name = os.path.basename(os.path.normpath(folder))
+    reg, _, _ = regions(folder)
+    a, na, fa = finite_field(folder)
+    b, nb, fb = finite_field(ref)
+    verdict(fa and fb, '%s: both solutions finite' % name)
+    if not (fa and fb):
+        return
+    rn = rho_name(nb)
+    live = [kk for kk in b if not reg[kk].startswith('G retired')]
+    um = max(math.sqrt(sum(b[kk][q] ** 2 for q in ('u', 'v', 'w'))) for kk in live)
+    scale = {rn: max(b[kk][rn] for kk in live), 'u': um, 'v': um, 'w': um,
+             'p': max(0.5 * b[kk][rn] * sum(b[kk][q] ** 2 for q in ('u', 'v', 'w')) for kk in live)}
+    worst = {}
+    for kk in live:
+        key = reg[kk].split(' (side')[0]
+        for q, s in scale.items():
+            e = abs(a[kk][rho_name(na) if q == rn else q] - b[kk][q]) / s
+            if key not in worst or e > worst[key][0]:
+                worst[key] = (e, kk, q)
+    for key in sorted(worst):
+        e, kk, q = worst[key]
+        verdict(e <= tol, '%s: %s largest difference from %s %.2e (%s at %s) (bound %g)'
+                % (name, key, os.path.basename(os.path.normpath(ref)), e, q, kk, tol))
+
+
+def chemistry(tol, etol, folder):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    name = os.path.basename(os.path.normpath(folder))
+    reg, geo, _ = regions(folder)
+    ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+    fi, n1, fin = finite_field(folder)
+    verdict(fin, '%s: the solution is finite' % name)
+    if not fin:
+        return
+    sp = [l.split() for l in open(os.path.join(folder, 'INPUT', 'phase.txt')).read().split('\n')[1:] if l.strip()]
+    c0 = ['rho%d' % (s + 1) for s in range(len(sp))]
+    c1 = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
+    atoms = [make_deck.elements(s) for s, _ in sp]
+    els = sorted({e for a in atoms for e in a})
+
+    def tot(cv, cols):
+        m, el = 0.0, {e: 0.0 for e in els}
+        for kk, val in cv.items():
+            if reg[kk].startswith('G retired'):
+                continue
+            v = geo[kk]['vo']
+            for (s, w), a, c in zip(sp, atoms, cols):
+                m += val[c] * v
+                for e, n in a.items():
+                    el[e] += n * val[c] / float(w) * v
+        return m, el
+    m0, e0 = tot(ic, c0)
+    m1, e1 = tot(fi, c1)
+    d = abs(m1 - m0) / m0
+    verdict(d <= tol, '%s: relative drift of the total mass %.2e (bound %g)' % (name, d, tol))
+    for e in els:
+        d = abs(e1[e] - e0[e]) / e0[e]
+        verdict(d <= etol, '%s: relative drift of the total of the element %s %.2e (bound %g)' % (name, e, d, etol))
+    iw = [s for s, _ in sp].index('H2O')
+    ih = [s for s, _ in sp].index('H2')
+    w = sum(fi[kk][c1[iw]] * geo[kk]['vo'] for kk in fi if not reg[kk].startswith('G retired'))
+    h = sum(ic[kk][c0[ih]] * geo[kk]['vo'] for kk in ic if not reg[kk].startswith('G retired'))
+    print('  %s: water formed %.3e kg, over the hydrogen at the start %.3e' % (name, w, w / h))
+    L = open(os.path.join(folder, 'INPUT', 'cut.txt')).read().split('\n')
+    i = next(n for n, l in enumerate(L) if l.startswith('CELLS'))
+    grp = {}
+    for n in range(i + 1, i + 1 + int(L[i].split()[1])):
+        t = L[n].split()
+        if int(t[5]) != 0:
+            grp.setdefault(int(t[5]), []).append(tuple(int(v) for v in t[:4]))
+    state = [n for n in n1 if n != 'cut_class']
+    differ = [g for g, mem in grp.items() if any(fi[c][v] != fi[mem[0]][v] for c in mem for v in state)]
+    verdict(not differ, '%s: the members of every group one state (%d groups; differing: %s)'
+            % (name, len(grp), differ[:5] if differ else 'none'))
 
 
 def merge(tol, folders):
@@ -778,9 +1071,15 @@ if __name__ == '__main__':
         raise SystemExit(__doc__)
     mode = a[0]
     if mode == 'freestream':
-        freestream(a[1:])
+        if a[1] == '-t':
+            freestream(a[3:], float(a[2]))
+        else:
+            freestream(a[1:])
     elif mode == 'contact':
-        contact(a[1:])
+        if a[1] == '-b':
+            contact(a[3:], float(a[2]))
+        else:
+            contact(a[1:])
     elif mode == 'contact106':
         contact106(float(a[1]), a[2:])
     elif mode == 'late':
@@ -788,6 +1087,8 @@ if __name__ == '__main__':
     elif mode == 'drift':
         if a[2] == '-m':
             drift(float(a[1]), a[4:], float(a[3]))
+        elif a[2] == '-n':
+            drift(float(a[1]), a[3:], mass_only=True)
         else:
             drift(float(a[1]), a[2:])
     elif mode == 'drift-vs':
@@ -796,6 +1097,18 @@ if __name__ == '__main__':
         finite(a[1:])
     elif mode == 'merge':
         merge(float(a[1]), a[2:])
+    elif mode == 'implicit':
+        implicit(float(a[1]), a[2], a[3])
+    elif mode == 'ramp':
+        ramp(float(a[1]), float(a[2]), a[3], a[4])
+    elif mode == 'wallheat':
+        wallheat(float(a[1]), region_bounds(float(a[2]), a[3].split(',')), a[4])
+    elif mode == 'species':
+        species(a[1:])
+    elif mode == 'same':
+        same(float(a[1]), a[2], a[3])
+    elif mode == 'chemistry':
+        chemistry(float(a[1]), float(a[2]), a[3])
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))
