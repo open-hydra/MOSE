@@ -119,7 +119,7 @@ contains
 
 
   function Check_BC (n, level) result(ios)
-    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot, obj_rans
+    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot, obj_rans, obj_space_scheme, obj_soot
     use MOSE_Global_m,       only: MOSE_phase_prefix, model
     use MOSE_Mod_MPI,        only: mpi_size_
     use IR_Precision,        only: str
@@ -207,6 +207,14 @@ contains
         cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with turbulence = '//trim(obj_rans%model)// &
           ' are not supported by this version: a cut-overlap mesh runs the Euler equations, laminar Navier-Stokes '// &
           'or turbulence = SA'
+      else if (trim(obj_space_scheme%description) /= 'MUSCL') then
+        ! the cut and band cells reconstruct with their limited least-squares gradients whatever the scheme: the regular
+        ! cells alone would be first order
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with a first-order reconstruction are not '// &
+          'supported by this version: a cut-overlap mesh runs space-reconstruction = MUSCL'
+      else if (obj_soot%enabled) then
+        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = '//trim(obj_soot%model)// &
+          ' are not supported by this version'
       endif
       if (len(cut_msg) > 0) then
         obj_io_bc%error_message = cut_msg
