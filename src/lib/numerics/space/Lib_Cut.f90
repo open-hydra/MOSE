@@ -536,10 +536,12 @@ contains
   !> (e % gb: a cut block's stencil holds no cell on that side, where the owner's state continues the flow, and without
   !> them the cell is an extremum of its stencil at every point facing the face); for the partial densities (1:nsc) also
   !> within [0, 2 rho_s] of the cell. Then times beta (the shock detector of the cell). nact: increased by the number of
-  !> variables whose factor is below 1.
+  !> variables whose factor is below 1 and whose values over the stencil differ by more than round-off of their scale
+  !> (1e-12 of the largest magnitude; for the velocity, of sqrt(p / rho) of the cell): the gradient of a uniform row is
+  !> round-off, which the bounds may zero without limiting anything.
   subroutine Cut_Limit_Gradient ( e, P, lo, beta, g, nact )
     use MOSE_Advanced_Types_m, only: MOSE_cut_band_type
-    use MOSE_Global_m, only: nsc
+    use MOSE_Global_m, only: nsc, nu, nw, np
     implicit none
     type(MOSE_cut_band_type), intent(in) :: e
     integer, intent(in)                  :: lo(3)
@@ -548,10 +550,11 @@ contains
     real(R8), intent(inout)              :: g(:,:)
     integer, intent(inout)               :: nact
     ! Local
-    real(R8) :: pc(size(P,1)), pmin(size(P,1)), pmax(size(P,1)), alpha, proj, amax
+    real(R8) :: pc(size(P,1)), pmin(size(P,1)), pmax(size(P,1)), alpha, proj, amax, sv, cs
     integer  :: v, n, t
 
     pc = P(:, e % m(1,1), e % m(2,1), e % m(3,1))
+    cs = sqrt ( abs ( pc(np) ) / sum ( pc(1:nsc) ) )
     pmin = pc
     pmax = pc
     do n = 1, size(e % nb, 2)
@@ -578,7 +581,9 @@ contains
       end do
       if ( v <= nsc .and. amax > pc(v) ) alpha = min ( alpha, pc(v) / amax )
       alpha = max ( alpha, 0.0_R8 )
-      if ( alpha < 1.0_R8 ) nact = nact + 1
+      sv = max ( abs ( pmin(v) ), abs ( pmax(v) ) )
+      if ( v >= nu .and. v <= nw ) sv = cs
+      if ( alpha < 1.0_R8 .and. pmax(v) - pmin(v) > 1.0e-12_R8 * sv ) nact = nact + 1
       g(v,:) = beta * alpha * g(v,:)
     end do
 
