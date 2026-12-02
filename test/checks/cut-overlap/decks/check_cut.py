@@ -61,6 +61,15 @@ usage: check_cut.py <mode> <case>... [options]
                            heat) of |rate| V_upd / (k G h^2). Bound <fill> in the regions of the list <fill regions>
                            (an item may carry its own bound), <exact> in every other. Printed: the cut cell in no group
                            whose wall face is the least open, its rate V against k G A_y (A_y its open wall area).
+  closure [-s] [-e <etol>] <tol> heat|stress|sym <case> [<twin>]   one residual of walltempp (heat), wallvel (stress)
+                           or linvelsym (sym) with Navier-Stokes and its twin (the same with the viscosity, the
+                           conductivity and the heat flux of a wall 301 scaled down, make_deck.py transport-scaled):
+                           every cell of the cut block beside its faces y = 0 (a wall, or for sym a symmetry plane;
+                           their open areas in its sums) and two or more cells from its other outer faces, the residual
+                           of the energy (heat) or of the momentum (stress, sym) less the twin's over k G, mu G or
+                           |tau| times h^2, and for sym the energy less the twin's less tau : grad u V over |tau| |u|
+                           h^2 (bound <etol>, <tol> without it): zero but for round-off; per class (whole, cut,
+                           grouped), bound <tol>; with -s the whole cells are printed, not gated.
   wall [-s] <tol> heat|stress|tw <case>   one residual at cfl 1e-13 (the walls of the state as it starts) of walltemp
                            (heat), walltempp (tw) or wallvel (stress) with Navier-Stokes, the wall y = 0 (302 at
                            LINT_T0, or 301; tw: 301 heating the gas by -k G), the other outer faces symmetry: from
@@ -726,6 +735,91 @@ def wall(tol, kind, folder, shown=False):
               % (name, ratio[0], ratio[1]))
 
 
+def closure(tol, kind, ns, eu=None, etol=None, shown=False):
+    """the residual of the cells of the cut block beside its faces 3 (y = 0) and two or more cells from its other outer
+    faces: each sums the fluxes of its faces, the face y = 0 with its open area, less those of the twin eu (the same
+    case with the viscosity, the conductivity and the heat flux of 301 scaled down: the same ghost cells and convective
+    fluxes). heat (walltempp, the wall 302 at LINT_T0 or 301 heating by -k G): the energy, zero; stress (wallvel, the
+    wall 301 or 302): the momentum, zero; sym (linvelsym, the face y = 0 a symmetry plane): the momentum, zero, and the
+    energy less tau : grad u V. Per class of cell (whole, cut, grouped), the largest over the flux scale (k G, mu G,
+    |tau|; the energy of sym over |tau| |u|) times h^2"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    name = os.path.basename(os.path.normpath(ns))
+    reg, geo, _ = regions(ns)
+    cut = make_deck.read_cut(os.path.join(ns, 'INPUT', 'cut.txt'))
+    gb = int(cut['PAIRS'][0][1])
+    cls = {tuple(int(v) for v in r[:4]): (int(r[4]), int(r[5])) for r in cut['CELLS']}
+    bcf = make_deck.bc_faces(os.path.join(ns, 'INPUT', 'bc.txt'))
+    outer = [f for f in range(1, 7) if bcf.get((gb, f), set()) - {105, 106}]
+    if 3 not in outer:
+        verdict(False, '%s: no outer face 3 on the cut block %d' % (name, gb))
+        return
+    dm = [max(kk[q + 1] for kk in reg if kk[0] == gb) for q in range(3)]
+    cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
+    ce = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))[0] if eu else None
+    cons = [n for n in names if n not in ('dt', 'beta')]
+    rn = rho_name(cons)
+    en = [n for n in cons if n.lower() in ('rhoe', 'rho_e', 'e')][0]
+    mom = [n for n in cons if n != rn and n != en]
+    T0 = make_deck.LINT_T0
+    if kind == 'heat':
+        scale = k_of(ns, T0) * make_deck.WALLT_G
+    elif kind == 'stress':
+        scale = mu_of(ns, T0) * make_deck.WALLV_G
+    else:
+        A = make_deck.LINVS_GRAD
+        ic, n0 = read_tec(os.path.join(ns, 'INPUT', 'ic.tec'))
+        s0 = ic[(1, 1, 1, 1)]
+        mu = mu_of(ns, s0['p'] / (s0[rho_name(n0)] * RG))
+        div = A[0][0] + A[1][1] + A[2][2]
+        tau = [[mu * (A[i][j] + A[j][i]) - (2.0 / 3.0 * mu * div if i == j else 0.0) for j in range(3)]
+               for i in range(3)]
+        scale = math.sqrt(sum(tau[i][j] ** 2 for i in range(3) for j in range(3)))
+        work = sum(tau[i][j] * A[i][j] for i in range(3) for j in range(3))
+
+    def rate(c, kk, n):
+        return c[kk][n] / c[kk]['dt']
+
+    worst, count = {}, {}
+    for kk in cn:
+        b, i, j, k = kk
+        if b != gb or j != 1 or cls.get(kk, (0, 0))[0] == 2:
+            continue
+        gap = {1: i - 1, 2: dm[0] - i, 4: dm[1] - j, 5: k - 1, 6: dm[2] - k}
+        if any(gap[f] < 2 for f in outer if f != 3):
+            continue
+        c, g = cls.get(kk, (0, 0))
+        key = 'grouped' if g > 0 else ('cut' if c == 1 else 'whole')
+        count[key] = count.get(key, 0) + 1
+        vh = geo[kk]['vu'] / geo[kk]['h'] ** 2
+        es = []
+        if kind == 'heat':
+            es.append(('energy', abs(rate(cn, kk, en) - (rate(ce, kk, en) if ce else 0.0)) * vh / scale))
+        else:
+            es.append(('momentum', max(abs(rate(cn, kk, n) - rate(ce, kk, n)) for n in mom) * vh / scale))
+        if kind == 'sym':
+            x = geo[kk]['x']
+            u = [make_deck.LINVS_U0[q] + sum(A[q][d] * x[d] for d in range(3)) for q in range(3)]
+            un = math.sqrt(sum(v * v for v in u))
+            es.append(('energy', abs(rate(cn, kk, en) - rate(ce, kk, en) - work) * vh / (scale * un)))
+        for what, e in es:
+            w = (key, what)
+            if w not in worst or e > worst[w][0]:
+                worst[w] = (e, kk)
+    print('         %s: cells beside y = 0 and two or more from the other outer faces: %s'
+          % (name, ', '.join('%s %d' % (q, count.get(q, 0)) for q in ('whole', 'cut', 'grouped'))))
+    for (key, what) in sorted(worst):
+        e, kk = worst[(key, what)]
+        bound = etol if (kind == 'sym' and what == 'energy' and etol is not None) else tol
+        if key == 'whole' and shown:
+            print('         not gated: %s: %s closure of the whole cells beside y = 0: largest %.2e at %s'
+                  % (name, what, e, kk))
+            continue
+        verdict(e <= bound, '%s: %s closure of the %s cells beside y = 0: largest %.2e at %s (bound %g)'
+                % (name, what, key, e, kk, bound))
+
+
 def species(folders, band=0.25):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
@@ -1238,6 +1332,12 @@ if __name__ == '__main__':
             wall(float(a[2]), a[3], a[4], True)
         else:
             wall(float(a[1]), a[2], a[3])
+    elif mode == 'closure':
+        sh = a[1] == '-s'
+        a = [a[0]] + a[2:] if sh else a
+        et = float(a[2]) if a[1] == '-e' else None
+        a = [a[0]] + a[3:] if a[1] == '-e' else a
+        closure(float(a[1]), a[2], a[3], a[4] if len(a) > 4 else None, et, sh)
     elif mode == 'same':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':

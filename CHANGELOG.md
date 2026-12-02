@@ -38,7 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   runs with viscous terms: the viscous flux (with the diffusion of species, turbulence variables and soot) crosses the
   open faces next to the cut and the pieces. On the walls `301` and `302` of a cut cell or of a group the stress and the
   heat flux take the distance from the wall of the point where its state stands, and so does the wall distance of
-  Spalart-Allmaras.
+  Spalart-Allmaras; on a symmetry plane `300` the viscous flux takes the same distance across the plane and the cell's
+  least-squares gradient along it.
 
 ## [1.0.0] - 2026-12-10
 

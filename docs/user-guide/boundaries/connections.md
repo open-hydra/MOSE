@@ -73,12 +73,15 @@ the components tangential to the line between the two cells, on a face not ortho
 `300` to `302` holds the free stream at rest and conserves mass over its steps, and energy except where a wall holds a
 fixed temperature. On a wall `301` or `302` of a cut cell or of a member of a group, the differences across the wall
 (the stress, the heat flux, the temperature of the wall `301` and the wall values of the turbulence model) are taken
-over the distance from the wall of the point where the state of the cell stands, the centroid of its open part or of
-the group, not over that of the whole cell's centre: a velocity or a temperature linear in the distance from the wall
-gives its stress and heat flux to round-off. The wall distance of Spalart-Allmaras of a cut cell or of a member of a
-group is moved at set-up to the same point: the distance of the whole cell's centre plus its gradient, from the
-distances of the cell's neighbours along its index lines, times the offset of the point, exact where the nearest wall
-is a plane.
+over the distance from the wall of the point where the state of the cell stands, the centroid of its open part or of the
+group, not over that of the whole cell's centre: a velocity or a temperature linear in the distance from the wall gives
+its stress and heat flux to round-off. On a symmetry plane `300` of a cut cell or of a member of a group the viscous
+flux takes the normal derivative of the normal velocity over twice that distance (the cell and its mirror image) and the
+derivatives along the plane from the cell's least-squares gradient, not from its index neighbours: a velocity linear in
+the position that the plane mirrors gives its stress to round-off. A wall or symmetry face that the cut file lists
+carries its flux through its open area. The wall distance of Spalart-Allmaras of a cut cell or of a member of a group is
+moved at set-up to the same point: the distance of the whole cell's centre plus its gradient, from the distances of the
+cell's neighbours along its index lines, times the offset of the point, exact where the nearest wall is a plane.
 
 This version runs a cut-overlap mesh with the Euler equations, laminar Navier-Stokes or the Spalart-Allmaras model in
 its plain form (`turbulence = SA`), one grid level and one MPI process (OpenMP threads are fine), without `102` records

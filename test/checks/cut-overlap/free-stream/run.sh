@@ -122,8 +122,37 @@
 #  pressure rho R T): the wall temperature that the wall estimates against the
 #  exact one, LINT_T0 (the conductivity of the table is constant): at most
 #  2e-13 G h in the cut cells and groups (1.7e-14 measured; with the distance of
-#  the whole cell's centre 0.20 G h on W, 2.0e-2 on B). The whole cells of B are
-#  printed, not gated.
+#  the whole cell's centre 0.20 G h on W, 2.0e-2 on B). The closure of the cells
+#  beside the face y = 0, two or more from the other outer faces (check_cut.py
+#  closure): each run less its twin, the same case with the viscosity, the
+#  conductivity and the heat flux of 301 times 1e-12 (the same ghost cells and
+#  convective fluxes); the energy of walltempp and the momentum of wallvel, the
+#  wall 301 or 302, against zero in units of the flux through a face of area
+#  h^2: at most 2e-13 and 5e-14 (6.7e-14 and 1.6e-14 measured). The faces that
+#  the cut file lists carry their fluxes through their open areas, and on B the
+#  faces y = 0 of the cut cells and groups are open by 0.03 to 0.63 of a face
+#  (W's are whole): with the whole face's area there the closures miss by 0.51
+#  to 0.85 on B, while the wall file's values per unit area stay within 3.3e-12.
+#  Not walltemp: its density p / (R T) is not linear, the fills of the owner's
+#  ghost cells are exact on fields linear in the primitive variables, and its
+#  energy closes to 2.6e-4 only. The whole cells of B are printed, not gated.
+#  The symmetry plane y = 0 (300) of the cut cells and groups: B and W,
+#  linvelsym (a linear velocity that the plane mirrors: v = 0.4 y, u and w
+#  linear in x and z, so that d v / d y and the derivatives along the plane are
+#  not zero), Navier-Stokes, the other outer faces extrapolated (W's symmetry),
+#  less the twin: the momentum against zero, at most 3e-11 of |tau| h^2
+#  (1.05e-11 measured: the round-off of the pressure's fluxes, p / |tau| 5e4);
+#  the energy, which the plane does not change (its stress is normal to it, the
+#  velocity along it), against the work of the stress, tau : grad u V: at most
+#  4e-5 of |tau| |u| h^2 (1.3e-5 measured: the band's faces, as in the viscous
+#  closure above). The face takes the normal derivative over twice the distance
+#  of the point where the state stands, and the cell's least-squares gradient
+#  along the plane; with the whole cell's distance and the differences of the
+#  index neighbours the cut cells miss by 1.04 on W (the normal derivative 3/5
+#  of its value) and 6.8e-3 on B, the groups of B by 0.45. The whole cells
+#  beside the plane are printed, not gated: their faces take the differences of
+#  the index neighbours, which next to a cut cell read its state at its open
+#  centroid (2.7e-2 on W, 0.13 on B).
 #  The point-implicit factor of Spalart-Allmaras next to a wall: B and W at
 #  rest, uniform density, pressure and nu~ (uniform+nut), the face y = 0 an
 #  adiabatic wall (301), one residual with the factor of a steady step (the
@@ -253,14 +282,47 @@ for deck in B W; do
 done
 
 # the wall that heats the gas (301, the heat flux -k G of walltemp into it): the wall temperature it estimates against
-# the exact one, on walltempp (the temperature of walltemp at a uniform density)
+# the exact one; the closure of the walls and of the symmetry plane y = 0 through the open areas of their faces: each
+# run less its twin (the viscosity and the conductivity 1e-12 of the run's, the heat flux of 301 with them: the same
+# ghost cells and convective fluxes); walltempp for the heat (every variable of the fills linear), wallvel for the
+# stress, linvelsym (a velocity that the plane mirrors) for the symmetry plane
+TWIN=$HERE/OUTPUT/transport-twin.dat
+python3 -B "$DECKS/make_deck.py" transport-scaled "$TRANSPORT" "$TWIN" 1e-12 || fail=1
+TABLE=$TRANSPORT
 for deck in B W; do
   shown=()
   [[ $deck == B ]] && shown=(-s)
-  c=OUTPUT/$deck-r1-walltempp-301
-  mkcase $c $deck 1 symmetry walltempp res "Y:equations = navier-stokes;cfl = 1e-13" && \
-    python3 -B "$DECKS/make_deck.py" walls $c 301 y0 kG > /dev/null && runcase $c 1 && \
-    python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 tw $c || fail=1
+  for w in 301 302; do
+    v=T0
+    [[ $w == 301 ]] && v=kG
+    c=OUTPUT/$deck-r1-walltempp-$w
+    for d in $c $c-twin; do
+      [[ $d == $c-twin ]] && TRANSPORT=$TWIN
+      mkcase $d $deck 1 symmetry walltempp res "Y:equations = navier-stokes;cfl = 1e-13" && \
+        python3 -B "$DECKS/make_deck.py" walls $d $w y0 $v > /dev/null && runcase $d 1 || fail=1
+      TRANSPORT=$TABLE
+    done
+    if [[ $w == 301 ]]; then
+      python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 tw $c || fail=1
+    fi
+    python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" 2e-13 heat $c $c-twin || fail=1
+    c=OUTPUT/$deck-r1-wallvel-$w
+    TRANSPORT=$TWIN
+    mkcase $c-twin $deck 1 symmetry wallvel res "Y:equations = navier-stokes;cfl = 1e-13" && \
+      python3 -B "$DECKS/make_deck.py" walls $c-twin $w y0 T0 > /dev/null && runcase $c-twin 1 && \
+      python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" 5e-14 stress $c $c-twin || fail=1
+    TRANSPORT=$TABLE
+  done
+  c=OUTPUT/$deck-r1-linvelsym
+  faces=extrapolation
+  [[ $deck == W ]] && faces=symmetry
+  for d in $c $c-twin; do
+    [[ $d == $c-twin ]] && TRANSPORT=$TWIN
+    mkcase $d $deck 1 $faces linvelsym res "Y:equations = navier-stokes;Y:prandtl = 1e30" && \
+      python3 -B "$DECKS/make_deck.py" symmetry $d y0 > /dev/null && runcase $d 1 || fail=1
+    TRANSPORT=$TABLE
+  done
+  python3 -B "$DECKS/check_cut.py" closure -s -e 4e-5 3e-11 sym $c $c-twin || fail=1
 done
 
 
