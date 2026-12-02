@@ -13,7 +13,9 @@
 #          loc:N   N steady RK3 steps of each cell's own step at cfl 0.4
 #    Euler, conservative update, MUSCL, van Leer, HLLC; an extra line
 #    "key = value" replaces the key in [MOSE-Numerics], "P:key = value" in
-#    [MOSE-Parameters], "Y:key = value" in [MOSE-Physics] (added when absent).
+#    [MOSE-Parameters], "Y:key = value" in [MOSE-Physics], "T:key = value" in
+#    [MOSE-Turbulence], "C:key = value" in [MOSE-Chemistry] (the key added when
+#    absent, the section too).
 #  runcase <folder> <threads>   MOSE in the folder: run.log, the exit status in rc
 #===============================================================================
 
@@ -48,6 +50,12 @@ for kv in sys.argv[2].split(';'):
         sec, kv = '[MOSE-Parameters]', kv[2:]
     elif kv.startswith('Y:'):
         sec, kv = '[MOSE-Physics]', kv[2:]
+    elif kv.startswith('T:'):
+        sec, kv = '[MOSE-Turbulence]', kv[2:]
+    elif kv.startswith('C:'):
+        sec, kv = '[MOSE-Chemistry]', kv[2:]
+    if sec not in lines:
+        lines += ['', sec]
     key = kv.split('=')[0].strip()
     if any(l.split('=')[0].strip() == key for l in lines):
         lines = [l if l.split('=')[0].strip() != key else kv.strip() for l in lines]

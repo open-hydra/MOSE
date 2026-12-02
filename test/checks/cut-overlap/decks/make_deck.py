@@ -17,6 +17,16 @@ usage:
         B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
         (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
         face (the set-up refuses a connection on a listed face), 400 elsewhere; INPUT/bc.txt rewritten
+  make_deck.py walls <case dir> <code> <faces> [<T>]
+        the slip walls (300) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks, y = 0 on B) rewritten
+        as no-slip walls: 301 (its line q, ks, eps: 0 0 0, adiabatic) or 302 (T, 0, 0: the wall at <T> K; T0: at
+        LINT_T0, the temperature of the rest state)
+  make_deck.py fer14 <case dir>
+        INPUT/phase.txt, thermo.dat, chemistry-info.txt, chemistry-Arrhenius.dat of test/1D/Fer14 linked (the links that
+        cases.sh makes replaced), and INPUT/composition.txt of its species (elements H, O, AR), for the state react
+  make_deck.py gas <case dir> <name>:<molar mass>...
+        INPUT/phase.txt of these species and INPUT/thermo.dat holding the table of test/common/Air under each name
+        (the links that cases.sh makes replaced)
   make_deck.py transport-linear <file>
         the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
         LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
@@ -55,7 +65,12 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
   the regular scheme along the index line, 2 x1 - x2 and 3 x1 - 2 x2 from the owner's cells 1 and 2;
   a state name ending in -own: the members of each group take the state at their own positions (their open
-  centroids) instead of the group's, so that they differ (the set-up's merge of the group then acts)
+  centroids) instead of the group's, so that they differ (the set-up's merge of the group then acts);
+  walltemp (at rest, uniform pressure, the temperature LINT_T0 + WALLT_G y, linear in y, the density p / (R T): no
+  convective flux, the conduction of a wall y = 0 at LINT_T0); contact2 (two species, fractions CONTACT2 of the density
+  of contact, so each linear, the flow and pressure of contact; the gas of make_deck.py gas); react (the gas of
+  test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature REACT_T[0] + REACT_T[1] f, f the
+  fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14)
 Standard library only.
 """
 import math
@@ -74,6 +89,12 @@ LINT_T0, LINT_G = P / (RHO * RG), (40.0, -30.0, 20.0)                           
 LINT_MU0, LINT_K0 = 100.0, 13951.388889             # Pa s, W/(m K) at LINT_T0 (k: that of test/2D/viscous/mms)
 SHEARV_A = 1.0                                                                        # m/s
 NUT0 = 50.0                                                                          # m2/s
+WALLT_G = 40.0                                                                        # K/m, along y
+CONTACT2 = (0.3, 0.7)                                                     # the mass fractions of contact2's species
+FER14 = os.path.join(HERE, '..', '..', '..', '1D', 'Fer14', 'INPUT')     # the reacting gas H2-O2-Ar of test/1D/Fer14
+FER14_Y = {'H2': 0.0127, 'O2': 0.1013, 'AR': 0.8861}                    # its mass fractions (test/1D/Fer14/input.ini)
+REACT_T = (900.0, 4500.0)                                                # react: T = T0 + dT f, f the bump's fraction
+SPECIES = {'contact2': 2, 'react': 9}                                    # states of more than one species
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
 
@@ -333,6 +354,18 @@ def bump_f(name, x):
 
 
 def state(name, x):
+    if name == 'walltemp':
+        return [P / (RG * (LINT_T0 + WALLT_G * x[1])), 0.0, 0.0, 0.0, P]
+    if name == 'contact2':
+        rho = state('contact', x)[0]
+        return [y * rho for y in CONTACT2] + [60.0, 30.0, 15.0, P]
+    if name == 'react':
+        sp = [l.split() for l in open(os.path.join(FER14, 'phase.txt')).read().split('\n')[1:] if l.strip()]
+        y = [FER14_Y.get(s, 0.0) for s, _ in sp]
+        y = [v / sum(y) for v in y]
+        r = 8314.46261815324 * sum(v / float(w) for v, (_, w) in zip(y, sp))
+        rho = P / (r * (REACT_T[0] + REACT_T[1] * bump_f('bump', x)))
+        return [v * rho for v in y] + [0.0, 0.0, 0.0, P]
     if name.endswith('+nut'):
         s = state(name[:-4], x)
         f = bump_f(name[:-4], x) if name[:-4] in ('bump', 'bumpw') else 0.0
@@ -461,6 +494,66 @@ def periodic_k(d):
     print('periodic-k: %d records of 201' % (2 * n))
 
 
+def walls(d, code, faces, T=None):
+    out, n = [], 0
+    for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+        t = l.split()
+        if len(t) == 6 and t[5] == '300' and (faces == 'all' or (faces == 'y0' and t[4] == '3')):
+            out.append(l[:-3] + '%3d' % code)
+            out.append('  %.17E,  0.0,  0.0' % (T if code == 302 else 0.0))
+            n += 1
+            continue
+        out.append(l)
+    open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+    if n == 0:
+        sys.exit('walls: no record of 300 on the faces ' + faces)
+    print('walls: %d records of %d' % (n, code))
+
+
+def fer14(d):
+    for f in ('phase.txt', 'thermo.dat', 'chemistry-info.txt', 'chemistry-Arrhenius.dat'):
+        p = os.path.join(d, 'INPUT', f)
+        if os.path.lexists(p):
+            os.remove(p)
+        os.symlink(os.path.abspath(os.path.join(FER14, f)), p)
+    sp = [l.split()[0] for l in open(os.path.join(FER14, 'phase.txt')).read().split('\n')[1:] if l.strip()]
+    rows = [elements(s) for s in sp]
+    with open(os.path.join(d, 'INPUT', 'composition.txt'), 'w') as f:
+        f.write('3\nH\nO\nAR\n\ncomposition\n')
+        f.write(''.join('%d %d %d\n' % (r.get('H', 0), r.get('O', 0), r.get('AR', 0)) for r in rows))
+
+
+def elements(s):
+    """the atoms of a species name: AR, then an element of one capital letter and an optional count"""
+    if s == 'AR':
+        return {'AR': 1}
+    out, i = {}, 0
+    while i < len(s):
+        e, i = s[i], i + 1
+        n = ''
+        while i < len(s) and s[i].isdigit():
+            n, i = n + s[i], i + 1
+        out[e] = out.get(e, 0) + int(n or 1)
+    return out
+
+
+def gas(d, species):
+    air = os.path.join(HERE, '..', '..', '..', 'common', 'Air')
+    T = open(os.path.join(air, 'thermo.dat')).read().split('\n')
+    z = next(n for n, l in enumerate(T) if l.startswith('ZONE'))
+    rows = [l for l in T[z + 1:] if l.strip()]
+    out = T[:z]
+    for s in species:
+        out += ['ZONE T="%s"' % s.split(':')[0]] + rows
+    for f in ('phase.txt', 'thermo.dat'):
+        if os.path.lexists(os.path.join(d, 'INPUT', f)):
+            os.remove(os.path.join(d, 'INPUT', f))
+    with open(os.path.join(d, 'INPUT', 'phase.txt'), 'w') as f:
+        f.write('ideal-gas phase\n' + ''.join('%s %s\n' % tuple(s.split(':')) for s in species))
+    with open(os.path.join(d, 'INPUT', 'thermo.dat'), 'w') as f:
+        f.write('\n'.join(out) + '\n')
+
+
 def transport_linear(path):
     with open(path, 'w') as f:
         f.write('TITLE = "Transport Properties"\nVARIABLES = "Temperature", "Viscosity", "Conductivity"\n')
@@ -552,8 +645,9 @@ def case(name, r, faces, sname, cdir):
                                 % (b, i, j, k, reg, vu, vown, h, x[0], x[1], x[2]))
         svals.append(vals)
     os.makedirs(os.path.join(cdir, 'INPUT'), exist_ok=True)
+    ns = SPECIES.get(sname.split('+')[0], 1)
     write_mesh(os.path.join(cdir, 'INPUT', 'ic.tec'), blocks,
-               (['rho1', 'u', 'v', 'w', 'p'] + ['rhoNuTilde'] * (nv - 5), svals))
+               (['rho%d' % (s + 1) for s in range(ns)] + ['u', 'v', 'w', 'p'] + ['rhoNuTilde'] * (nv - 4 - ns), svals))
     if exact:
         if sname != 'contact-x':
             raise SystemExit('exact fills: the state contact-x only')
@@ -581,6 +675,12 @@ if __name__ == '__main__':
         atlas(a[1], int(a[2]), a[3], a[4])
     elif len(a) == 2 and a[0] == 'periodic-k':
         periodic_k(a[1])
+    elif len(a) in (4, 5) and a[0] == 'walls':
+        walls(a[1], int(a[2]), a[3], (LINT_T0 if a[4] == 'T0' else float(a[4])) if len(a) == 5 else None)
+    elif len(a) == 2 and a[0] == 'fer14':
+        fer14(a[1])
+    elif len(a) >= 3 and a[0] == 'gas':
+        gas(a[1], a[2:])
     elif len(a) == 2 and a[0] == 'transport-linear':
         transport_linear(a[1])
     else:

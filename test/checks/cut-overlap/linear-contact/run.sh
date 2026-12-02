@@ -30,6 +30,21 @@
 #  the boundary records filled after the retired cells, as MOSE counts them at
 #  the end of the run, against the count from the files (check_cut.py late;
 #  the walls' second cells, retired beside cut cells, are among them).
+#  The other Riemann solvers and limiters on A20 at level 1 (as in
+#  Cut.FreeStream, riemann-options-Mco = 0.1), the contact's two parts: the
+#  exact part at most 6e-11 for every one (1.7e-13 measured); the band part at
+#  most 0.25 (0.226 measured with superbee, 0.113 with mc, 0.074 with vanalbada,
+#  0.09 with the solvers that resolve the contact), at most 0.5 with HLLE, LLF and
+#  Rusanov (0.32, 0.37, 0.37 measured, in the second layer of H: their
+#  dissipation, the full wave speeds, acts on the jumps that the convex fills of
+#  the 105 ghost cells leave at the faces of the first layer).
+#  Two species (make_deck.py gas: A of the molar mass of air, B of 44, both the
+#  table of test/common/Air), each a fixed fraction (0.3, 0.7) of the density of
+#  contact, so linear: the rate of each against -u . grad rho_s, from the field
+#  after the step (check_cut.py species), the two parts and bounds of contact.
+#  With fractions that vary in space the gradients of the species are no longer
+#  parallel to the density's, and the limiter of the least-squares cells acts in
+#  the band (4.5e-5 and 2.5e-4 there): first order, not a defect.
 #===============================================================================
 set -uo pipefail
 
@@ -63,6 +78,29 @@ for deck in A20 Aeq0 A0e1e-6 D; do
 done
 
 python3 -B "$DECKS/check_cut.py" contact "${list[@]}" || fail=1
+
+# the other Riemann solvers and limiters, A20 at level 1
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov exact"
+others=()
+wide=()
+for s in $SCHEMES; do
+  c=OUTPUT/A20-r1-contact-${s//+/p}
+  extra="riemann-solver = $s;riemann-options-Mco = 0.1"
+  [[ $s == HLLC-PC ]] && extra="$extra;integration-variables = prec"
+  mkcase $c A20 1 extrapolation contact res "$extra" && runcase $c 1 || { fail=1; continue; }
+  case $s in HLLE|LLF|Rusanov) wide+=($c) ;; *) others+=($c) ;; esac
+done
+for l in vanalbada superbee mc; do
+  c=OUTPUT/A20-r1-contact-$l
+  mkcase $c A20 1 extrapolation contact res "flux-limiter = $l" && runcase $c 1 && others+=($c) || fail=1
+done
+python3 -B "$DECKS/check_cut.py" contact "${others[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" contact -b 0.5 "${wide[@]}" || fail=1
+
+# two species
+c=OUTPUT/A20-r1-contact2
+mkcase $c A20 1 extrapolation contact2 res && python3 -B "$DECKS/make_deck.py" gas $c A:28.970418 B:44.0 && \
+  runcase $c 1 && python3 -B "$DECKS/check_cut.py" species $c || fail=1
 
 for st in contact-x contact-x-exact; do
   mkcase OUTPUT/B-r1-$st B 1 extrapolation $st res && runcase OUTPUT/B-r1-$st 1 || fail=1
