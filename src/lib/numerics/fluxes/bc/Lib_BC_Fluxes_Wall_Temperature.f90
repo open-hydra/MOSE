@@ -36,7 +36,7 @@ contains
     real(R8) :: Prim_wall(nprim), mil, kl, Gradient(nprim,3), Stress(3), Flux(nprim)
     integer  :: vgrad_i
     real(R8) :: gvec1, gvec2, gvec3, VelGrad(3,3)
-    real(R8) :: kr, mit, kt
+    real(R8) :: kr, mit, kt, yw
     integer  :: tb(2)
     logical  :: wst
 
@@ -162,11 +162,18 @@ contains
     ! Residual update
     Blk % r (:,Im,Jm,Km) = Blk % r (:,Im,Jm,Km) - modfm2 * Flux
 
-    if (present(Ovar)) call Compute_Wall_Properties(stress=Stress, pw=prim(np), into=-modfm2, Tw=T_wall, &
-                                                    rhow=rho_wall, mu=mil,                          &
-                                                    y=blk%dl(im,jm,km)%c(dir)*0.5d0,                &
-                                                    qw=( kl + kt ) * dot_product ( Gradient(np,:), Normal ), &
-                                                    exit_array=Ovar)
+    ! the distance of the wall output (y+): that of the point where the state stands on a cut cell or a group
+    if (present(Ovar)) then
+      yw = blk%dl(im,jm,km)%c(dir)*0.5d0
+      if ( present(rec) ) then
+        if ( rec % wy > 0.0_R8 ) yw = rec % wy
+      end if
+      call Compute_Wall_Properties(stress=Stress, pw=prim(np), into=-modfm2, Tw=T_wall, &
+                                   rhow=rho_wall, mu=mil,                          &
+                                   y=yw,                                           &
+                                   qw=( kl + kt ) * dot_product ( Gradient(np,:), Normal ), &
+                                   exit_array=Ovar)
+    end if
 
   end subroutine BC_Wall_Temperature
 
