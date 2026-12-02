@@ -17,6 +17,9 @@ usage:
         B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
         (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
         face (the set-up refuses a connection on a listed face), 400 elsewhere; INPUT/bc.txt rewritten
+  make_deck.py symmetry <case dir> <faces>
+        the extrapolated faces (400) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks) rewritten as
+        symmetry planes (300); W's are symmetry planes already
   make_deck.py walls <case dir> <code> <faces> [<value>]
         the slip walls (300) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks, y = 0 on B) rewritten
         as no-slip walls: 301 (its line q, ks, eps: q the heat flux into the gas, <value> W/m2, 0 without it; kG:
@@ -31,6 +34,9 @@ usage:
   make_deck.py transport-linear <file>
         the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
         LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
+  make_deck.py transport-scaled <table> <file> <factor>
+        the transport table <table> with its viscosity and conductivity times <factor> (the twin of a viscous run whose
+        ghost cells and convective fluxes are those of the run, its viscous fluxes negligible)
 decks (G the cut block, H the owner; r the level, 12 r cells of G per unit length):
   A20      G the unit cube, H a box of 0.5 x 0.4 x 0.4 of cells 0.8 h_G rotated by 20, 15 and 10 degrees about x, y, z
            around (0.5137, 0.4871, 0.5063)
@@ -58,6 +64,8 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
   started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
+  linvelsym (LINVS_U0 + LINVS_GRAD x at uniform density and pressure: v proportional to y, u and w linear in x and z
+  only, so that a symmetry plane y = 0 mirrors it exactly, with d v / d y and the derivatives along the plane non-zero),
   linnut (at rest, uniform density and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ =
   LINNUT_A + LINNUT_G . x, linear), lintemp (at rest, uniform density, the temperature LINT_T0 + LINT_G . x, linear,
   so the pressure too), linvelt (the velocity of linvel with the density and temperature of lintemp), shearv (at rest
@@ -90,6 +98,8 @@ PI = 4.0 * math.atan(1.0)
 RHO, P = 1.2, 1.0e5
 LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
 LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
+LINVS_U0 = (30.0, 0.0, 7.5)                                                            # m/s
+LINVS_GRAD = ((0.3, 0.0, 0.1), (0.0, 0.4, 0.0), (-0.1, 0.0, 0.25))                     # du_i/dx_j, 1/s
 LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                       # nu~ (m2/s), its gradient (m/s)
 RG = 8314.46261815324 / 28.970418                                                     # test/common/Air
 LINT_T0, LINT_G = P / (RHO * RG), (40.0, -30.0, 20.0)                                 # K at the origin, K/m
@@ -410,6 +420,8 @@ def state(name, x):
         return [RHO, SHEARV_A * math.cos(2.0 * PI * x[1]), 0.0, 0.0, P]
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
+    if name == 'linvelsym':
+        return [RHO] + [LINVS_U0[i] + sum(LINVS_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     if name in ('lintemp', 'linvelt'):
         u = state('linvel', x)[1:4] if name == 'linvelt' else [0.0, 0.0, 0.0]
         return [RHO] + u + [RHO * RG * (LINT_T0 + sum(LINT_G[d] * x[d] for d in range(3)))]
@@ -527,6 +539,21 @@ def table_k(d, T):
     raise SystemExit('the temperature %g is outside the transport table of %s' % (T, d))
 
 
+def symmetry(d, faces):
+    out, n, m = [], 0, 0
+    for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+        t = l.split()
+        if len(t) == 6 and t[5] in ('300', '400') and (faces == 'all' or (faces == 'y0' and t[4] == '3')):
+            n += t[5] == '400'
+            m += t[5] == '300'
+            l = l[:-3] + '300'
+        out.append(l)
+    open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+    if n + m == 0:
+        sys.exit('symmetry: no record of 400 or 300 on the faces ' + faces)
+    print('symmetry: %d records rewritten, %d symmetry already' % (n, m))
+
+
 def walls(d, code, faces, value=None):
     """value: of 302 the wall temperature, of 301 the heat flux into the gas (0: adiabatic)"""
     out, n = [], 0
@@ -594,6 +621,20 @@ def transport_linear(path):
         f.write('ZONE T="Air"\nI=10000, F=POINT\n')
         for t in range(1, 10001):
             f.write('%.1f %.17e %.17e\n' % (t, LINT_MU0 * t / LINT_T0, LINT_K0 * t / LINT_T0))
+
+
+def transport_scaled(src, path, factor):
+    """the transport table src with its viscosity and conductivity times factor"""
+    out = []
+    for l in open(src):
+        t = l.split()
+        try:
+            v = [float(x) for x in t]
+        except ValueError:
+            v = None
+        out.append('%.1f %.17e %.17e' % (v[0], v[1] * factor, v[2] * factor) if v is not None and len(v) == 3
+                   else l.rstrip('\n'))
+    open(path, 'w').write('\n'.join(out) + '\n')
 
 
 def case(name, r, faces, sname, cdir):
@@ -709,6 +750,8 @@ if __name__ == '__main__':
         atlas(a[1], int(a[2]), a[3], a[4])
     elif len(a) == 2 and a[0] == 'periodic-k':
         periodic_k(a[1])
+    elif len(a) == 3 and a[0] == 'symmetry':
+        symmetry(a[1], a[2])
     elif len(a) in (4, 5) and a[0] == 'walls':
         v = None
         if len(a) == 5:
@@ -721,6 +764,8 @@ if __name__ == '__main__':
         fer14(a[1])
     elif len(a) >= 3 and a[0] == 'gas':
         gas(a[1], a[2:])
+    elif len(a) == 4 and a[0] == 'transport-scaled':
+        transport_scaled(a[1], a[2], float(a[3]))
     elif len(a) == 2 and a[0] == 'transport-linear':
         transport_linear(a[1])
     else:

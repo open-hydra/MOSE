@@ -673,11 +673,11 @@ contains
   end subroutine Open_Geometry
 
 
-  !> The walls (301, 302) of the cut cells and of the members of the groups: the distance wy from the plane of the wall
-  !> face (through the mean of its nodes, along its normal) of the point where the state of the cell stands, the
-  !> centroid of the open part of a cut cell or the centroid of a group. Their fluxes take the differences across the
-  !> wall over it (BC_Wall_Heat, BC_Wall_Temperature; the wall state of Ghost_Wall), where the metric gives the distance
-  !> of the whole cell's centre.
+  !> The walls (301, 302) and the symmetry faces (300) of the cut cells and of the members of the groups: the distance
+  !> wy from the plane of the face (through the mean of its nodes, along its normal) of the point where the state of the
+  !> cell stands, the centroid of the open part of a cut cell or the centroid of a group. Their viscous fluxes take the
+  !> differences across the face over it (BC_Wall_Heat, BC_Wall_Temperature, BC_Symmetry_Visc; the wall state of
+  !> Ghost_Wall), where the metric gives the distance of the whole cell's centre.
   subroutine Wall_Distances ( domain )
     use MOSE_Advanced_Types_m
     use MOSE_Lib_BC_Fluxes, only: Face_Index
@@ -702,7 +702,7 @@ contains
       line(b) % c(domain % cut % cl(c) % c(2), domain % cut % cl(c) % c(3), domain % cut % cl(c) % c(4)) = c
     end do
     do r = 1, domain % nbound
-      if ( domain % bc(r) % type /= 301 .and. domain % bc(r) % type /= 302 ) cycle
+      if ( all ( domain % bc(r) % type /= [300, 301, 302] ) ) cycle
       b = domain % bc(r) % b
       if ( .not. allocated ( domain % blk(b) % cut_class ) ) cycle
       g = domain % blk(b) % cut_group(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k)

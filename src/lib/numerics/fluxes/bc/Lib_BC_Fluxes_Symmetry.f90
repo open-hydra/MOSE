@@ -128,7 +128,7 @@ contains
   end subroutine BC_Symmetry_Eul
 
 
-  subroutine BC_Symmetry_Visc ( Im, Jm, Km, Fm, Blk, RSM )
+  subroutine BC_Symmetry_Visc ( Im, Jm, Km, Fm, Blk, RSM, wy, gv )
     use FLINT_Lib_Thermodynamic
     use MOSE_Lib_RANS
     use MOSE_Lib_Fluid
@@ -137,8 +137,12 @@ contains
     integer, intent(in) :: Im, Jm, Km, Fm
     logical, intent(in)  :: RSM
     type(MOSE_block_type), intent(inout), target :: Blk
+    ! a face of a cut cell or of a group (cut-overlap mesh): the distance of the point where its state stands from the
+    ! plane, and the least-squares gradient of its velocity, d u(i) / d x(j)
+    real(R8), optional, intent(in) :: wy, gv(3,3)
     ! Local
-    integer :: modfm, modfm1, modfm2, modfm3, dir, Face_i, Face_j, Face_k, a, b, c
+    integer :: modfm, modfm1, modfm2, modfm3, dir, Face_i, Face_j, Face_k, a, b, c, q
+    real(R8) :: Pt(3,3)
     real(R8) :: Normal(3), Area, Prim(nprim), rho, Rgas, mil, mie
     real(R8), pointer, contiguous :: M(:,:)   ! the metric of the cell or of the face, read in place
     real(R8) :: Prim_Wall(nprim), Gradrij(nRANS,3), Rij_Ghost(6), dist
@@ -210,6 +214,21 @@ contains
     Gradient (:,c) = ( Vel8 - Vel7 + Vel10 - Vel9 ) * 0.25d0
 
     Gradient = matmul ( Gradient, M )
+
+    ! A face of a cut cell or of a group: across the plane the difference with the mirror image of the point where the
+    ! state stands, wy from it (the normal velocity alone changes there), along the outward normal Modfm2 Normal; along
+    ! the plane the cell's gradient of its tangential velocity (the normal velocity, odd across the plane, has none on
+    ! it), not the differences of index neighbours that the cut leaves at other points or retires
+    if ( present(gv) .and. present(wy) ) then
+      do q = 1, 3
+        Pt(:,q) = - Normal * Normal(q)
+        Pt(q,q) = Pt(q,q) + 1d0
+      end do
+      Gradient = matmul ( Pt, matmul ( gv, Pt ) )
+      do q = 1, 3
+        Gradient(:,q) = Gradient(:,q) + ( Vel2 - Vel1 ) * ( Modfm2 * Normal(q) / ( 2d0 * wy ) )
+      end do
+    end if
 
     ! Eddy viscosity
     mie = 0d0
