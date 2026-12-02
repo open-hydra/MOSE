@@ -997,7 +997,7 @@ def rsum(tol, folders, mtol=None):
         rows = [(q, tol) for q in names if q == rn or q.lower() in ('rhoe', 'rho_e', 'e')]
         if mtol is not None:
             rows += [(q, mtol) for q in ('rhou', 'rhov', 'rhow')]
-        for n, tol in rows:
+        for n, bound in rows:
             s = a = 0.0
             for kk, val in cv.items():
                 if reg[kk].startswith('G retired') or val['dt'] == 0.0:
@@ -1006,7 +1006,7 @@ def rsum(tol, folders, mtol=None):
                 s += r
                 a += abs(r)
             d = abs(s) / a if a > 0 else 0.0
-            verdict(d <= tol, '%s: |sum R V| / sum |R V| of %s = %.2e (bound %g)' % (name, n, d, tol))
+            verdict(d <= bound, '%s: |sum R V| / sum |R V| of %s = %.2e (bound %g)' % (name, n, d, bound))
 
 
 def stable(folders):
