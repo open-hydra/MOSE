@@ -36,6 +36,7 @@ contains
     integer  :: f, lower, upper, i, ii, b
     integer  :: error
     integer  :: Bm, Im, Jm, Km, Fm, mman
+    integer  :: ecut                                 ! the band entry of a cut cell or group (cut-overlap mesh)
     real(R8) :: T0, g, mdot_face, rhot(nsc), visct(1:nrans)
     real(R8) :: r_fc(3)                              ! Face centre [m] (stationary-wall BCs)
     logical  :: RSM, soot_enabled
@@ -78,7 +79,7 @@ contains
         upper = lower + domain % local_bf_count(b,f) - 1
 
         !$omp do schedule (dynamic, 64) private(ii, i, Bm, Im, Jm, Km, Fm, error, mman, rhot, visct, &
-        !$omp   T0, g, mdot_face, r_fc, ablating, Tw_surface, dR)
+        !$omp   T0, g, mdot_face, r_fc, ablating, Tw_surface, dR, ecut)
         do ii = lower, upper
           i  = domain % local_bf_idx(ii)
           Bm = domain % bc(i) % b
@@ -128,8 +129,15 @@ contains
 
             case (300) ! symmetry
               call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
-              if (model>0) &
+              ! a cut cell or a group: its distance from the plane and the velocity gradient of its band entry
+              ecut = 0
+              if ( model > 0 .and. domain % bc(i) % wy > 0.0_R8 ) ecut = domain % cut % blk(Bm) % band_at(Im,Jm,Km)
+              if ( ecut > 0 ) then
+                call BC_Symmetry_Visc ( Im, Jm, Km, Fm, domain % blk(Bm), RSM, wy = domain % bc(i) % wy, &
+                                        gv = domain % cut % blk(Bm) % band(ecut) % gv(nu:nw,:) )
+              else if (model>0) then
                 call BC_Symmetry_Visc ( Im, Jm, Km, Fm, domain % blk(Bm), RSM )
+              end if
 
             case (301) ! wall: prescribed heat flux
               call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
