@@ -36,12 +36,19 @@ MOSE then advances:
   theirs by the spread of their kinetic energy);
 - across each piece one flux, added to the cell of H and taken from the cut cell; across the open part of each face of
   a cut cell its flux; a closed face carries none. Next to the cut the states of these faces come from least-squares
-  gradients limited by Barth and Jespersen. With viscous terms each of these faces and pieces also carries the viscous
-  flux (and the diffusion of species, turbulence variables and soot) from the unlimited least-squares gradients of its
-  two cells, their mean corrected along the line between the two cells to the difference of their values (central
-  differences on a cell beyond the cells next to the cut), the viscosity and conductivity at the mean of the two states
-  of the convective flux there; the sources of Spalart-Allmaras take the velocity, `nu~` and density gradients of these
-  cells and of the owner's cells that hold pieces from the same least-squares stencils;
+  gradients limited by Barth and Jespersen; the side of H of a piece takes the limited slopes of its cell along the
+  index lines, the partial densities, the pressure and the turbulence variables of a one- or two-equation model each
+  scaled by a factor of its own so that at its pieces it stays at least half the cell's value (the partial densities
+  and those turbulence variables also at most twice it), the velocity untouched: a strong jump across the cut keeps
+  them positive there, as at the faces of the regular scheme, a steep trace species scales its own slope only, and a
+  variable that falls by less than half the cell's value toward every piece is not touched (a species born from zero,
+  as the radicals of a finite-rate mechanism, can be). With viscous terms each of these faces and pieces
+  also carries the viscous flux (and the diffusion of species, turbulence variables and soot) from the
+  unlimited least-squares gradients of its two cells, their mean corrected along the line between the two cells to the
+  difference of their values (central differences on a cell beyond the cells next to the cut), the viscosity and
+  conductivity at the mean of the two states of the convective flux there; the sources of Spalart-Allmaras take the
+  velocity, `nu~` and density gradients of these cells and of the owner's cells that hold pieces from the same
+  least-squares stencils;
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as means of the donors' primitive variables (partial densities, velocity, pressure, and rho times the
   turbulence variable) with the weights of the files, exact for a linear field whatever the gas, at the start of each

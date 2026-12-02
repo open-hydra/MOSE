@@ -70,6 +70,7 @@ ViscousPatch.ViscousOpenPatch light   2.5
 VolatileOrder                light   0.0
 AblatingWall                 medium  11
 Cut.Conservation             medium  -
+Cut.Positivity               medium  -
 Cut.FreeStream               medium  -
 Cut.LinearContact            medium  -
 Cut.SmallCells               medium  -
