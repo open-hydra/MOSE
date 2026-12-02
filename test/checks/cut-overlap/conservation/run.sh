@@ -59,6 +59,12 @@
 #  equilibrium step, 1e-2, and its solver's tolerance). Chemistry_Newstate and
 #  Chemistry_Equilibrium leave the retired cells alone; Fill_Retired writes them
 #  again before any flux or output reads them, so no leg sees that.
+#  Under ifx 2023.1 -O2 without -fp-model=strict the finite-rate leg can stop:
+#  H-radau5 "step size becomes too small" at the third step, in a regular cell.
+#  Measured by that call alone on inputs a few ulp apart: at the tolerance 1e-5
+#  its step control collapses on 27 of 130 at -O2, 0 of 198 at -O0, none with
+#  the tolerance 10 times either way. Build -O2 with -fp-model=strict for this
+#  leg (it passes); the RELEASE build (IPO) and gfortran 12 pass as built.
 #===============================================================================
 set -uo pipefail
 
