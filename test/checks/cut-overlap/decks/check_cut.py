@@ -109,6 +109,7 @@ usage: check_cut.py <mode> <case>... [options]
                            its members' open volumes against INPUT/ic.tec of the mass and of every row beyond the
                            pressure (rho times the turbulence variable), over the sum of their magnitudes: bound
                            <tol> (the set-up's merge takes the volume-weighted mean of the conserved variables).
+  positive <case>...       the solution finite, at the run's time-threshold, rho and p positive in every cell.
   rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
                            <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
   viscous <exact> <band> [-e <exact> <fill> <fill regions> [-l <linear regions>]] <ns case> <euler case> [...]
@@ -356,14 +357,14 @@ def freestream(folders, thin=None):
                                                  ratio, kk, area / geo[kk]['h'] ** 2, len(faces)))
 
 
-def numerics_key(folder, key, default):
-    """the value of key in [MOSE-Numerics] of the case's input.ini, or default"""
+def numerics_key(folder, key, default, section='[MOSE-Numerics]'):
+    """the value of key in section of the case's input.ini, or default"""
     sec = None
     for l in open(os.path.join(folder, 'input.ini')):
         t = l.split(';')[0].split('#')[0].strip()
         if t.startswith('['):
             sec = t
-        elif sec == '[MOSE-Numerics]' and '=' in t and t.split('=')[0].strip() == key:
+        elif sec == section and '=' in t and t.split('=')[0].strip() == key:
             return t.split('=', 1)[1].strip()
     return default
 
@@ -1014,6 +1015,26 @@ def finite(folders):
         verdict(finite_field(folder)[2], '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
 
 
+def positive(folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, _, _ = regions(folder)
+        fi, names, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        t = final_time(folder)
+        tt = float(numerics_key(folder, 'time-threshold', 'nan', '[MOSE-Parameters]'))
+        verdict(t is not None and t >= tt * (1.0 - 1e-9), '%s: final time %s (time-threshold %.6e)'
+                % (name, '%.6e' % t if t is not None else '-', tt))
+        rn = rho_name(names)
+        cells = [(k, v) for k, v in fi.items() if not reg[k].startswith('G retired')]
+        kr, vr = min(cells, key=lambda c: c[1][rn])
+        kp, vp = min(cells, key=lambda c: c[1]['p'])
+        verdict(vr[rn] > 0.0 and vp['p'] > 0.0, '%s: least rho %.4e (%s, %s), least p %.4e (%s, %s): positive'
+                % (name, vr[rn], reg[kr], kr, vp['p'], reg[kp], kp))
+
+
 def rsum(tol, folders, mtol=None):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
@@ -1371,6 +1392,8 @@ if __name__ == '__main__':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':
         chemistry(float(a[1]), float(a[2]), a[3], a[4])
+    elif mode == 'positive':
+        positive(a[1:])
     elif mode == 'rsum':
         if a[2] == '-m':
             rsum(float(a[1]), a[4:], float(a[3]))

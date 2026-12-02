@@ -1,7 +1,7 @@
 # Cut-overlap decks
 
 The files of the cut-overlap gates (`Cut.FreeStream`, `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`,
-`Cut.Order`, `Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level
+`Cut.Positivity`, `Cut.Order`, `Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level
 `<deck>-r<r>/`, the cut file `cut.txt` and one `bc-<faces>.txt` per kind of outer faces of the cut block
 (`extrapolation`, `symmetry`, `periodic`, `steady`), as ATLAS's BCB writes them into `fromATLAStoSolver/`. The meshes
 and the states are not stored: `make_deck.py case` writes a case folder from the deck's map and a state (its header
