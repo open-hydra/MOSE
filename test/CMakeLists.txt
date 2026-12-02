@@ -516,7 +516,7 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall, the thin plane, every Riemann solver but the exact one, the CFL ramp, the mean diffusive metric, the walls at rest, the wall stress and heat flux of the cut cells and groups to round-off")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall (the model's distance of the cut cells and groups at the point where their state stands), the thin plane, every Riemann solver but the exact one, the CFL ramp, the mean diffusive metric, the walls at rest, the wall stress and heat flux of the cut cells and groups to round-off")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
@@ -554,7 +554,7 @@ mose_test(Cut.FillOrder
     DIR checks/cut-overlap/fill
     KIND invariant  LABELS numerics unit 3D
     ENV "MOSE_CUT_FILL_BIN=$<TARGET_FILE:cut_fill_check>"
-    DESC "cut-overlap ghost fill on the box with walls and its periodic variant: a second fill at once changes no ghost cell, retired cell or connection array; the members of every group one reference velocity of the preconditioning")
+    DESC "cut-overlap ghost fill on the box with walls and its periodic variant: a second fill at once changes no ghost cell, retired cell or connection array; the members of every group one reference velocity of the preconditioning; with a wall, the model's wall distance of the cut cells and groups at the point where their state stands")
 mose_test(Cut.FileChecks
     DIR checks/cut-overlap/file-checks
     KIND contract  LABELS numerics unit 3D

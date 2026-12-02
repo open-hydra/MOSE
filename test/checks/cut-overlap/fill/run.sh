@@ -25,7 +25,13 @@
 #  preconditioning of that state (Update_Derived_Variables, smoothed twice over
 #  the face neighbours, which differ for the two members of a group): the
 #  members of every group must hold one value (Cut_Group_Ur; without it the
-#  members of 37 of the 60 groups of B differ).
+#  members of 37 of the 60 groups of B differ). On B and W (the cut parallel to
+#  the wall through the first layer) with the wall y = 0 (301), symmetry
+#  elsewhere, and Spalart-Allmaras, the same program checks the model's wall
+#  distance of every cut cell and group member against the distance from the
+#  wall of the point where its state stands (the centroid of the open part, of
+#  the group): relative miss at most 1e-12 (4.0e-16 measured; the distance of
+#  the whole cell's centre misses by 3.8e-2 on B, 0.67 on W).
 #  No deck that the set-up accepts makes the order of the tangential arrays
 #  matter (a connection on a face that the cut file lists is refused): their
 #  count shows that a second fill leaves them alone, not that they are filled
@@ -50,16 +56,22 @@ rm -rf OUTPUT
 mkdir OUTPUT
 
 status=0
-for c in B B-per; do
+for c in B B-per B-wall W-wall; do
   d=OUTPUT/$c
-  mkcase $d B 1 extrapolation uniform res "Y:equations = navier-stokes" || { status=1; continue; }
+  set=(extrapolation uniform "Y:equations = navier-stokes")
+  [[ $c == *-wall ]] && set=(symmetry uniform+nut "Y:equations = navier-stokes;Y:turbulence = SA")
+  mkcase $d ${c%%-*} 1 "${set[@]:0:2}" res "${set[2]}" || { status=1; continue; }
   if [[ $c == B-per ]]; then
     python3 -B "$DECKS/make_deck.py" periodic-k $d || { status=1; continue; }
   fi
+  if [[ $c == *-wall ]]; then
+    python3 -B "$DECKS/make_deck.py" walls $d 301 y0 > /dev/null || { status=1; continue; }
+  fi
   ( cd $d && OMP_NUM_THREADS=1 "$BIN" > fill.log 2>&1 ) || status=1
-  grep -a -E '^ (records filled|first fill|second fill|reference velocity)' $d/fill.log | sed "s/^/  $c:/"
+  grep -a -E '^ (records filled|first fill|second fill|reference velocity|wall distance)' $d/fill.log | sed "s/^/  $c:/"
   if grep -a -q '^CutFill: all checks passed' $d/fill.log; then
-    echo "  [ok  ] $c: a second fill changes nothing; the members of every group one reference velocity"
+    echo "  [ok  ] $c: a second fill changes nothing; the members of every group one reference velocity; the wall" \
+      "distance at the point where the state stands"
   else
     echo "  [FAIL] $c: see $d/fill.log"
     grep -a -m3 -E 'ERROR|STOP|forrtl' $d/fill.log | sed 's/^ */        /'

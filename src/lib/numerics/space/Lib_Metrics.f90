@@ -1506,6 +1506,31 @@ contains
   end function Cell_Centre
 
 
+  !> The point where Compute_Yn measures the wall distance of cell (i, j, k) (Cell_Centre), for a correction of that
+  !> distance (a cut cell of a cut-overlap mesh: MOSE_Mod_Cut)
+  function Yn_Centre ( blk, i, j, k ) result ( x )
+    implicit none
+    type(MOSE_block_type), intent(in) :: blk
+    integer, intent(in)               :: i, j, k
+    real(R8)                          :: x(3)
+
+    x = Cell_Centre ( blk, i, j, k )
+
+  end function Yn_Centre
+
+
+  !> The point p as Compute_Yn measures a distance from it: p, on an axisymmetric wedge (x, r, 0) (Meridional)
+  function Yn_Point ( p ) result ( q )
+    implicit none
+    real(R8), intent(in) :: p(3)
+    real(R8)             :: q(3)
+
+    q = p
+    if ( wall_meridional ) q = Meridional ( p )
+
+  end function Yn_Point
+
+
   !> (x, y, z) -> (x, r, 0), with r = sqrt(y^2 + z^2) the distance from the x axis.
   pure function Meridional ( p ) result ( q )
     implicit none

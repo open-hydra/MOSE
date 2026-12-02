@@ -43,10 +43,10 @@ usage: check_cut.py <mode> <case>... [options]
                            implicit factor of a steady step (the default) and the run without it (point-implicit =
                            false). Each rate of rho nu~ (the increment over the step) of the first is that of the
                            second divided by 1 + dt 2 cw1 fw nu~ / d^2 (SA_Source_Blk, SA_Source_Cut), d the distance
-                           of the cell's centre (the mean of its nodes) from the wall, fw at rest at that distance:
-                           per region, max of the relative miss of rate_explicit / rate - 1 against dt 2 cw1 fw nu~ /
-                           d^2, bound <tol>. The groups are left out: their rate sums their members', each with its
-                           own factor (the centres of the two members differ).
+                           from the wall y = 0 of the point where the state of the cell stands (the mean of its nodes;
+                           the centroid of the open part of a cut cell, of a group for its members), fw at rest at that
+                           distance: per region, max of the relative miss of rate_explicit / rate - 1 against dt 2 cw1
+                           fw nu~ / d^2, bound <tol>.
   ramp <tol> <factor> <case> <plain case>   one residual with cfl-rise-threshold set and without: the step of every
                            cell (not retired) of the first is <factor> (the iteration over the threshold) times that of
                            the second, relative miss bound <tol>.
@@ -533,9 +533,10 @@ def implicit(tol, folder, explicit):
     worst, fmin = {}, 1.0
     for kk, val in cp.items():
         r = reg[kk]
-        if r.startswith('G retired') or r.startswith('G grouped'):
+        if r.startswith('G retired'):
             continue
-        _, cfi = sa_source(rho, mu, ic[kk]['rhoNuTilde'] / rho, cen[kk][1])
+        d = geo[kk]['x'][1] if r.startswith('G cut') or r.startswith('G grouped') else cen[kk][1]
+        _, cfi = sa_source(rho, mu, ic[kk]['rhoNuTilde'] / rho, d)
         a = val['dt'] * cfi
         fmin = min(fmin, 1.0 / (1.0 + a))
         got = (ce[kk][nt] / ce[kk]['dt']) / (val[nt] / val['dt']) - 1.0
