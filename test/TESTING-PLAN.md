@@ -82,7 +82,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
-| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks | 1.2 |
+| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill | 1.2 |
 | `Restart.Counters` | identity | a restart carries every counter: numbered outputs, histories, probes | 4.2 |
 | `TimeIntegration.TimeControl` | order | second order in time with a time-dependent inlet, time tables, stop rules | 3.2 |
 | `TimeIntegration.Quasi2DSymmetry` | invariant | symmetry faces of quasi-2-D and 1-D cases: round-off in w does not grow | 4.6 |
@@ -159,7 +159,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Preconditioning` | exact | low-Mach cylinder, Mach 0.01 and 0.001: Cp Mach-independent, near potential flow | 36 |
 | `AblatingWall` | exact | ablation 503, 504 and SRM grain 502 against the closed form, surface reactions 505 and pyrolysing ablator 506 by the relations of the wall model | 11 |
 | `RSMDecay` | exact | SSG/LRR decay of isotropic turbulence against the closed form | 31 |
-| `Restart` | identity | split run plus restart equals the straight run, every format, probes, three cut-overlap pairs | - |
+| `Restart` | identity | split run plus restart equals the straight run, every format, probes, three cut-overlap pairs, one again with the convex fill | - |
 | `TimeIntegration.LocalTimeStep` | robustness | local time step stable on square, skewed and cubic cells | 5.1 |
 | `TimeIntegration.TurbulenceSources` | order | turbulence sources in time-accurate runs: order and positivity at a wall | 5.2 |
 | `TimeIntegration.MultigridStart` | identity | FAS cycle from cycle-start and Spalart-Allmaras in it from cycle-turbulence-start: as a restart, bit for bit | - |
@@ -170,7 +170,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `ViscousPatch.ViscousLinearPatch` | exact | patch test of the viscous fluxes: linear fields on any mesh | 6.2 |
 | `ViscousPatch.ViscousWallPatch` | exact | patch test next to walls of prescribed temperature | 12 |
 | `Cut.FreeStream` | invariant | cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress) and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall (the model's distance of the cut cells and groups at the point where their state stands), the thin plane, every Riemann solver but the exact one and LMRoe, the CFL ramp, the mean diffusive metric, the walls at rest, the wall stress and heat flux of the cut cells and groups to round-off, the wall temperature of a wall that heats the gas, the closure of the walls and of a symmetry plane through the open areas of their faces | - |
-| `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.17 next to it in units of the speed times the density gradient (3 times the largest measured), with every Riemann solver but the exact one and LMRoe and every limiter, and with two species whose fractions vary | - |
+| `Cut.LinearContact` | exact | cut-overlap decks of ATLAS: a linear contact exact with the linear fill of the 105 ghosts away from the outer faces of the cut block, with every Riemann solver but the exact one and LMRoe and every limiter, and with two species whose fractions vary, and with the convex fill within 0.17 next to the cut in units of the speed times the density gradient (3 times the largest measured) | - |
 | `Cut.Conservation` | invariant | cut-overlap decks of ATLAS in closed boxes (Euler) and the periodic cube (Navier-Stokes, Spalart-Allmaras): mass and energy conserved to round-off over ten RK3 steps, momentum too in the periodic cube, the merge of a group at set-up keeping mass and rho nu~, the walls 300 to 302 with Navier-Stokes, and a reacting gas (finite-rate chemistry at two tolerances and equilibrium chemistry: the inert element at round-off, the drift of each element within 3 times that of the cube alone, the members of a group one state) | - |
 | `Cut.ViscousStep` | robustness | cut cells open by one half under a viscous step: 2000 Heun steps at vnn 0.44 finite, their step from the open geometry, and a shear on the smallest cut cells and groups at each cell's own step (vnn 0.49) never growing | - |
 | `Cut.SmallCells` | robustness | a layer of cut cells open by 1e-6 crossed by a vortex: finite, conserved as the one block, global and local steps | - |

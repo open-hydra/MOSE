@@ -71,6 +71,7 @@ MOSE reads `input.ini` again every `ini-diter` iterations. The column *During th
 | space-reconstruction |  | MUSCL, first-order | yes | fixed | Space reconstruction method |
 | flux-limiter |  | vanalbada, minmod, superbee, vanleer, mc |  no | fixed | Flux limiter for MUSCL reconstruction (van Leer if omitted; ignored with first-order) |
 | diffusive-metric | stencil | stencil, mean |  no | fixed | Face metric of the viscous fluxes: stencil (exact for a linear field on any mesh) or mean (mean of the two cell metrics) |
+| cut-overlap-fill | linear | linear, convex |  no | fixed | Fill of the ghost cells of the 105 faces of a cut-overlap mesh: linear (each donor taken at the ghost cell with its limited least-squares gradient, exact for a linear field) or convex (the donors' values) |
 | shock-detector |  | Tramel, Chen |  no | fixed | Shock detector method |
 | riemann-solver | HLLC | HLLC, HLLC+Tramel, HLLC+Chen, HLLC-PC, HLLE, HLLE++, SLAU, SLAU2, LMRoe, MiczekRoe, AUSM+, AUSM+M, LLF, Rusanov, exact |  no | fixed | Riemann solver |
 | riemann-options-Mco | 0.0 | >= 0 |  no | taken | Low-Mach acoustic-dissipation cutoff Mach (floor) |

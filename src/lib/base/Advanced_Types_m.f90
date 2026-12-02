@@ -234,6 +234,8 @@ module MOSE_Advanced_Types_m
     real(R8) :: gr(3) = 0.0_R8               ! turbulence-model runs: the gradient of the density, unlimited
     real(R8) :: rt(2) = 0.0_R8               ! turbulence-model runs: the first turbulence row of the residual of each
                                              ! member before its source
+    real(R8), allocatable :: qb(:,:)         ! a donor of the linear fill: the least and the largest value of the
+                                             ! cell, of its stencil and of gb, (nprim, 2), of the current stage
   end type MOSE_cut_band_type
 
   type :: MOSE_cut_map_type
@@ -242,6 +244,8 @@ module MOSE_Advanced_Types_m
 
   !> The cut-overlap data of one block: the line of CELLS of each cell and of FACES of each face (0: not listed), the
   !> least-squares cells of the block as a cut block (band) and as an owner (own), and the entry of each cell in them.
+  !> With the linear fill of the 105 ghost cells: the cells of the block that are their donors (fill, a group once by its
+  !> holder), with the stencils, weights and points of the band, and their entry fill_at.
   !> Band faces: the faces between two cells of a cut block with a least-squares cell on one side at least, whose
   !> convective flux MOSE_Mod_Cut computes; bface(:,n) = direction, face index (i, j, k) (between the cells of index n and
   !> n + 1 along the direction), bS and bxf its area vector and centroid (Cut_Face), bflux its flux of the stage along
@@ -250,8 +254,8 @@ module MOSE_Advanced_Types_m
   type :: MOSE_cut_block_type
     integer, allocatable                  :: cell(:,:,:)
     type(MOSE_cut_map_type)               :: face(3)
-    integer, allocatable                  :: band_at(:,:,:), own_at(:,:,:)
-    type(MOSE_cut_band_type), allocatable :: band(:), own(:)
+    integer, allocatable                  :: band_at(:,:,:), own_at(:,:,:), fill_at(:,:,:)
+    type(MOSE_cut_band_type), allocatable :: band(:), own(:), fill(:)
     integer,  allocatable                 :: bface(:,:), bcell(:,:), dtc(:)
     real(R8), allocatable                 :: bS(:,:), bxf(:,:), bflux(:,:)
     real(R8), allocatable                 :: bxo(:,:)   ! viscous runs: the position of the side of a band face that is
@@ -261,6 +265,13 @@ module MOSE_Advanced_Types_m
 
   type :: MOSE_cut_type
     logical :: active = .false.                                 ! a cut-overlap mesh on this level
+    ! The fill of the ghost cells of the 105 faces (cut-overlap-fill): each donor's value taken at the ghost cell with its
+    ! least-squares gradient before the mean (linear), or the donors' values (convex). Linear only: xg(:,l,r) the
+    ! position of the ghost cell of layer l of the 105 record r; fill_count the donor cells, those of them outside the
+    ! band, and the retired cells and 106 ghost cells that take a donor in a ghost cell of a 105 face
+    logical :: linear_fill = .false.
+    real(R8), allocatable :: xg(:,:,:)
+    integer :: fill_count(3) = 0
     type(MOSE_cut_pair_type),    allocatable :: pair(:)
     type(MOSE_cut_cell_type),    allocatable :: cl(:)           ! CELLS
     type(MOSE_cut_face_type),    allocatable :: fc(:)           ! FACES
