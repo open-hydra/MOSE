@@ -36,6 +36,7 @@ module MOSE_Lib_Cut
   public :: Cut_Owner_Gradient, Cut_Reconstruct
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
   public :: Cut_Holder, Cut_Group_Volume
+  public :: Ghost_Centroid24, Cut_Stencil_Bounds
 
   ! The corners of the six faces of a cell, each in a cyclic order that turns the same way about the outward normal, as
   ! node numbers of Compute_Metric_Tensor, 1 + 4 a + 2 b + c at the corner (a, b, c) along (i, j, k): i-, i+, j-, j+, k-, k+
@@ -114,6 +115,52 @@ contains
     call Cell_Centroid24 ( N, x, V )
 
   end function Cut_Cell_Position
+
+
+  !> Position of the ghost cell of layer l (1 or 2) behind face f of the cell c of a block: the 24-tetrahedron centroid of
+  !> the cell whose nodes continue the block's linearly along the index direction of the face (the preprocessor's
+  !> ghost nodes and the target of its fill weights). The block holds no ghost node: they are extrapolated here.
+  function Ghost_Centroid24 ( blk, c, f, l ) result ( x )
+    use MOSE_Advanced_Types_m, only: MOSE_block_type
+    use MOSE_Parameters_m,     only: guide
+    implicit none
+    type(MOSE_block_type), intent(in) :: blk
+    integer, intent(in)               :: c(3), f, l
+    real(R8)                          :: x(3)
+    ! Local
+    real(R8) :: N(3,8), V
+    integer  :: g(3), q(3), d, a1, a2, a3, nd, s, q0(3), q1(3)
+
+    d = ( f + 1 ) / 2
+    nd = blk % dim(d)
+    g = c - l * guide(f,:)
+    do a1 = 0, 1
+      do a2 = 0, 1
+        do a3 = 0, 1
+          q = g - 1 + [a1, a2, a3]
+          if ( q(d) >= 0 .and. q(d) <= nd ) then
+            N(:, 1 + 4*a1 + 2*a2 + a3) = blk % node(q(1), q(2), q(3)) % c
+            cycle
+          end if
+          q0 = q
+          q1 = q
+          if ( q(d) < 0 ) then
+            q0(d) = 0
+            q1(d) = 1
+            s = -q(d)
+          else
+            q0(d) = nd
+            q1(d) = nd - 1
+            s = q(d) - nd
+          end if
+          N(:, 1 + 4*a1 + 2*a2 + a3) = blk % node(q0(1), q0(2), q0(3)) % c + real(s, R8) &
+                                     * ( blk % node(q0(1), q0(2), q0(3)) % c - blk % node(q1(1), q1(2), q1(3)) % c )
+        end do
+      end do
+    end do
+    call Cell_Centroid24 ( N, x, V )
+
+  end function Ghost_Centroid24
 
 
   !> The least-squares cells of every block of a cut-overlap mesh (see the head of the module) with their positions,
@@ -203,6 +250,12 @@ contains
       end do
       deallocate ( special, inband )
     end do
+
+    ! ---- the linear fill of the 105 ghost cells: their positions, and their donors as least-squares cells
+    if ( domain % cut % linear_fill ) then
+      call Setup_Fill_Donors ( )
+      if ( len(msg) > 0 ) return
+    end if
 
     ! ---- the owners: the cells that hold pieces
     do b = 1, domain % nb
@@ -470,6 +523,110 @@ contains
       call Cut_Face ( domain, bb, d, fi, S, xf )
     end subroutine Face_Of
 
+    !> The linear fill of the 105 ghost cells: the positions of the two ghost cells of every 105 record
+    !> (Ghost_Centroid24), and one least-squares cell per donor (a group by its holder, as the record names it) with the
+    !> stencil and the points of a cell of the band (Stencil, Targets), also where the donor lies outside the band. Counts
+    !> (domain % cut % fill_count) the donors, those outside the band, and the retired cells and 106 ghost cells with a
+    !> donor in a ghost cell of a 105 face: they are filled before the linear fill, from the convex fill there.
+    subroutine Setup_Fill_Donors ( )
+      integer :: rr, lay, cd, bs, q(3), gq, ee, ii, jj, kk, nout, ntot, ndep
+      integer, allocatable :: nfill(:)
+
+      allocate ( domain % cut % xg(3, 2, domain % nbound), source = 0.0_R8 )
+      allocate ( nfill(domain % nb), source = 0 )
+      ! one entry per donor cell
+      do rr = 1, domain % nbound
+        if ( domain % bc(rr) % type /= 105 ) cycle
+        associate ( rc => domain % bc(rr) )
+          do lay = 1, 2
+            domain % cut % xg(:, lay, rr) = Ghost_Centroid24 ( domain % blk(rc % b), [rc % i, rc % j, rc % k], rc % f, lay )
+          end do
+          do cd = 1, sum ( rc % ni )
+            bs = rc % donorID(cd,1)
+            q = rc % donorID(cd,2:4)
+            if ( .not. allocated(domain % cut % blk(bs) % fill_at) ) &
+              allocate ( domain % cut % blk(bs) % fill_at(domain % blk(bs) % dim(1), domain % blk(bs) % dim(2), &
+                                                          domain % blk(bs) % dim(3)), source = 0 )
+            if ( domain % cut % blk(bs) % fill_at(q(1), q(2), q(3)) /= 0 ) cycle
+            nfill(bs) = nfill(bs) + 1
+            domain % cut % blk(bs) % fill_at(q(1), q(2), q(3)) = nfill(bs)
+          end do
+        end associate
+      end do
+      ! stencils and points
+      nout = 0
+      ntot = 0
+      do bs = 1, domain % nb
+        if ( nfill(bs) == 0 ) cycle
+        allocate ( domain % cut % blk(bs) % fill(nfill(bs)) )
+        do kk = 1, size(domain % cut % blk(bs) % fill_at, 3)
+          do jj = 1, size(domain % cut % blk(bs) % fill_at, 2)
+            do ii = 1, size(domain % cut % blk(bs) % fill_at, 1)
+              ee = domain % cut % blk(bs) % fill_at(ii, jj, kk)
+              if ( ee == 0 ) cycle
+              associate ( e => domain % cut % blk(bs) % fill(ee) )
+                gq = domain % blk(bs) % cut_group(ii, jj, kk)
+                if ( gq > 0 ) then
+                  e % nm = 2
+                  e % m(:,1) = domain % cut % grp(gq) % holder(2:4)
+                  e % m(:,2) = domain % cut % grp(gq) % partner(2:4)
+                else
+                  e % nm = 1
+                  e % m(:,1) = [ii, jj, kk]
+                end if
+              end associate
+            end do
+          end do
+        end do
+        do ee = 1, nfill(bs)
+          associate ( e => domain % cut % blk(bs) % fill(ee) )
+            call Stencil ( bs, e )
+            if ( len(msg) > 0 ) return
+            call Targets ( bs, e )
+            ntot = ntot + 1
+            if ( .not. allocated(domain % cut % blk(bs) % band_at) ) then
+              nout = nout + 1
+            else if ( domain % cut % blk(bs) % band_at(e % m(1,1), e % m(2,1), e % m(3,1)) == 0 ) then
+              nout = nout + 1
+            end if
+          end associate
+        end do
+      end do
+      ! the retired cells and the 106 ghost cells whose donors hold a ghost cell of a 105 face
+      ndep = 0
+      do rr = 1, size(domain % cut % ret)
+        if ( any ( [( Behind_105 ( domain % cut % ret(rr) % donor(cd,:) ), cd = 1, domain % cut % ret(rr) % nd )] ) ) &
+          ndep = ndep + 1
+      end do
+      do rr = 1, domain % nbound
+        if ( domain % bc(rr) % type /= 106 ) cycle
+        if ( any ( [( Behind_105 ( domain % bc(rr) % donorID(cd,:) ), cd = 1, sum ( domain % bc(rr) % ni ) )] ) ) &
+          ndep = ndep + 1
+      end do
+      domain % cut % fill_count = [ntot, nout, ndep]
+    end subroutine Setup_Fill_Donors
+
+    !> The cell c (block, i, j, k) is a ghost cell (of either layer) behind a 105 face of its block
+    logical function Behind_105 ( c )
+      integer, intent(in) :: c(4)
+      integer :: dd, f, qc(3), dmb(3), rr
+      Behind_105 = .false.
+      dmb = domain % blk(c(1)) % dim
+      if ( count ( c(2:4) < 1 .or. c(2:4) > dmb ) /= 1 ) return
+      dd = maxloc ( merge ( 1, 0, c(2:4) < 1 .or. c(2:4) > dmb ), 1 )
+      qc = c(2:4)
+      if ( c(1+dd) < 1 ) then
+        qc(dd) = 1
+        f = 2 * dd - 1
+      else
+        qc(dd) = dmb(dd)
+        f = 2 * dd
+      end if
+      if ( .not. allocated(rec_at(c(1), f) % at) ) return
+      rr = rec_at(c(1), f) % at(qc(1), qc(2), qc(3))
+      if ( rr > 0 ) Behind_105 = domain % bc(rr) % type == 105
+    end function Behind_105
+
   end subroutine Setup_Cut_Band
 
 
@@ -588,6 +745,34 @@ contains
     end do
 
   end subroutine Cut_Limit_Gradient
+
+
+  !> The least (qb(:,1)) and the largest (qb(:,2)) value of each primitive variable over the cell e, its stencil and the
+  !> ghost cells across its 106 faces (e % gb): the bounds of Cut_Limit_Gradient
+  pure subroutine Cut_Stencil_Bounds ( e, P, lo, qb )
+    use MOSE_Advanced_Types_m, only: MOSE_cut_band_type
+    implicit none
+    type(MOSE_cut_band_type), intent(in) :: e
+    integer, intent(in)                  :: lo(3)
+    real(R8), intent(in)                 :: P(:, lo(1):, lo(2):, lo(3):)
+    real(R8), intent(out)                :: qb(:,:)
+    ! Local
+    integer :: n
+
+    qb(:,1) = P(:, e % m(1,1), e % m(2,1), e % m(3,1))
+    qb(:,2) = qb(:,1)
+    do n = 1, size(e % nb, 2)
+      qb(:,1) = min ( qb(:,1), P(:, e % nb(1,n), e % nb(2,n), e % nb(3,n)) )
+      qb(:,2) = max ( qb(:,2), P(:, e % nb(1,n), e % nb(2,n), e % nb(3,n)) )
+    end do
+    if ( allocated ( e % gb ) ) then
+      do n = 1, size(e % gb, 2)
+        qb(:,1) = min ( qb(:,1), P(:, e % gb(1,n), e % gb(2,n), e % gb(3,n)) )
+        qb(:,2) = max ( qb(:,2), P(:, e % gb(1,n), e % gb(2,n), e % gb(3,n)) )
+      end do
+    end if
+
+  end subroutine Cut_Stencil_Bounds
 
 
   !> Gradient g of the primitive variables in the cell c of an owner, for the states of its pieces: the limited slopes of

@@ -53,6 +53,22 @@ MOSE then advances:
   face then listed). Each fill takes the current state of its donors only, so a second fill at once would change
   nothing; a restart reproduces the run in one go, bit for bit.
 
+The mean of the donors' values is exact for a linear field where the weights of the files interpolate it at the ghost
+cell; next to the cut, where a donor is cut, grouped or retired, they do not: a linear field is filled to first order
+there, and the cells of H next to its `105` faces see it. With `cut-overlap-fill = linear` (`[MOSE-Numerics]`, the
+default) each donor of a `105` ghost cell enters the mean (the same primitive variables, the same weights) with its
+state taken at the ghost cell, its value plus its least-squares gradient times the offset from the point it stands for
+to the centroid of the ghost cell: the fill is exact for a linear field, and the cells of H next to the cut are then as
+exact as the rest. The gradient is that of the donor's fluxes, limited at its faces and pieces by Barth and Jespersen
+within the bounds of those fluxes (its stencil and the ghost cells across its `106` faces; without the shock detector,
+which follows the fills), and the value at the ghost cell is kept within the least and the largest value of the ghost
+cell's donors, of their stencils and of those ghost cells: each donor's state stays admissible, and the densities and
+the pressure of the mean positive. The linear fill follows the fills that its donors' gradients read (the retired cells
+and the ghost cells filled from them) and precedes the tangential neighbours of the connections, which can be ghost
+cells of a `105` face. `cut-overlap-fill = convex` keeps the mean of the donors' values. The set-up prints the number of
+donor cells; a retired cell or a `106` ghost cell whose donor is a ghost cell of a `105` face (H locally coarser than G)
+reads that ghost cell before its linear fill, and the set-up prints a warning with their number.
+
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)
 the update keeps that sum: the totals of mass, momentum and energy change by the boundary fluxes and the sources only,

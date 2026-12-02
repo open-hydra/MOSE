@@ -182,6 +182,7 @@ module MOSE_Config_Types_m
     character(len=llen) :: flux_limiter         ! Flux limiter for space reconstruction, as input.ini gives it
     character(len=llen) :: limiter_name = ''    ! Name of the limiter in use in the set-up summary (blank: first order)
     character(len=llen) :: diffusive_metric     ! Face metric of the viscous fluxes (stencil/mean)
+    character(len=llen) :: cut_overlap_fill     ! Fill of the 105 ghost cells of a cut-overlap mesh (linear/convex)
     ! Useful variables
     logical             :: stencil_metric = .true.  ! diffusive_metric == stencil
     integer             :: metric_mode = 2          ! 0 mean, 2 stencil (MOSE_Lib_Stencil_Metrics)

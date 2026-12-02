@@ -274,11 +274,11 @@ mose_test(Conservation
 mose_test(OpenMPEquiv
     DIR checks/openmp-equiv
     KIND identity  LABELS implementation 1D 3D
-    DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks")
+    DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill")
 mose_test(Restart
     DIR checks/restart
     KIND identity  LABELS implementation 1D 3D
-    DESC "split run plus restart equals the straight run, every format, probes, three cut-overlap pairs")
+    DESC "split run plus restart equals the straight run, every format, probes, three cut-overlap pairs, one again with the convex fill")
 mose_test(Restart.Counters
     DIR checks/restart/restart-counters
     KIND identity  LABELS implementation 1D
@@ -529,7 +529,7 @@ mose_test(Cut.FreeStream
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS: a linear contact exact away from the cut, within 0.17 next to it in units of the speed times the density gradient (3 times the largest measured), with every Riemann solver but the exact one and LMRoe and every limiter, and with two species whose fractions vary")
+    DESC "cut-overlap decks of ATLAS: a linear contact exact with the linear fill of the 105 ghosts away from the outer faces of the cut block, with every Riemann solver but the exact one and LMRoe and every limiter, and with two species whose fractions vary, and with the convex fill within 0.17 next to the cut in units of the speed times the density gradient (3 times the largest measured)")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D

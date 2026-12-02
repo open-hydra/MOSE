@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   holds zeros on the walls of the retired cells (test `OutputFiles.CutClass`); a coupling takes `blk(b)%cut_class`,
   `domain%cut%active`, `Cut_Holder` and `Cut_Group_Volume` (`MOSE_Lib_Cut`, test `Cut.Publics`). See
   [Cut-overlap](docs/user-guide/boundaries/connections.md#cut-overlap-105-106).
+- `cut-overlap-fill` (`linear`, default, or `convex`): the ghost cells of the `105` faces of a cut-overlap mesh take
+  each donor's state at the ghost cell (its limited least-squares gradient), exact for a linear field, within the bounds
+  of the donors' stencils; `convex` keeps the mean of the donors' values. A linear contact is then exact in the cut and
+  grouped cells and in the owner's first layers too, away from the cut block's outer faces (`Cut.LinearContact`), and so
+  are the viscous, temperature and Spalart-Allmaras closures (`Cut.FreeStream`).
 
 ### Changed
 
