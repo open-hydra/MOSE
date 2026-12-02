@@ -11,8 +11,10 @@
 !> that its fill reads), takes the previous state there in the first fill and the current one in the second: a count
 !> above zero. The first fill must change at least one ghost cell and one retired cell (else the state was not moved and
 !> the check sees nothing). It prints the boundary records filled after the retired cells (Mark_Late_Records): on a
-!> retired cell, and the others (whose fill reads one). Exit status 0 when every count of the second fill is zero and
-!> the first changed ghost cells and retired cells, and no other cell.
+!> retired cell, and the others (whose fill reads one). Then the reference velocity of the preconditioning of that state
+!> (Update_Derived_Variables, smoothed twice over the face neighbours: the two members of a group have different
+!> neighbours): the two members of every group must hold one value. Exit status 0 when every count of the second fill
+!> is zero, the first changed ghost cells and retired cells and no other cell, and no group's members differ.
 program cut_fill_check
 #if defined (_OPENMP)
   use omp_lib
@@ -25,6 +27,7 @@ program cut_fill_check
   use MOSE_Global_m,         only: nprim, nsc, nu, nw, np
   use MOSE_Lib_Ghost,        only: Fill_Ghost_Cell
   use MOSE_Lib_Cut,          only: Cut_Holder
+  use MOSE_Lib_Preconditioning, only: Update_Derived_Variables, obj_prec
   use MOSE_Mod_MPI
   implicit none
 
@@ -43,6 +46,7 @@ program cut_fill_check
   integer :: b, i, j, k, r, hb, hi, hj, hk, nlate, nlate_on
   integer :: ch1(3), ch2(3)   ! ghost cells, retired cells, other cells changed by the first and by the second fill
   integer :: pg1, pg2         ! records whose Pg changed
+  integer :: g, nur           ! groups whose members hold different reference velocities
   real(R8) :: s1, s2, s3
   logical :: ok
 
@@ -115,6 +119,22 @@ program cut_fill_check
   write(*,'(A,I0,A,I0,A,I0,A,I0,A)') ' second fill: changed ', ch2(1), ' ghost cells, ', ch2(2), ' retired cells, ', &
     ch2(3), ' other cells, the tangential arrays of ', pg2, ' records'
   ok = all ( ch2 == 0 ) .and. pg2 == 0 .and. ch1(1) > 0 .and. ch1(2) > 0 .and. ch1(3) == 0
+
+  ! the reference velocity of the preconditioning, smoothed twice over the face neighbours, inside a parallel region as
+  ! in a stage: the two members of every group one value
+  obj_prec % n_smooth_Ur = 2
+  !$omp parallel
+  call Update_Derived_Variables ( dom )
+  !$omp end parallel
+  nur = 0
+  do g = 1, size ( dom % cut % grp )
+    associate ( h => dom % cut % grp(g) % holder, p => dom % cut % grp(g) % partner )
+      if ( dom % blk(h(1)) % Ur(h(2), h(3), h(4)) /= dom % blk(p(1)) % Ur(p(2), p(3), p(4)) ) nur = nur + 1
+    end associate
+  end do
+  write(*,'(A,I0,A,I0,A)') ' reference velocity: the members of ', nur, ' of ', size ( dom % cut % grp ), &
+    ' groups differ'
+  ok = ok .and. nur == 0 .and. size ( dom % cut % grp ) > 0
   if ( ok ) then
     write(*,'(A)') 'CutFill: all checks passed'
   else

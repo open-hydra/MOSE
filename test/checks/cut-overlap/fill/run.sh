@@ -21,6 +21,11 @@
 #  of every cell the scheme advances, fills once and at once again: the second
 #  fill must change no ghost cell, no retired cell and no tangential array of
 #  a connection (counts 0); the first must change ghost and retired cells.
+#  The same program then computes the reference velocity of the
+#  preconditioning of that state (Update_Derived_Variables, smoothed twice over
+#  the face neighbours, which differ for the two members of a group): the
+#  members of every group must hold one value (Cut_Group_Ur; without it the
+#  members of 37 of the 60 groups of B differ).
 #  No deck that the set-up accepts makes the order of the tangential arrays
 #  matter (a connection on a face that the cut file lists is refused): their
 #  count shows that a second fill leaves them alone, not that they are filled
@@ -52,9 +57,9 @@ for c in B B-per; do
     python3 -B "$DECKS/make_deck.py" periodic-k $d || { status=1; continue; }
   fi
   ( cd $d && OMP_NUM_THREADS=1 "$BIN" > fill.log 2>&1 ) || status=1
-  grep -a -E '^ (records filled|first fill|second fill)' $d/fill.log | sed "s/^/  $c:/"
+  grep -a -E '^ (records filled|first fill|second fill|reference velocity)' $d/fill.log | sed "s/^/  $c:/"
   if grep -a -q '^CutFill: all checks passed' $d/fill.log; then
-    echo "  [ok  ] $c: a second fill changes nothing"
+    echo "  [ok  ] $c: a second fill changes nothing; the members of every group one reference velocity"
   else
     echo "  [FAIL] $c: see $d/fill.log"
     grep -a -m3 -E 'ERROR|STOP|forrtl' $d/fill.log | sed 's/^ */        /'
