@@ -67,6 +67,7 @@ contains
         call Setup_Band_Ghosts ( domain )
         call Consolidate_Groups ( domain )
         call Wall_Distances ( domain )
+        call Open_Wall_Distance ( domain )
         call Mark_Late_Records ( domain )
         domain % cut % active = .true.
       end if
@@ -744,6 +745,91 @@ contains
     end do
 
   end subroutine Wall_Distances
+
+
+  !> The wall distance yn of the turbulence model (Compute_Yn: at the mean of a cell's nodes) of the cut cells and of the
+  !> members of the groups, moved to the point where the state of the cell stands (the centroid of the open part of a
+  !> cut cell, the centroid of a group): yn + g . (x_s - x_c), g the gradient of yn at the cell from its index neighbours
+  !> on either side (the cell itself at a face of the block; along a direction of one cell, none: g normal to the other
+  !> two), exact where the nearest wall is a plane. All from the distances of the whole cells, then written. Without
+  !> a turbulence model there is no distance (Setup_Metrics).
+  subroutine Open_Wall_Distance ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m,      only: model
+    use MOSE_Lib_Metrics,   only: Yn_Centre, Yn_Point
+    use MOSE_Lib_Diffusive, only: Inverse3
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: c, b, i, j, k, d, n, ns, d0, ip, jp, kp, im, jm, km, g
+    real(R8) :: xs(3), xc(3), JT(3,3), dy(3), gr(3), a(3), e(3)
+    real(R8), allocatable :: yn(:)
+    integer,  allocatable :: at(:,:)
+
+    if ( model < 2 ) return
+    allocate ( yn(size(domain % cut % cl)), at(4, size(domain % cut % cl)) )
+    n = 0
+    do c = 1, size(domain % cut % cl)
+      b = domain % cut % cl(c) % c(1)
+      i = domain % cut % cl(c) % c(2)
+      j = domain % cut % cl(c) % c(3)
+      k = domain % cut % cl(c) % c(4)
+      g = domain % cut % cl(c) % group
+      if ( g > 0 ) then
+        xs = domain % cut % grp(g) % xc
+      else if ( domain % cut % cl(c) % class == 1 ) then
+        xs = domain % cut % cl(c) % xc
+      else
+        cycle
+      end if
+      xc = Yn_Centre ( domain % blk(b), i, j, k )
+      ns = 0
+      d0 = 0
+      do d = 1, 3
+        ip = i
+        jp = j
+        kp = k
+        im = i
+        jm = j
+        km = k
+        select case ( d )
+          case ( 1 )
+            ip = min ( i + 1, domain % blk(b) % dim(1) )
+            im = max ( i - 1, 1 )
+          case ( 2 )
+            jp = min ( j + 1, domain % blk(b) % dim(2) )
+            jm = max ( j - 1, 1 )
+          case default
+            kp = min ( k + 1, domain % blk(b) % dim(3) )
+            km = max ( k - 1, 1 )
+        end select
+        if ( ip == im .and. jp == jm .and. kp == km ) then
+          ns = ns + 1
+          d0 = d
+          JT(:,d) = 0.0_R8
+          dy(d) = 0.0_R8
+        else
+          JT(:,d) = Yn_Centre ( domain % blk(b), ip, jp, kp ) - Yn_Centre ( domain % blk(b), im, jm, km )
+          dy(d) = domain % blk(b) % yn(ip, jp, kp) - domain % blk(b) % yn(im, jm, km)
+        end if
+      end do
+      ! a direction of one cell: the normal to the other two, with no difference along it
+      if ( ns > 1 ) cycle
+      if ( ns == 1 ) then
+        a = JT(:, mod(d0, 3) + 1)
+        e = JT(:, mod(d0 + 1, 3) + 1)
+        JT(:,d0) = [ a(2)*e(3) - a(3)*e(2), a(3)*e(1) - a(1)*e(3), a(1)*e(2) - a(2)*e(1) ]
+      end if
+      gr = matmul ( Inverse3 ( transpose ( JT ) ), dy )
+      n = n + 1
+      at(:,n) = [ b, i, j, k ]
+      yn(n) = domain % blk(b) % yn(i, j, k) + dot_product ( gr, Yn_Point ( xs ) - xc )
+    end do
+    do c = 1, n
+      domain % blk(at(1,c)) % yn(at(2,c), at(3,c), at(4,c)) = yn(c)
+    end do
+
+  end subroutine Open_Wall_Distance
 
 
   !> One state per group (an initial state or a restart from another mesh may differ in the two members): members
