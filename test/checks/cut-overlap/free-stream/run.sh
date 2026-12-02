@@ -145,14 +145,20 @@
 #  the energy, which the plane does not change (its stress is normal to it, the
 #  velocity along it), against the work of the stress, tau : grad u V: at most
 #  4e-5 of |tau| |u| h^2 (1.3e-5 measured: the band's faces, as in the viscous
-#  closure above). The face takes the normal derivative over twice the distance
-#  of the point where the state stands, and the cell's least-squares gradient
-#  along the plane; with the whole cell's distance and the differences of the
-#  index neighbours the cut cells miss by 1.04 on W (the normal derivative 3/5
-#  of its value) and 6.8e-3 on B, the groups of B by 0.45. The whole cells
-#  beside the plane are printed, not gated: their faces take the differences of
-#  the index neighbours, which next to a cut cell read its state at its open
-#  centroid (2.7e-2 on W, 0.13 on B).
+#  closure above). The face of a cut cell or group takes the normal derivative
+#  over twice the distance of the point where the state stands, and the face of
+#  every cell of the band (the cells next to them too) the cell's least-squares
+#  gradient along the plane; with the whole cell's distance and the differences
+#  of the index neighbours the cut cells miss by 1.04 on W (the normal
+#  derivative 3/5 of its value) and 6.8e-3 on B, the groups of B by 0.45, and
+#  the whole cells next to them, whose index neighbours' states stand at open
+#  centroids, by 2.7e-2 on W and 0.13 on B. W's whole cells at the same bound
+#  (2.9e-12 measured). B's whole cells, in its sheared block, are printed, not
+#  gated: 3.0e-3 to 1.3e-2. The cut block alone (no cut file) misses the same
+#  cells by 0.14 to 0.47, and by 0.03 to 0.47 with the exact gradient on its
+#  symmetry faces: there the regular scheme's faces next to the plane other than
+#  the symmetry face miss by more than this residue, which is not isolated
+#  further.
 #  The point-implicit factor of Spalart-Allmaras next to a wall: B and W at
 #  rest, uniform density, pressure and nu~ (uniform+nut), the face y = 0 an
 #  adiabatic wall (301), one residual with the factor of a steady step (the
@@ -322,7 +328,7 @@ for deck in B W; do
       python3 -B "$DECKS/make_deck.py" symmetry $d y0 > /dev/null && runcase $d 1 || fail=1
     TRANSPORT=$TABLE
   done
-  python3 -B "$DECKS/check_cut.py" closure -s -e 4e-5 3e-11 sym $c $c-twin || fail=1
+  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 4e-5 3e-11 sym $c $c-twin || fail=1
 done
 
 
