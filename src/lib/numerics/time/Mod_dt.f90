@@ -98,7 +98,7 @@ contains
       ! members, and the largest of their wedge terms and stiffness bounds (compute on each member, its own metric)
       if ( cut_dt ) then
         if ( allocated ( domain % cut % blk(b) % dtc ) ) then
-          ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+          ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
           !$omp do private ( ncut, ecut, dtcell, mm, ci, cj, ck, rate_vc, diff, diff_c, stiff_c, dstiff, rc, er ), &
           !$omp& private ( dtmember ) reduction ( min : dtglobal )
           do ncut = 1, size(domain % cut % blk(b) % dtc)

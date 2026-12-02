@@ -308,7 +308,7 @@ contains
     ! Local
     integer :: i, j, k, sw, se, sm
 
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do collapse (3) private ( sw, se, sm, i, j, k )
     do k = 1, n(3)
     do j = 1, n(2)

@@ -983,7 +983,7 @@ contains
     end do
 
     ! sums: each cell its band faces, d = 1..3, the lower face (the cell on its right) first
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do schedule(static) private ( n, d, ci, cj, ck, si, sj, sk, cd, q )
     do n = 1, size(cb % bcell, 2)
       ci = cb % bcell(1,n)
@@ -1148,7 +1148,7 @@ contains
     ! Local
     integer :: c, q, gb, gi, gj, gk
 
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do schedule(static) private ( c, q, gb, gi, gj, gk )
     do c = 1, size(domain % cut % cl)
       if ( domain % cut % pc_cell_count(c) == 0 ) cycle
@@ -1176,7 +1176,7 @@ contains
     integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: s(nprim)
 
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, s )
     do g = 1, size(domain % cut % grp)
       hb = domain % cut % grp(g) % holder(1)
@@ -1206,7 +1206,7 @@ contains
     integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: s(nprim), vh, vp
 
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, s, vh, vp )
     do g = 1, size(domain % cut % grp)
       hb = domain % cut % grp(g) % holder(1)
@@ -1237,7 +1237,7 @@ contains
     integer  :: g, hb, hi, hj, hk, pb, pi, pj, pk
     real(R8) :: u
 
-    ! scalar indices: ifx -O2 -xHost miscompiles a private index array filled in this loop shape
+    ! scalar indices: ifx at -O2 -xHost can miscompile a private index array filled in this loop shape
     !$omp do schedule(static) private ( g, hb, hi, hj, hk, pb, pi, pj, pk, u )
     do g = 1, size(domain % cut % grp)
       hb = domain % cut % grp(g) % holder(1)
