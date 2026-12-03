@@ -92,6 +92,10 @@ module MOSE_Advanced_Types_m
     real(R8)                            :: g_srm = 0.0_R8                    ! SRM grain of mode 2: gas mass flux of the burn law at the
                                                                              ! pressure of the boundary cell [kg/(m2 s)], set at every flux
                                                                              ! evaluation (BC_Fluxes, BC_Flux_Record); mdot_ref until the first one (IO_BC)
+    real(R8)                            :: u_face(3) = 0.0_R8                ! Inflow records 401-404 (a grain of mode 2 too) and 408: the gas
+                                                                             ! velocity of the face state the flux takes [m/s], for the couplers
+                                                                             ! (hydra-MI2), set at every flux evaluation (BC_Fluxes, BC_Flux_Record);
+                                                                             ! 0 while the face is closed (a slip wall) and before the first one
     real(R8)                            :: psub     = 0.0_R8                 ! Nozzle subsonic  pressure     (nozzle BC 420)
     real(R8)                            :: psup     = 0.0_R8                 ! Nozzle supersonic pressure    (nozzle BC 420)
     real(R8)                            :: p_design   = 0.0_R8               ! Nozzle supersonic design exit pressure, set at set-up (nozzle BC 420)

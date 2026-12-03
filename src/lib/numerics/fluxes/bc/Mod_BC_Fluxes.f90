@@ -144,7 +144,8 @@ contains
                                         domain % bc(i) % alpha, domain % bc(i) % beta, &
                                         domain % bc(i) % ci(nrans+1:nrans+nsc), &
                                         domain % bc(i) % ci(1:nrans), &
-                                        domain % bc(i) % mdot, error )
+                                        domain % bc(i) % mdot, error, &
+                                        u_face = domain % bc(i) % u_face )
               if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
             case (402) ! inlet: T0 + time-varying p0 (stagnation conditions, subsonic)
@@ -155,7 +156,8 @@ contains
                                         domain % bc(i) % alpha, domain % bc(i) % beta, &
                                         domain % bc(i) % ci(nrans+1:nrans+nsc), &
                                         domain % bc(i) % ci(1:nrans), &
-                                        domain % bc(i) % mdot, error )
+                                        domain % bc(i) % mdot, error, &
+                                        u_face = domain % bc(i) % u_face )
               if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
             case (403) ! inlet: total temperature T0 + prescribed mass flux
@@ -164,7 +166,8 @@ contains
                                            domain % bc(i) % rel_fac, &
                                            domain % bc(i) % alpha, domain % bc(i) % beta, &
                                            domain % bc(i) % ci(nrans+1:nrans+nsc), &
-                                           domain % bc(i) % ci(1:nrans), error )
+                                           domain % bc(i) % ci(1:nrans), error, &
+                                           u_face = domain % bc(i) % u_face )
               if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
             case (404) ! inlet: static temperature T + prescribed mass flux
@@ -185,14 +188,16 @@ contains
                                             T0, g, 1d0, &
                                             domain % bc(i) % alpha, domain % bc(i) % beta, &
                                             domain % bc(i) % ci(nrans+1:nrans+nsc), &
-                                            domain % bc(i) % ci(1:nrans), error, always_in = .true. )
+                                            domain % bc(i) % ci(1:nrans), error, always_in = .true., &
+                                            u_face = domain % bc(i) % u_face )
               else
                 call BC_Inlet_MassFlux_T ( Bm, Im, Jm, Km, Fm, domain % blk(Bm), &
                                             domain % bc(i) % T0, domain % bc(i) % mdot, &
                                             domain % bc(i) % rel_fac, &
                                             domain % bc(i) % alpha, domain % bc(i) % beta, &
                                             domain % bc(i) % ci(nrans+1:nrans+nsc), &
-                                            domain % bc(i) % ci(1:nrans), error )
+                                            domain % bc(i) % ci(1:nrans), error, &
+                                            u_face = domain % bc(i) % u_face )
               end if
               if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
@@ -229,7 +234,8 @@ contains
                                       domain % bc(i) % rel_fac, &
                                       domain % bc(i) % alpha, domain % bc(i) % beta, &
                                       domain % bc(i) % ci(nrans+1:nrans+nsc), &
-                                      domain % bc(i) % ci(1:nrans), error )
+                                      domain % bc(i) % ci(1:nrans), error, &
+                                      u_face = domain % bc(i) % u_face )
               if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
 
             case (410) ! Mapped BC: Riemann flux with Q2D-interpolated ghost cell
@@ -261,7 +267,8 @@ contains
                                              domain % man(mman) % T0_in, domain % man(mman) % g_in, &
                                              domain % bc(i) % rel_fac, huge(1.0_R8), huge(1.0_R8), &
                                              domain % man(mman) % ci_in(nrans+1:nrans+nsc), &
-                                             domain % man(mman) % ci_in(1:nrans), error )
+                                             domain % man(mman) % ci_in(1:nrans), error, &
+                                             u_face = domain % bc(i) % u_face )
                 if (error == 1) call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
               else
                 ! Nothing leaves through the outlet faces of the group yet: a slip wall

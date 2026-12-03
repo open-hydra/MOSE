@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Inflow records `401`-`404` (a grain `502` of mode 2 among them) and `408`: `bc % u_face`, the gas velocity of the face
+  state their flux takes, set at every flux evaluation (both the single-rate and the multirate dispatch), 0 while the
+  face is closed (a slip wall), for the couplers: hydra-MI2 hands it to IGLOO as the reference velocity of a particle
+  inlet; test `BoundaryConditions.InletFaceVelocity`.
 - Wall output: `qdiff`, the diffusive heat flux into the gas, in the group `thermal` of multi-species runs; keyword
   `species` of `wall-variables`: wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and the wall gas enthalpy
   `hw` of the walls `504`–`506`. See [Wall variables](docs/user-guide/configure/output.md#wall-variables).
