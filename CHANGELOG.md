@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Shared_Step_Begin`, `_Stage`, `_End` (`MOSE_Mod_Explicit`): a coupler takes a time-accurate step stage by stage,
+  between another solver's stages.
 - Wall output: `qdiff`, the diffusive heat flux into the gas, in the group `thermal` of multi-species runs; keyword
   `species` of `wall-variables`: wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and the wall gas enthalpy
   `hw` of the walls `504`–`506`. See [Wall variables](docs/user-guide/configure/output.md#wall-variables).
