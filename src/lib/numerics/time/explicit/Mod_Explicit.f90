@@ -272,6 +272,8 @@ contains
     shared_t0 = domain(level) % time
     call Set_Global_dt ( domain(level) )
 
+    ! in the parallel region, as in Explicit_Step: Chemistry_Equilibrium shares its cells among the threads (omp do)
+    !$omp parallel
     if (obj_chemistry%imodel == 2) then
       do b = 1, domain(level) % nb
         if (.not. is_local_block(b)) cycle
@@ -279,8 +281,6 @@ contains
         call Chemistry_Equilibrium ( domain(level) % blk(b) % P, domain(level) % blk(b) % dim )
       enddo
     end if
-
-    !$omp parallel
     call Copy_State ( domain(level) )
     !$omp end parallel
 
