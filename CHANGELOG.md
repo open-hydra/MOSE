@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Shared_Step_Begin`, `_Stage`, `_End` (`MOSE_Mod_Explicit`): a coupler takes a time-accurate step stage by stage,
+  between another solver's stages.
 - Inflow records `401`-`404` (a grain `502` of mode 2 among them) and `408`: `bc % u_face`, the gas velocity of the face
   state their flux takes, set at every flux evaluation (both the single-rate and the multirate dispatch), 0 while the
   face is closed (a slip wall), for the couplers: hydra-MI2 hands it to IGLOO as the reference velocity of a particle
