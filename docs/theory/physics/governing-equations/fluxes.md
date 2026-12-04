@@ -58,7 +58,15 @@ a single constant-Schmidt diffusivity $\mu_\ell/(\rho\,\text{Sc})$, or per-speci
 mixture-averaged (Curtiss–Hirschfelder) coefficients — selected by the sign of $\text{Sc}$
 (see [Transport Properties](../thermo/diffusion.md)).
 
-A mass-flux correction enforces $\sum_s \mathbf{j}_s = 0$.
+The coefficients $D_s$ of the mixture-averaged closure differ, and these fluxes do not sum to zero. A correction
+enforces $\sum_s \mathbf{j}_s = 0$:
+
+$$
+\mathbf{j}_s = -\rho\,D_{s}\,\nabla Y_s + Y_s \sum_l \rho\,D_{l}\,\nabla Y_l
+$$
+
+The species equations and the energy equation take the same corrected fluxes. With a constant Schmidt number the
+correction is zero.
 
 ### Heat conduction
 
@@ -78,12 +86,13 @@ $$
   \ldots,
   -\mathbf{j}_{N_s} \cdot \hat{\mathbf{n}},
   \boldsymbol{\tau}\!\cdot\!\hat{\mathbf{n}},
-  (\boldsymbol{\tau}\!\cdot\!\mathbf{v})\!\cdot\!\hat{\mathbf{n}} + \kappa\,\nabla T\!\cdot\!\hat{\mathbf{n}} + \rho\!\sum_s D_{s}\,(\nabla Y_s\!\cdot\!\hat{\mathbf{n}})\,h_s
+  (\boldsymbol{\tau}\!\cdot\!\mathbf{v})\!\cdot\!\hat{\mathbf{n}} + \kappa\,\nabla T\!\cdot\!\hat{\mathbf{n}} - \sum_s h_s\,\mathbf{j}_s\!\cdot\!\hat{\mathbf{n}}
 ]
 $$
 
 The energy flux therefore comprises viscous work, heat conduction,
-and species enthalpy diffusion.
+and species enthalpy diffusion. Since $\sum_s \mathbf{j}_s = 0$, the energy flux does not depend on
+the reference state of the enthalpies $h_s$.
 
 ## Source Terms
 

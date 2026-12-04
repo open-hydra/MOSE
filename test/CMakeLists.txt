@@ -36,6 +36,10 @@ endif()
 # the tests that run it find it through MOSE_MMS_BIN (the scripts by hand: build/test/MOSE_mms, or MOSE_MMS_BIN).
 add_fortran_executable(MOSE_mms unit/mms.f90)
 list(APPEND _MOSE_TEST_ENV "MOSE_MMS_BIN=$<TARGET_FILE:MOSE_mms>")
+# The driver of BoundaryConditions.InletFaceVelocity, test/unit/inlet_face_velocity.f90: the set-up of the case and one
+# evaluation of its residual, then bc%u_face of its inflow records; found through MOSE_FACEVEL_BIN.
+add_fortran_executable(inlet_face_velocity_check unit/inlet_face_velocity.f90)
+list(APPEND _MOSE_TEST_ENV "MOSE_FACEVEL_BIN=$<TARGET_FILE:inlet_face_velocity_check>")
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -166,6 +170,14 @@ mose_test(ShuOsherConvergence
     KIND order  LABELS numerics 1D
     LOCK Shu-Osher
     DESC "Shu-Osher on N=200, 400, 800: monotone convergence")
+mose_test(UnityLewisDiffusion
+    DIR 1D/diff1  RUN "./run.sh"
+    KIND order  LABELS physics 1D
+    DESC "diffusion with Sc = Pr = 1 in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box")
+mose_test(MulticomponentDiffusion
+    DIR 1D/diff2  RUN "./run.sh"
+    KIND order  LABELS physics 1D
+    DESC "mixture-averaged diffusion in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box")
 mose_test(PrandtlMeyer
     DIR 2D/euler/prandtl-meyer  RUN "./MOSE.sh solve && python3 -B check.py"
     KIND exact  LABELS numerics 2D
@@ -322,6 +334,10 @@ mose_test(BoundaryConditions.Inlets
     DIR checks/boundary-conditions/inlets
     KIND exact  LABELS physics 1D
     DESC "inlets at total conditions, mass flux, normal velocity: fluxes against the face state")
+mose_test(BoundaryConditions.InletFaceVelocity
+    DIR checks/boundary-conditions/inlet-face-velocity
+    KIND exact  LABELS physics implementation 1D
+    DESC "the velocity of the face state of the inflow records kept for the couplers (bc%u_face): 401 403 404 408 and a grain of mode 2 against the face state computed apart; 0 on a closed face")
 mose_test(BoundaryConditions.Manifold
     DIR checks/boundary-conditions/manifold
     KIND identity  LABELS numerics 1D
@@ -449,6 +465,7 @@ add_fortran_executable(muscl_face_bounds_check unit/muscl_face_bounds_check.f90)
 add_fortran_executable(prec_transform_check unit/prec_transform_check.f90)
 add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
+add_fortran_executable(diffusive_flux_check unit/diffusive_flux_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -490,6 +507,10 @@ mose_test(GSIAblator
     COMMAND gsi_ablator_check ${CMAKE_CURRENT_SOURCE_DIR}/unit/gsi_ablator_table.dat
     KIND unit  LABELS physics unit
     DESC "pyrolysing ablator (506): pyrolysis gas of the table, element balance, heat with h_v0")
+mose_test(DiffusiveFlux
+    COMMAND diffusive_flux_check
+    KIND unit  LABELS physics unit
+    DESC "species and energy fluxes of a face: same mass fluxes in both, no effect of the enthalpy reference, exact binary law")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy

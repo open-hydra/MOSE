@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Shared_Step_Begin`, `_Stage`, `_End` (`MOSE_Mod_Explicit`): a coupler takes a time-accurate step stage by stage,
   between another solver's stages.
+- Inflow records `401`-`404` (a grain `502` of mode 2 among them) and `408`: `bc % u_face`, the gas velocity of the face
+  state their flux takes, set at every flux evaluation (both the single-rate and the multirate dispatch), 0 while the
+  face is closed (a slip wall), for the couplers: hydra-MI2 hands it to IGLOO as the reference velocity of a particle
+  inlet; test `BoundaryConditions.InletFaceVelocity`.
 - Wall output: `qdiff`, the diffusive heat flux into the gas, in the group `thermal` of multi-species runs; keyword
   `species` of `wall-variables`: wall mass fractions `Yw(k)`, species surface fluxes `omega(k)` and the wall gas enthalpy
   `hw` of the walls `504`–`506`. See [Wall variables](docs/user-guide/configure/output.md#wall-variables).
@@ -92,6 +96,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
+  do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
+- The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
+  with Cantera that held the pressure of the closed box fixed; new test `UnityLewisDiffusion`.
 - Soot (under development): the thermophoretic flux of the model without the species `C(gr)` read out of bounds and now
   acts on its own variables; it takes the molecular viscosity only. A run whose species lack `C2H2` or `O2` stops at the start.
 - `prec`: the update no longer clamps Ur at 1e-3 a; runs with Ur below it (small `eps-min`) diverged.

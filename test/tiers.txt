@@ -9,6 +9,7 @@ BilinearDistance             light   0.0
 BoundaryConditions.BCInput   light   4.6
 BoundaryConditions.Extrapolation400 light   0.9
 BoundaryConditions.Inlets    light   1.6
+BoundaryConditions.InletFaceVelocity light   -
 BoundaryConditions.Manifold  light   -
 BoundaryConditions.Nozzle    light   1.2
 BoundaryConditions.RotatingFrame light   0.5
@@ -21,6 +22,7 @@ Connections.ConnectionOrder  light   0.4
 Connections.SectorRadial     light   0.1
 Connections.SectorViscous    light   1.9
 Conservation                 light   1.3
+DiffusiveFlux                light   -
 Einfeldt91                   light   2.0
 GSIAblator                   light   -
 GSIBradley                   light   -
@@ -71,6 +73,8 @@ IsentropicVortex             medium  60
 MMSResiduals                 medium  6.4
 MMSViscous3D                 medium  10
 MMSViscousSkewed             medium  49
+MulticomponentDiffusion      medium  -
+UnityLewisDiffusion          medium  -
 MPIBitIdentity               medium  -
 MPIBoundaryRecords           medium  -
 MPIConnectionFlux            medium  -
