@@ -18,19 +18,16 @@ the full species structure, so any discrepancy is numerical.
 
 A stoichiometric CH$_4$/air mixture ($Y_{\mathrm{CH_4}} = 0.0552$,
 $Y_{\mathrm{O_2}} = 0.2201$, $Y_{\mathrm{N_2}} = 0.7247$) enters at $T_u = 300$ K
-and $p = 101325$ Pa. The inflow velocity is set to the laminar flame speed,
-$u_n = S_L = 0.2860$ m/s, anchoring the flame in the domain. The initial field is
-a sharp unburnt/burnt discontinuity that relaxes to the steady flame structure.
+and $p = 101325$ Pa. The inflow velocity is set to the laminar flame speed of
+the Cantera flame, $u_n = S_L = 0.2832$ m/s, anchoring the flame in the domain.
 
-| Initial state | $T$ [K] | $u$ [m/s] | composition |
-|---|---:|---:|---|
-| Unburnt (reactants) | 300  | 0.286 | CH$_4$/O$_2$/N$_2$ at $\phi = 1$ |
-| Burnt (products)    | 2153 | 2.428 | CO$_2$, H$_2$O, CO, OH, N$_2$, … |
-
-Mass conservation across the flame fixes the burnt-gas velocity through the
-density (temperature) ratio, $u_b/u_u = \rho_u/\rho_b = T_b/T_u \approx 7.2$: the
-run takes the 2.428 m/s of the initial burnt state to the $u_\text{burnt}$ of the
-steady flame, 2.04 m/s (below).
+The Cantera flame is solved on a domain as long as MOSE's (0.30 m), with its grid
+refined until the flame speed no longer moves (1726 points; 0.2853, 0.2843, 0.2836,
+0.2832 m/s as the refinement criteria halve). The run starts from it, interpolated
+on the MOSE grid with its $T = 1500$ K point at $x = 0.15$ m, and lasts 10 ms, about
+six flame times: between the solutions at 8 and 9 ms the temperature against the
+progress variable changes by less than 0.01 K and downstream of the front by less
+than 0.12 K.
 
 ZK mechanism (25 species), 4000 cells over 0.30 m. **Scheme**: HLLC (Batten), MUSCL with the Van Albada limiter.
 
@@ -40,7 +37,12 @@ ZK mechanism (25 species), 4000 cells over 0.30 m. **Scheme**: HLLC (Batten), MU
 
 Density (left axis) and temperature (right axis) against the progress variable
 $c = (T - T_u)/(T_b - T_u)$, which aligns the two flames without any spatial
-shift. Solid lines are MOSE; open symbols are Cantera.
+shift. Both solutions are cut to the same window, 5 mm upstream to 3 cm downstream
+of their $T = 1500$ K point, and $T_u$, $T_b$ are the temperatures at its ends:
+downstream of the flame the temperature keeps rising for tens of centimetres
+(radical recombination: 2154 K at 3 cm, 2170 K at 15 cm, 2230 K at equilibrium), so
+the largest temperature of each domain would compare two different distances from
+the flame. Solid lines are MOSE; open symbols are Cantera.
 
 <figure>
   --8<-- "docs/vv/images/flame-thermo.svg"
@@ -56,15 +58,26 @@ Y_{\mathrm{CO}}$, right axis) against $c$.
   --8<-- "docs/vv/images/flame-species.svg"
 </figure>
 
-The burnt-gas state and the radical (OH) peak match the Cantera reference
-closely; the unburnt velocity is that of the inlet, set to the Cantera flame speed:
+In the window, against $c$ (`verify.py`, which checks each row against its tolerance):
 
-| Quantity | MOSE | Cantera |
+| Quantity | MOSE − Cantera | Tolerance |
 |---|---:|---:|
-| Unburnt $u$ [m/s] (inlet, set to the $S_L$ of Cantera) | 0.286 | 0.286 |
-| $T_\text{burnt}$ [K]      | 2190  | 2149  |
-| $u_\text{burnt}$ [m/s]    | 2.04  | 2.06  |
-| $Y_{\mathrm{OH}}$ peak    | $5.17\times10^{-3}$ | $5.15\times10^{-3}$ |
+| Temperature | 0.27 K | 0.1 % of $T_b$ |
+| $T$ at the end of the window (2154.25 K) | +0.27 K | 0.1 % |
+| CH$_4$, O$_2$, CO$_2$, H$_2$O | 0.10 – 0.33 % of their peaks | 1 % |
+| CO, OH | 1.3 %, 2.5 % of their peaks | 5 % |
+| OH peak ($5.167\times10^{-3}$) | −0.03 % | 3 % |
+| CO peak ($3.878\times10^{-2}$) | within 1 % | 3 % |
+
+The CO peak is the largest value over the cells: as the front moves by a cell its
+value changes by up to 1 %, the peak being sharp on 45 µm cells. On cells twice as
+large (90 µm) the species differences are 3.4 to 4.7 times larger (OH 11.7 %), as a
+second-order scheme gives.
+
+**Flame speed.** MOSE's flame drifts downstream at 5.6 mm/s (0.06 mm over the run),
+the mean inflow velocity being that of the inlet: its flame speed is 0.278 m/s,
+1.9 % below Cantera's (0.284 m/s on the 90 µm cells). Part of it is the constant
+Prandtl number of 0.7: that of the Cantera mixture is 0.67 to 0.72 across the flame.
 
 !!! focus "Partially non-reflective boundaries"
     This case uses **partially non-reflective** inlet and outlet
