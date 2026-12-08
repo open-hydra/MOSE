@@ -76,7 +76,7 @@ second-order scheme gives.
 
 **Flame speed.** MOSE's flame drifts downstream at 5.6 mm/s (0.06 mm over the run),
 the mean inflow velocity being that of the inlet: its flame speed is 0.278 m/s,
-1.9 % below Cantera's (0.284 m/s on the 90 µm cells). Part of it is the constant
+1.9 % below Cantera's 0.2832 m/s (on the 90 µm cells MOSE's is 0.284 m/s). Part of it is the constant
 Prandtl number of 0.7: that of the Cantera mixture is 0.67 to 0.72 across the flame.
 
 !!! focus "Partially non-reflective boundaries"

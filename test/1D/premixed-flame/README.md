@@ -13,7 +13,7 @@ The results are discussed in the documentation, [Premixed Laminar Flame](../../.
 | Initial condition | the Cantera flame of `reference/`, its $T = 1500$ K point at $x = 0.15$ m |
 | Inflow velocity | $S_L$ of the Cantera flame, 0.2832415 m/s |
 | Time scheme | RK2 (time-accurate), Strang splitting for chemistry |
-| ODE solver | H-rodas (Hairer's RODAS, fourth-order Rosenbrock), tolerances $10^{-8}$ relative, $10^{-12}$ absolute |
+| ODE solver | H-rodas (Hairer's RODAS, fourth-order Rosenbrock), tolerances $10^{-8}$ relative for species and temperature, $10^{-12}$ absolute for species, $10^{-6}$ K absolute for temperature |
 | CFL | 0.9 |
 | End time | 10 ms (231 699 steps of 43 ns) |
 | Space reconstruction | MUSCL |
