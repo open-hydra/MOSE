@@ -20,6 +20,18 @@ field.tec variable layout is::
 
 Density rho = sum_k rho(k);  species mass fraction Y_i = rho(i)/rho. The 1-based
 species positions follow INPUT/phase.txt (OH is 7th -> var index 6).
+
+The comparison window. Both solutions are cut to x_f - 5 mm ... x_f + 3 cm, x_f the
+T = 1500 K point of each, and the progress variable takes T_u and T_b at the two
+ends of the window. Downstream of the flame the temperature keeps rising for tens of
+centimetres (radical recombination, 2154 K at 3 cm, 2170 K at 15 cm, 2230 K at
+equilibrium), so a T_b taken as the largest temperature of each domain would compare
+two different distances from the flame.
+
+The check. In the window: the temperature against c, the mass fraction of the six
+species against c, the temperature at the end of the window and the OH and CO peaks,
+each within the tolerance of TOL below. The script exits with status 1 when one is
+not met (--no-check: figures and numbers only).
 """
 import argparse
 import sys
@@ -51,6 +63,17 @@ U_VAR, T_VAR = 25, 29
 # 1-based species position in INPUT/phase.txt -> field var index is (pos - 1)
 SPECIES_IDX = {"CH4": 17, "O2": 6, "OH": 7, "H2O": 8, "CO": 11, "CO2": 12}
 MS, MEW = 7, 1.4        # Cantera marker size / edge width
+PRE, POST = 0.005, 0.03  # m: the window, x_f - PRE ... x_f + POST
+# Tolerances of the check, relative. The reference run (45 um at the flame, 10 ms) is within a fifth to a half of
+# each; the same flame on cells twice as large (90 um) fails the OH profile (11.7 % against 5 %), the species
+# profiles converging at about second order.
+TOL = {
+    "T_vs_c": 0.001,      # max |T_MOSE - T_Cantera| against c, over T_b (about 2 K)
+    "T_b": 0.001,         # T at the end of the window
+    "Y_vs_c_major": 0.01, # max |dY| against c over the peak of Y: CH4, O2, CO2, H2O
+    "Y_vs_c_minor": 0.05, # the same for CO and OH
+    "peak": 0.03,         # OH and CO peaks
+}
 
 
 def _setup_orion_import() -> None:
@@ -106,6 +129,62 @@ def load_cantera(csv_path: Path) -> dict:
         if col in d.dtype.names:
             out[col] = d[col]
     return out
+
+
+def flame_point(x, T, t_ref=T_REF):
+    """The T = t_ref crossing (T increasing)."""
+    i = int(np.argmax(np.asarray(T) >= t_ref))
+    return float(np.interp(t_ref, T[i - 1:i + 1], x[i - 1:i + 1]))
+
+
+def window(d: dict, pre=PRE, post=POST) -> dict:
+    """The solution cut to x_f - pre ... x_f + post, c from the temperatures at the window ends."""
+    xf = flame_point(d["x"], d["T"])
+    keep = (d["x"] >= xf - pre) & (d["x"] <= xf + post)
+    out = {k: (v[keep] if isinstance(v, np.ndarray) and v.shape == d["x"].shape else v) for k, v in d.items()}
+    T = out["T"]
+    out["c"] = (T - T[0]) / (T[-1] - T[0])
+    out["x_f"] = xf
+    return out
+
+
+def on_c(d: dict, key: str, grid: np.ndarray) -> np.ndarray:
+    """A profile of the window against c (the monotone envelope of c; T rises through the window)."""
+    cm = np.maximum.accumulate(d["c"])
+    u, k = np.unique(cm, return_index=True)
+    return np.interp(grid, u, d[key][k])
+
+
+def check(m: dict, c: dict) -> bool:
+    """The comparison in the window, against TOL; True when every item is met."""
+    grid = np.linspace(0.0, 1.0, 1001)
+    rows, ok = [], True
+
+    def row(name, value, tol, text):
+        nonlocal ok
+        good = value <= tol
+        ok &= good
+        rows.append(f"  {'ok  ' if good else 'FAIL'} {name:<22s} {value*100:8.3f} %  (tolerance {tol*100:g} %)  {text}")
+
+    Tb = c["T"][-1]
+    dT = np.max(np.abs(on_c(m, "T", grid) - on_c(c, "T", grid)))
+    row("T against c", dT / Tb, TOL["T_vs_c"], f"max |dT| = {dT:.2f} K")
+    row("T at window end", abs(m["T"][-1] - Tb) / Tb, TOL["T_b"], f"{m['T'][-1]:.2f} K / {Tb:.2f} K")
+    for sp in ("CH4", "O2", "CO2", "H2O", "CO", "OH"):
+        key = f"Y_{sp}"
+        if key not in c:
+            continue
+        dy = np.max(np.abs(on_c(m, key, grid) - on_c(c, key, grid))) / c[key].max()
+        tol = TOL["Y_vs_c_minor"] if sp in ("CO", "OH") else TOL["Y_vs_c_major"]
+        row(f"Y_{sp} against c", dy, tol, "max |dY| over the peak of Y")
+    for sp in ("OH", "CO"):
+        key = f"Y_{sp}"
+        row(f"Y_{sp} peak", abs(m[key].max() / c[key].max() - 1), TOL["peak"],
+            f"{m[key].max():.4e} / {c[key].max():.4e}")
+    print(f"\nWindow x_f - {PRE*1e3:g} mm ... x_f + {POST*1e2:g} cm (MOSE x_f = {m['x_f']*1e3:.3f} mm):")
+    print("\n".join(rows))
+    print(f"\n{'PASS' if ok else 'FAIL'}")
+    return ok
 
 
 def align_front(x, T, t_ref=T_REF):
@@ -227,11 +306,10 @@ def figure_species(m, c, mev, output_dir, show):
 
 
 def summary(m, c) -> None:
-    print("\nGlobal comparison (MOSE / Cantera):")
-    print(f"  S_L  (unburnt u):  {m['u'][np.argmin(m['T'])]:.4f} / "
-          f"{c['u'][np.argmin(c['T'])]:.4f} m/s")
-    print(f"  T_burnt:           {m['T'].max():.1f} / {c['T'].max():.1f} K")
-    print(f"  u_burnt:           {m['u'].max():.4f} / {c['u'].max():.4f} m/s")
+    print("\nIn the window (MOSE / Cantera):")
+    print(f"  u, unburnt end:    {m['u'][0]:.4f} / {c['u'][0]:.4f} m/s")
+    print(f"  T_b, burnt end:    {m['T'][-1]:.1f} / {c['T'][-1]:.1f} K")
+    print(f"  u, burnt end:      {m['u'][-1]:.4f} / {c['u'][-1]:.4f} m/s")
     print(f"  Y_OH peak:         {m['Y_OH'].max():.4e} / {c['Y_OH'].max():.4e}")
 
 
@@ -244,10 +322,13 @@ def main() -> None:
                         help="directory for the SVG figures (relative to the test dir)")
     parser.add_argument("--plot", action="store_true",
                         help="also display the figures interactively")
+    parser.add_argument("--no-check", action="store_true",
+                        help="figures and numbers only, exit status 0")
     args = parser.parse_args()
 
-    m = load_mose(root / args.field)
-    c = load_cantera(root / args.cantera)
+    m_full = load_mose(root / args.field)
+    c_full = load_cantera(root / args.cantera)
+    m, c = window(m_full), window(c_full)
     mev = max(1, len(c["c"]) // 22)
     output_dir = (root / args.output_dir).resolve()
 
@@ -255,11 +336,14 @@ def main() -> None:
     # local diagnostic (velocity, OH in physical space) kept in OUTPUT/.
     figure_thermo(m, c, mev, output_dir, args.plot)
     figure_species(m, c, mev, output_dir, args.plot)
-    figure_profiles(m, c, (root / "OUTPUT").resolve(), args.plot)
+    figure_profiles(m_full, c_full, (root / "OUTPUT").resolve(), args.plot)
     summary(m, c)
+    ok = check(m, c)
 
     if args.plot:
         plt.show()
+    if not ok and not args.no_check:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

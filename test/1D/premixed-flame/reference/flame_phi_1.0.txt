@@ -1,0 +1,12 @@
+S_L = 0.28324150 m/s
+rho_u = 1.1225271625 kg/m3
+x_flame(T=1500 K) = 0.10521208 m
+points = 1726
+T_max = 2175.092 K
+T_ad (HP equilibrium) = 2230.44 K
+T(x_flame + 1 cm) = 2139.872 K
+T(x_flame + 2 cm) = 2151.190 K
+T(x_flame + 3 cm) = 2154.291 K
+T(x_flame + 5 cm) = 2157.317 K
+T(x_flame + 10 cm) = 2163.676 K
+T(x_flame + 15 cm) = 2169.993 K
