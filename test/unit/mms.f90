@@ -6,6 +6,12 @@ module MOSE_MMS_Driver_State
   use MOSE_Base_Types_m, only: R8
   implicit none
   real(R8), allocatable :: smean(:,:)   ! mean of S removed from the source (equation, grid level)
+  !> On a cut-overlap mesh, per block: the point where each cell takes the source, x(:,i,j,k), and the volume it
+  !> multiplies, v(i,j,k) (MMS_Cut_Points)
+  type :: MMS_points_type
+    real(R8), allocatable :: x(:,:,:,:), v(:,:,:)
+  end type MMS_points_type
+  type(MMS_points_type), allocatable :: points(:)
 end module MOSE_MMS_Driver_State
 
 
@@ -59,6 +65,10 @@ end module MOSE_MMS_Driver_State
 !>
 !> Residual sign convention (as in Lib_RotatingFrame): V dU/dt = -R, with
 !> R = CONV - DIFF - SOURCE, so a physical source S is added by  R -= S * vol.
+!>
+!> Cut-overlap mesh (fields periodic3d, wall2d, wall3d): a cell of the cut file takes the source at its position there
+!> (the centroid of its open part) times its open volume, a retired cell none, any other cell at the mean of its nodes
+!> times its volume (MMS_Cut_Points); the mean is that of these sources over these volumes.
 program MOSE_mms_program
 #if defined (_OPENMP)
   use omp_lib
@@ -67,7 +77,7 @@ program MOSE_mms_program
   use MOSE_Config_Types_m,   only: obj_sim_param
   use MOSE_Procedures_m,     only: MOSE_type
   use MOSE_Base_Types_m,     only: R8
-  use MOSE_MMS_Driver_State, only: smean
+  use MOSE_MMS_Driver_State, only: smean, points
   use MOSE_Mod_MPI
 #ifdef USE_MPI
   use MOSE_Mod_GhostExchange, only: cleanup_ghost_schedule
@@ -125,6 +135,13 @@ program MOSE_mms_program
 
   ! Solving with MOSE, injecting the manufactured source each RK stage
   call MOSE%setup( simulation )
+  if ( simulation%domain(1)%cut%active ) then
+    if ( trim(mms_field) == 'periodic2d' ) then
+      if (mpi_is_root) write(*,'(A)') ' MMS driver: a cut-overlap mesh takes periodic3d, wall2d or wall3d'
+      error stop 1
+    end if
+    call MMS_Cut_Points ( simulation%domain(1) )
+  end if
   call MMS_Source_Mean ( simulation )
 
   obj_sim_param%TODO = 1
@@ -155,6 +172,11 @@ contains
 
     do b = 1, domain%nb
       if (.not. is_local_block(b)) cycle
+      if (allocated(points)) then
+        call MMS_Source_Points ( domain%blk(b)%R, points(b)%x, points(b)%v, domain%blk(b)%dim, &
+                                 smean(:, domain%mg_level) )
+        cycle
+      end if
       call MMS_Field_Blk( domain%blk(b)%R,    &
                           domain%blk(b)%node, &
                           domain%blk(b)%vol,  &
@@ -247,7 +269,11 @@ contains
           associate ( blk => domain%blk(b) )
             allocate ( work, mold = blk%R )
             work = 0.0_R8
-            call MMS_Field_Blk ( work, blk%node, blk%vol, blk%dim )
+            if (allocated(points)) then
+              call MMS_Source_Points ( work, points(b)%x, points(b)%v, blk%dim, [ ( 0.0_R8, q = 1, 5 ) ] )
+            else
+              call MMS_Field_Blk ( work, blk%node, blk%vol, blk%dim )
+            end if
             do k = 1, blk%dim(3)
             do j = 1, blk%dim(2)
             do i = 1, blk%dim(1)
@@ -255,7 +281,11 @@ contains
                 bs(q, b) = bs(q, b) - work(iq(q), i, j, k)
                 ba(q, b) = ba(q, b) + abs(work(iq(q), i, j, k))
               end do
-              bv(b) = bv(b) + blk%vol(i,j,k)
+              if (allocated(points)) then
+                bv(b) = bv(b) + points(b)%v(i,j,k)
+              else
+                bv(b) = bv(b) + blk%vol(i,j,k)
+              end if
             end do ; end do ; end do
             deallocate ( work )
           end associate
@@ -282,6 +312,76 @@ contains
       end associate
     end do
   end subroutine MMS_Source_Mean
+
+  !> @brief The points and volumes of the source of every cell of a cut-overlap mesh (one grid level, one rank): a
+  !>        cell of the cut file its position there and its open volume (none, 0, for a retired cell), any other
+  !>        cell the mean of its nodes and its volume.  Once, after setup.
+  subroutine MMS_Cut_Points ( domain )
+    type(MOSE_domain_type), intent(in) :: domain
+    ! Local
+    integer :: b, i, j, k, c, d
+
+    allocate ( points(domain%nb) )
+    do b = 1, domain%nb
+      associate ( blk => domain%blk(b), n => domain%blk(b)%dim )
+        allocate ( points(b)%x(3, n(1), n(2), n(3)), points(b)%v(n(1), n(2), n(3)) )
+        do k = 1, n(3)
+        do j = 1, n(2)
+        do i = 1, n(1)
+          c = 0
+          if (allocated(domain%cut%blk)) then
+            if (allocated(domain%cut%blk(b)%cell)) c = domain%cut%blk(b)%cell(i,j,k)
+          end if
+          if (c > 0) then
+            points(b)%x(:,i,j,k) = domain%cut%cl(c)%xc
+            points(b)%v(i,j,k) = domain%cut%cl(c)%vol
+            if (domain%cut%cl(c)%class == 2) points(b)%v(i,j,k) = 0.0_R8
+          else
+            do d = 1, 3
+              points(b)%x(d,i,j,k) = 0.125_R8 * ( blk%node(i-1,j-1,k-1)%c(d) + blk%node(i,j-1,k-1)%c(d) &
+                                                + blk%node(i-1,j,  k-1)%c(d) + blk%node(i,j,  k-1)%c(d) &
+                                                + blk%node(i-1,j-1,k  )%c(d) + blk%node(i,j-1,k  )%c(d) &
+                                                + blk%node(i-1,j,  k  )%c(d) + blk%node(i,j,  k  )%c(d) )
+            end do
+            points(b)%v(i,j,k) = blk%vol(i,j,k)
+          end if
+        end do ; end do ; end do
+      end associate
+    end do
+  end subroutine MMS_Cut_Points
+
+  !> @brief Block kernel on a cut-overlap mesh: R -= S(x) v at the point x and with the volume v of each cell
+  !>        (MMS_Cut_Points), then R += sm v (the mean taken away); inside the parallel region, as the others.
+  subroutine MMS_Source_Points ( Res, x, v, n, sm )
+    use MOSE_Base_Types_m, only: R8
+    use MOSE_Global_m,     only: nu, nv, nw, np, gc, nprim
+    implicit none
+    integer,  intent(in) :: n(3)
+    real(R8), dimension(nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc), intent(inout) :: Res
+    real(R8), intent(in) :: x(3, n(1), n(2), n(3)), v(n(1), n(2), n(3)), sm(5)
+    ! Local
+    integer  :: i, j, k, q, iq(5)
+    real(R8) :: S(5)
+
+    iq = [ 1, nu, nv, nw, np ]
+    !$omp do collapse(3) private( i, j, k, q, S )
+    do k = 1, n(3)
+    do j = 1, n(2)
+    do i = 1, n(1)
+      if ( v(i,j,k) == 0.0_R8 ) cycle
+      select case (trim(mms_field))
+        case ('periodic3d'); call Source_periodic3d ( x(1,i,j,k), x(2,i,j,k), x(3,i,j,k), S )
+        case ('wall2d');     call Source_wall2d     ( x(1,i,j,k), x(2,i,j,k), x(3,i,j,k), S )
+        case ('wall3d');     call Source_wall3d     ( x(1,i,j,k), x(2,i,j,k), x(3,i,j,k), S )
+      end select
+      do q = 1, 5
+        Res(iq(q), i, j, k) = Res(iq(q), i, j, k) - S(q) * v(i,j,k)
+        Res(iq(q), i, j, k) = Res(iq(q), i, j, k) + sm(q) * v(i,j,k)
+      end do
+    end do ; end do ; end do
+    !$omp end do
+
+  end subroutine MMS_Source_Points
 
   !> @brief Block kernel: accumulate the analytic source into R (R -= S*vol).
   !>        Uses !$omp do because the caller (Explicit_Step) is already inside an
