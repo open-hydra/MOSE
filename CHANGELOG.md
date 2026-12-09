@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Core-cycle counter in the timers: with `timer-diter`, a `MOSE Cycles` line gives the user-mode cycles per iteration
+  summed over every thread of every rank (Linux `perf_event_open`, no privilege needed), the parallel efficiency with
+  the clock divided out. See [Log messages](docs/user-guide/log-messages.md).
 - `Shared_Step_Begin`, `_Stage`, `_End` (`MOSE_Mod_Explicit`): a coupler takes a time-accurate step stage by stage,
   between another solver's stages.
 - Inflow records `401`-`404` (a grain `502` of mode 2 among them) and `408`: `bc % u_face`, the gas velocity of the face

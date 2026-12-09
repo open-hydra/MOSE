@@ -131,6 +131,21 @@ Times are the **maximum** over the ranks — the critical path, which is what
 sets the time to solution. `imbalance` is how far the slowest rank is above the
 mean; a large `compute/iter` spread with a small `imbalance` means the ranks are
 unevenly loaded and the fast ones are absorbing it in the exchange wait.
+On Linux the report adds a third line, the processor cycles the iterations took:
+
+```
+ MOSE Cycles | Iter 100 | core-cycles/iter  1.8695E+11 | aggregate    212.29 GHz | rank0 threads counted 20
+```
+
+`core-cycles/iter` is the user-mode cycles of every OpenMP thread of every rank, per iteration; `aggregate` is
+that over the wall time per iteration, the clock summed over the cores. Seconds alone overstate the loss of
+parallel efficiency, because one busy core runs at a higher clock than a full node: with perfect scaling the cycles
+per iteration stay constant whatever the clock, so $C_1/C_N$ is the parallel efficiency at $N$ cores with the clock
+divided out. The counters are opened per thread through `perf_event_open`, which needs no privilege at the default
+`perf_event_paranoid = 2`. The line is printed only when every thread of every rank is counted: not where the
+kernel refuses (containers, macOS), nor with dynamic OpenMP teams (`OMP_DYNAMIC`) or a team size changed after set-up.
+The cycles cover the same intervals as `wall/iter`, not the reporting itself.
+
 Reporting is off by default (`timer-diter = 0`). The timers run in every run:
 they read the clock a few times per iteration, and in multirate runs twice per
 stage, per evaluation of the certificate and, with several ranks, per reduction
