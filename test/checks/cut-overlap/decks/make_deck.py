@@ -56,9 +56,9 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
            h / 4 (its two ghost layers below the face y = 0.6 h inside G): that face cuts the first layer of G parallel
            to the wall, open by 0.6
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
-faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, G1: the cube periodic in x, y and z),
-  steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1, slip walls); B's
-  walls and its faces x = 0, 1: symmetry or extrapolation (400)
+faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, Aeq0, A0e1e-6, G1: the cube periodic
+  in x, y and z), steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1,
+  slip walls); B's walls and its faces x = 0, 1: symmetry or extrapolation (400)
 states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
@@ -224,7 +224,7 @@ def geometry(name, r, faces):
     if name == 'Aeq0':
         n = [N // 2, max(2, rnd(0.4 * N)), max(2, rnd(0.4 * N))]
         H = box_block(n, [0.25, 0.3, 0.3], [n[a] * h for a in range(3)])
-        return [H, G], {1: cut, 2: ext}, {}
+        return [H, G], {1: cut, 2: ext}, per
     if name.startswith('A0e'):
         eps = float(name[3:])
         x0 = 0.25 + eps * h
@@ -233,7 +233,7 @@ def geometry(name, r, faces):
         Ly = round(0.4 * N) * h
         n = [max(2, rnd(Lx / (0.8 * h))), max(2, rnd(Ly / (0.8 * h))), max(2, rnd(Ly / (0.8 * h)))]
         H = box_block(n, [x0, y0, y0], [Lx, Ly, Ly])
-        return [G, H], {1: ext, 2: cut}, {}
+        return [G, H], {1: ext, 2: cut}, per
     if name == 'D':
         dth = 5.0 * (PI / 180.0)
         G = wedge_block([20 * r, 10 * r, 1], 0.0, 1.0, 0.2, 0.5, dth)
