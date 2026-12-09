@@ -183,6 +183,19 @@ usage: check_cut.py <mode> <case>... [options]
                            of each cell over the variable's amplitude (0.1, 8, 8, 8, 800), and the order between
                            consecutive levels, log(e1 / e2) / log(h1 / h2) with h the mean of h over the region; the
                            order of the two finest levels at least <bound> for every variable in every region.
+  mms-truncation <bound> <ns> <euler>...   the viscous part of one residual of the field periodic3d (make_deck.py's
+                           state mms, MOSE without its source) on the levels of one deck, coarse to fine: per level a
+                           Navier-Stokes case and its Euler twin (the same state, ghost cells and convective fluxes);
+                           per cell E = |R_ns - R_euler - D| V_upd / (F h^2), D the divergence of the viscous flux of
+                           the field at the cell's position (momentum: div tau, the largest component; energy:
+                           div (tau . u + k grad T)), F the scale of the viscous flux (mu 8 2 pi; that times |(40, 30,
+                           20)| plus k 2 pi 800 / R): the sum of the errors of the cell's face fluxes per h^2 of face
+                           area, the quadrature of the exact flux O(h^3) in a whole cell. The viscosity and the
+                           conductivity of the transport table must be constant. Over the cut layer (G band, G cut,
+                           G grouped, H layer 1: the cells whose faces are band faces or pieces) the mean of E of the
+                           momentum and of the energy at each level, and the order between consecutive levels (h the
+                           mean h of the layer); the order of the two finest levels at least <bound>. Per region
+                           the same figures, printed, not gated.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -1382,6 +1395,90 @@ def mms(bound, folders):
             verdict(bool(orders) and orders[-1] >= bound, text + ' (bound %g on the finest pair)' % bound)
 
 
+def mms_viscous_divergence(x, mu, k):
+    """the divergence of the viscous flux of the field periodic3d at x, mu and k constant: div tau (3), the energy's"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    om = 2.0 * math.pi
+    sx, cx = math.sin(om * x[0]), math.cos(om * x[0])
+    sy, cy = math.sin(om * x[1]), math.cos(om * x[1])
+    sz, cz = math.sin(om * x[2]), math.cos(om * x[2])
+    u = make_deck.mms_periodic3d(x)[1:4]
+    a = 8.0 * om
+    G = [[a * cx * sy * cz, a * sx * cy * cz, -a * sx * sy * sz],
+         [-a * sx * cy * cz, -a * cx * sy * cz, -a * cx * cy * sz],
+         [-a * sx * sy * sz, a * cx * cy * sz, a * cx * sy * cz]]                    # G[i][j] = d u_i / d x_j
+    lap = [-3.0 * om * a * sx * sy * cz, -3.0 * om * a * cx * cy * cz, -3.0 * om * a * cx * sy * sz]
+    gdiv = [-om * a * sx * sy * cz, om * a * cx * cy * cz, -om * a * cx * sy * sz]   # grad (div u)
+    div = G[0][0] + G[1][1] + G[2][2]
+    tau = [[mu * (G[i][j] + G[j][i]) - (2.0 / 3.0 * mu * div if i == j else 0.0) for j in range(3)] for i in range(3)]
+    dtau = [mu * (lap[i] + gdiv[i] / 3.0) for i in range(3)]
+
+    def temp(y):
+        s = make_deck.mms_periodic3d(y)
+        return s[4] / (s[0] * RG)
+
+    d = 1.0e-3                                      # the Laplacian of T by fourth-order differences (error ~1e-10)
+    lt = 0.0
+    for q in range(3):
+        f = []
+        for m in (-2, -1, 0, 1, 2):
+            y = list(x)
+            y[q] += m * d
+            f.append(temp(y))
+        lt += (-f[0] + 16.0 * f[1] - 30.0 * f[2] + 16.0 * f[3] - f[4]) / (12.0 * d * d)
+    work = sum(u[i] * dtau[i] for i in range(3)) + sum(tau[i][j] * G[i][j] for i in range(3) for j in range(3))
+    return dtau + [work + k * lt]
+
+
+def mms_truncation(bound, pairs):
+    om = 2.0 * math.pi
+    layer = ('G band', 'G cut', 'G grouped', 'H layer 1')
+    name = os.path.basename(os.path.normpath(pairs[0][0])).rsplit('-r', 1)[0]
+    lev = []
+    for ns, eu in pairs:
+        mu, k = mu_of(ns, 20.0), k_of(ns, 20.0)
+        if mu_of(ns, 40.0) != mu or k_of(ns, 40.0) != k:
+            raise SystemExit('%s: mms-truncation needs a constant viscosity and conductivity' % ns)
+        fm = mu * 8.0 * om
+        fe = fm * math.sqrt(40.0 ** 2 + 30.0 ** 2 + 20.0 ** 2) + k * om * 800.0 / RG
+        reg, geo, _ = regions(ns)
+        cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
+        ce, _ = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))
+        cons = [n for n in names if n not in ('dt', 'beta')]
+        rn = rho_name(cons)
+        en = [n for n in cons if n.lower() in ('rhoe', 'rho_e', 'e')][0]
+        mom = [n for n in cons if n != rn and n != en]
+        acc = {}
+        for kk, vn in cn.items():
+            r = reg[kk].split(' (side')[0]
+            if r.startswith('G retired'):
+                continue
+            ve = ce[kk]
+            ex = mms_viscous_divergence(geo[kk]['x'], mu, k)
+            w = geo[kk]['vu'] / geo[kk]['h'] ** 2
+            em = max(abs(vn[n] / vn['dt'] - ve[n] / ve['dt'] - ex[q]) for q, n in enumerate(mom)) * w / fm
+            ee = abs(vn[en] / vn['dt'] - ve[en] / ve['dt'] - ex[3]) * w / fe
+            for key in (r, 'cut layer') if r in layer else (r,):
+                a = acc.setdefault(key, [0.0, 0.0, 0.0, 0])
+                a[0] += em
+                a[1] += ee
+                a[2] += geo[kk]['h']
+                a[3] += 1
+        lev.append({key: (a[0] / a[3], a[1] / a[3], a[2] / a[3]) for key, a in acc.items()})
+    for key in ['cut layer'] + sorted(r for r in lev[-1] if r != 'cut layer'):
+        for q, what in enumerate(('momentum', 'energy')):
+            es = [l[key][q] for l in lev]
+            orders = [math.log(l1[key][q] / l2[key][q]) / math.log(l1[key][2] / l2[key][2])
+                      for l1, l2 in zip(lev, lev[1:])]
+            text = '%s: %s, %s mean |R_v - D| V / (F h^2) %s  orders %s' % (
+                name, key, what, ' '.join('%.3e' % e for e in es), ' '.join('%.2f' % o for o in orders))
+            if key == 'cut layer':
+                verdict(bool(orders) and orders[-1] >= bound, text + ' (bound %g on the finest pair)' % bound)
+            else:
+                print('         not gated: ' + text)
+
+
 # ---------------------------------------------------------------- the vortex tube (make_deck.py's vortexo state)
 def vortex_rho(x, t):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1522,6 +1619,8 @@ if __name__ == '__main__':
         stable(a[1:])
     elif mode == 'mms':
         mms(float(a[1]), a[2:])
+    elif mode == 'mms-truncation':
+        mms_truncation(float(a[1]), list(zip(a[2::2], a[3::2])))
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:

@@ -1,20 +1,20 @@
 # Cut-overlap decks
 
 The files of the cut-overlap gates (`Cut.FreeStream`, `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`,
-`Cut.Positivity`, `Cut.Discontinuities`, `Cut.Order`, `Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and
-`InputChecks.CutOverlap`): per deck and level `<deck>-r<r>/`, the cut file `cut.txt` and one `bc-<faces>.txt` per kind
-of outer faces of the cut block (`extrapolation`, `symmetry`, `periodic`, `steady`), as ATLAS's BCB writes them into
-`fromATLAStoSolver/`. The meshes and the states are not stored: `make_deck.py case` writes a case folder from the deck's
-map and a state (its header lists the decks, the faces and the states); `check_cut.py` measures the runs (standard
-library), `cell_average.py` the vortex of `Cut.Order` against cell averages (numpy); `cases.sh` holds the helpers of the
-gates' `run.sh`.
+`Cut.Positivity`, `Cut.Discontinuities`, `Cut.Order`, `Cut.MMSViscous`, `Cut.ViscousTruncation`, `Cut.Steady`, the
+cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level `<deck>-r<r>/`, the cut file
+`cut.txt` and one `bc-<faces>.txt` per kind of outer faces of the cut block (`extrapolation`, `symmetry`, `periodic`,
+`steady`), as ATLAS's BCB writes them into `fromATLAStoSolver/`. The meshes and the states are not stored: `make_deck.py
+case` writes a case folder from the deck's map and a state (its header lists the decks, the faces and the states);
+`check_cut.py` measures the runs (standard library), `cell_average.py` the vortex of `Cut.Order` against cell averages
+(numpy); `cases.sh` holds the helpers of the gates' `run.sh`.
 
 | Deck | Levels | Faces | What |
 |---|---|---|---|
 | `A20` | 1, 2 | extrapolation, symmetry, periodic | the owner rotated by 20, 15, 10 degrees, every edge and corner inside G |
 | `A20` | 3, 4 | periodic | the levels 3 and 4 of `Cut.Order` |
-| `Aeq0` | 1, 2 | extrapolation (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties) |
-| `A0e1e-6` | 1, 2 | extrapolation, symmetry | a layer of cut cells open by 1e-6 |
+| `Aeq0` | 1 to 3 | periodic; extrapolation at 1, 2 (and symmetry at 1) | equal grids, the owner's faces on node planes of the cut block (ties) |
+| `A0e1e-6` | 1 to 3 | periodic; extrapolation, symmetry at 1, 2 | a layer of cut cells open by 1e-6 |
 | `D` | 1 (and 2) | extrapolation, symmetry (1) | a wedge of 5 degrees one cell thick |
 | `B` | 1 | symmetry, steady, extrapolation | common walls and a sheared face of the cut block, its `106` faces |
 | `T` | 1 | extrapolation | a plane one cell thick (t = 1e-3 h) 1e4 from the origin along x |
@@ -28,3 +28,9 @@ atlas <deck> <r> <faces> <dir>`, then `ATLAS.sh BCB` in `<dir>`. The same runs o
 2023.1) write the same integers (classes, groups, records, indices) and reals within 2e-14 in `bc.txt` and 3e-8 in
 `cut.txt` (the centroids of cells open by 1e-9); every gate gives the same verdict on both, the figures of the one-step
 and time-accurate gates within 5e-14, those of `Cut.Order` the same to the five digits printed.
+
+The periodic decks of `Aeq0` and `A0e1e-6` were written later by the same `bin/BCB` (md5 above) on the same W-2265
+with one thread; at levels 1 and 2 their `cut.txt` are byte-identical to those of the other faces. ATLAS `2f361ad`
+builds BCB from the same files as `50dcb4d`: `src/BCB`, `src/common` and the CMake files outside `test/` are the
+same, the submodules FiNeR, PiNeR and CEA at the same commits, ORION required by the same range (between the two
+only GPB's Python, the GUI, the docs and the tests change).

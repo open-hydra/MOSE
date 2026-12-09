@@ -131,6 +131,7 @@ WedgeAxisStep                medium  79
 Cut.Discontinuities          heavy   -
 Cut.Order                    heavy   -
 Cut.MMSViscous               heavy   -
+Cut.ViscousTruncation        heavy   -
 Cut.Steady                   heavy   -
 FlatPlateLaminar.FAS         heavy   -
 MMSViscous                   heavy   131

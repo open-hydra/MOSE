@@ -562,6 +562,10 @@ mose_test(Cut.MMSViscous
     DIR checks/cut-overlap/mms
     KIND order  LABELS numerics 3D  TIMEOUT 86400
     DESC "viscous manufactured solution through the rotated owner at three levels: order at least 1.8 in every region")
+mose_test(Cut.ViscousTruncation
+    DIR checks/cut-overlap/viscous-truncation
+    KIND order  LABELS numerics 3D
+    DESC "viscous part of one residual of a manufactured field on three decks at three levels: in the cut layer the errors of the face fluxes of each cell fall at order at least 1.8")
 mose_test(Cut.Steady
     DIR checks/cut-overlap/steady
     KIND invariant  LABELS numerics 3D
