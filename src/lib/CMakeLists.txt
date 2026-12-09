@@ -1,6 +1,6 @@
 file(GLOB_RECURSE MOSE_SRC
     CONFIGURE_DEPENDS
-    *.f90
+    *.f90 *.c
 )
 
 add_library(MOSEL ${MOSE_SRC} ${FLINT_SRC})

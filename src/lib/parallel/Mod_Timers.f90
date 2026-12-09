@@ -20,6 +20,8 @@ module MOSE_Mod_Timers
   use mpi
 #endif
   use iso_fortran_env, only: R8 => real64, I8 => int64
+  use iso_c_binding,   only: c_int, c_int64_t
+  !$ use omp_lib, only: omp_get_thread_num
 
   implicit none
   private
@@ -60,6 +62,24 @@ module MOSE_Mod_Timers
   real(R8) :: t_xstart_beg = 0.0_R8 !< start of the current start of an exchange
   real(R8) :: t_run_xstart = 0.0_R8 !< start of the exchanges over the whole run
 
+  ! Per-thread core-cycle counters (mose_cycles.c): parallel efficiency with the clock divided out
+  interface
+    subroutine mose_cyc_open_thread(slot) bind(C, name='mose_cyc_open_thread')
+      import :: c_int
+      integer(c_int), intent(inout) :: slot
+    end subroutine mose_cyc_open_thread
+    subroutine mose_cyc_count(n) bind(C, name='mose_cyc_count')
+      import :: c_int
+      integer(c_int), intent(out) :: n
+    end subroutine mose_cyc_count
+    subroutine mose_cyc_read_all(total) bind(C, name='mose_cyc_read_all')
+      import :: c_int64_t
+      integer(c_int64_t), intent(out) :: total
+    end subroutine mose_cyc_read_all
+  end interface
+  logical     :: cyc_ok    = .false.
+  integer(I8) :: c_win_beg = 0_I8
+
   public :: timer_wtime
   public :: timer_run_begin, timer_summary
   public :: timer_iter_begin, timer_iter_end
@@ -99,6 +119,22 @@ contains
     t_comm_acc = 0.0_R8
     t_sync_acc = 0.0_R8
     n_iter_acc = 0
+
+    block
+      integer(c_int)     :: slot, nc
+      integer(c_int64_t) :: c0
+      !$omp parallel private(slot)
+      slot = 0_c_int
+      !$ slot = int(omp_get_thread_num(), c_int)
+      call mose_cyc_open_thread(slot)
+      !$omp end parallel
+      call mose_cyc_count(nc)
+      cyc_ok = (nc > 0)
+      if (cyc_ok) then
+        call mose_cyc_read_all(c0)
+        c_win_beg = int(c0, I8)
+      end if
+    end block
   end subroutine timer_run_begin
 
 
@@ -261,13 +297,30 @@ contains
 
   !> Report the current window and reset it. Collective.
   subroutine timer_report(level, iter)
-    use MOSE_Mod_MPI, only: mpi_is_root, mpi_size_
+    use MOSE_Mod_MPI, only: mpi_is_root, mpi_size_, mpi_allreduce_sum_r8
     integer, intent(in) :: level   !< multigrid level the iterations were run on
     integer, intent(in) :: iter    !< iteration counter on that level
     ! Local
     type(stats_type) :: s
+    integer(c_int64_t) :: craw
+    integer(I8) :: c_win
+    real(R8)    :: cyc_loc, cyc_iter, ghz
+    integer     :: ncyc
 
     s = reduce_times(t_iter_acc, t_comm_acc, t_sync_acc, n_iter_acc)
+
+    ! core-cycles of this window, summed over every thread of every rank
+    cyc_iter = 0.0_R8; ghz = 0.0_R8; c_win = 0_I8
+    if (cyc_ok) then
+      call mose_cyc_read_all(craw)
+      c_win = int(craw, I8) - c_win_beg
+      c_win_beg = int(craw, I8)
+    end if
+    cyc_loc = real(c_win, R8)
+    call mpi_allreduce_sum_r8(cyc_loc, cyc_iter)
+    cyc_iter = cyc_iter / real(max(n_iter_acc, 1), R8)
+    call mose_cyc_count(ncyc)
+    if (s%tmax > 0.0_R8) ghz = cyc_iter / s%tmax / 1.0e9_R8
 
     if (mpi_is_root) then
       write(*,'(A,I0,A,I0,A,I0,A,ES11.4,A,ES11.4,A,ES11.4,A,F7.1,A,F7.1,A,F7.1,A)') &
@@ -284,6 +337,11 @@ contains
           ' s (rank ', s%rmax, ') | min ', s%wmin, &
           ' s (rank ', s%rmin, ') | mean ', s%wavg, &
           ' s | spread ', s%wspread, ' %'
+
+      ! only where the kernel lets a process count its own cycles
+      if (ncyc > 0) write(*,'(A,I0,A,ES11.4,A,F9.2,A,I0)') &
+        ' MOSE Cycles | Iter ', iter, ' | core-cycles/iter ', cyc_iter, &
+        ' | aggregate ', ghz, ' GHz | rank0 threads counted ', ncyc
     end if
 
     t_iter_acc = 0.0_R8
