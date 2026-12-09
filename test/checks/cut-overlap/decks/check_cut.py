@@ -177,6 +177,12 @@ usage: check_cut.py <mode> <case>... [options]
                            (OUTPUT/field<n>.tec): per region and over the whole mesh (the retired cells left out),
                            the largest |u| at the start (INPUT/ic.tec) and at each solution in turn, which must never
                            grow (to 1e-12 relative), every solution finite.
+  mms <bound> <case>...    the manufactured field periodic3d (make_deck.py's state mms, held by the source of
+                           MOSE_mms) on the levels of one deck, coarse to fine: per region and variable (rho, u, v, w,
+                           p) the L1 error (weighted by the open volume, the retired cells left out) at the position
+                           of each cell over the variable's amplitude (0.1, 8, 8, 8, 800), and the order between
+                           consecutive levels, log(e1 / e2) / log(h1 / h2) with h the mean of h over the region; the
+                           order of the two finest levels at least <bound> for every variable in every region.
   order <pair> <one block> <r> [<bound>]   the vortex tube in the periodic cube: rho at the position of each cell
                            against the exact vortex at the final time (run.log); L1 (weighted by the open volume) per
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
@@ -1337,6 +1343,45 @@ def turbulence(exact, fill, fill_regions, folders):
                     % (name, key, e, kk, bound))
 
 
+def mms(bound, folders):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    amp = (0.1, 8.0, 8.0, 8.0, 800.0)
+    lev = []
+    for folder in folders:
+        reg, geo, _ = regions(folder)
+        fi, names, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
+        if not fin:
+            return
+        rn = rho_name(names)
+        acc = {}
+        for kk, val in fi.items():
+            r = reg[kk].split(' (side')[0]
+            if r.startswith('G retired'):
+                continue
+            ex = make_deck.mms_periodic3d(geo[kk]['x'])
+            got = (val[rn], val['u'], val['v'], val['w'], val['p'])
+            a = acc.setdefault(r, [0.0, 0.0, 0.0, [0.0] * 5])
+            vo = geo[kk]['vo']
+            a[0] += vo
+            a[1] += geo[kk]['h']
+            a[2] += 1
+            for q in range(5):
+                a[3][q] += abs(got[q] - ex[q]) / amp[q] * vo
+        lev.append({r: ([e / a[0] for e in a[3]], a[1] / a[2]) for r, a in acc.items()})
+    for r in sorted(lev[-1]):
+        for q, name in enumerate(('rho', 'u', 'v', 'w', 'p')):
+            es = [l[r][0][q] if r in l else float('nan') for l in lev]
+            text = '%-12s %-3s L1 ' % (r, name) + ' '.join('%.3e' % e for e in es)
+            orders = []
+            for l1, l2 in zip(lev, lev[1:]):
+                if r in l1 and r in l2:
+                    orders.append(math.log(l1[r][0][q] / l2[r][0][q]) / math.log(l1[r][1] / l2[r][1]))
+            text += '  orders ' + ' '.join('%.2f' % o for o in orders)
+            verdict(bool(orders) and orders[-1] >= bound, text + ' (bound %g on the finest pair)' % bound)
+
+
 # ---------------------------------------------------------------- the vortex tube (make_deck.py's vortexo state)
 def vortex_rho(x, t):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1475,6 +1520,8 @@ if __name__ == '__main__':
         turbulence(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), a[4:])
     elif mode == 'stable':
         stable(a[1:])
+    elif mode == 'mms':
+        mms(float(a[1]), a[2:])
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:

@@ -558,6 +558,10 @@ mose_test(Cut.Order
     DIR checks/cut-overlap/order
     KIND order  LABELS numerics 3D  TIMEOUT 10800
     DESC "vortex tube through the rotated owner at four levels: errors per region against the one block (minmod within 1.2)")
+mose_test(Cut.MMSViscous
+    DIR checks/cut-overlap/mms
+    KIND order  LABELS numerics 3D  TIMEOUT 86400
+    DESC "viscous manufactured solution through the rotated owner at three levels: order at least 1.8 in every region")
 mose_test(Cut.Steady
     DIR checks/cut-overlap/steady
     KIND invariant  LABELS numerics 3D

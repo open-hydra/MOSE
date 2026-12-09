@@ -66,12 +66,13 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
   linvelsym (LINVS_U0 + LINVS_GRAD x at uniform density and pressure: v proportional to y, u and w linear in x and z
   only, so that a symmetry plane y = 0 mirrors it exactly, with d v / d y and the derivatives along the plane non-zero),
-  linnut (at rest, uniform density and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ =
-  LINNUT_A + LINNUT_G . x, linear), lintemp (at rest, uniform density, the temperature LINT_T0 + LINT_G . x, linear,
-  so the pressure too), linvelt (the velocity of linvel with the density and temperature of lintemp), shearv (at rest
-  density and pressure, the shear u = SHEARV_A cos(2 pi y), v = w = 0: no gradient normal to the walls y = 0, 1,
-  divergence free, decaying); a state name ending in +nut: that state with the column rhoNuTilde, rho NUT0 (1 + 20 f),
-  f the fraction of the bump (bump, bumpw; uniform for the other states);
+  mms (the field periodic3d of the manufactured-solution driver, test/unit/mms.f90), linnut (at rest, uniform density
+  and pressure, the turbulence variable of Spalart-Allmaras rho nu~ with nu~ = LINNUT_A + LINNUT_G . x, linear),
+  lintemp (at rest, uniform density, the temperature LINT_T0 + LINT_G . x, linear, so the pressure too), linvelt (the
+  velocity of linvel with the density and temperature of lintemp), shearv (at rest density and pressure, the shear
+  u = SHEARV_A cos(2 pi y), v = w = 0: no gradient normal to the walls y = 0, 1, divergence free, decaying);
+  a state name ending in +nut: that state with the column rhoNuTilde, rho NUT0 (1 + 20 f), f the fraction of the bump
+  (bump, bumpw; uniform for the other states);
   contact-x-exact: contact-x with the fills of the owner's 105 faces exact for it, the donors and weights of each ghost
   layer replaced by two cells of G (not retired, not a group partner) whose positions bracket the ghost's along x, with
   the weights of linear interpolation in x (positive, sum 1: what the reader accepts); the ghost's position is that of
@@ -396,6 +397,16 @@ def a20_owner(r):
 
 
 # ---------------------------------------------------------------- states
+def mms_periodic3d(x):
+    """rho, u, v, w, p of the field periodic3d of test/unit/mms.f90 (test/2D/viscous/mms/mms_gen_fields.py)"""
+    om = 2.0 * PI
+    sx, cx = math.sin(om * x[0]), math.cos(om * x[0])
+    sy, cy = math.sin(om * x[1]), math.cos(om * x[1])
+    sz, cz = math.sin(om * x[2]), math.cos(om * x[2])
+    return [1.0 + 0.1 * sx * cy * cz, 40.0 + 8.0 * sx * sy * cz, 30.0 + 8.0 * cx * cy * cz, 20.0 + 8.0 * cx * sy * sz,
+            8000.0 + 800.0 * cx * sy * cz]
+
+
 def bump_f(name, x):
     c = (0.5, 0.5, 0.5) if name == 'bump' else (0.55, 0.45, 0.0)
     return 0.2 * math.exp(-sum((x[d] - c[d]) ** 2 for d in range(3)) / 0.15 ** 2)
@@ -492,6 +503,8 @@ def state(name, x, r=1):
         return [RHO, WALLV_G * x[1], 0.0, 0.0, P]
     if name == 'shearv':
         return [RHO, SHEARV_A * math.cos(2.0 * PI * x[1]), 0.0, 0.0, P]
+    if name == 'mms':
+        return mms_periodic3d(x)
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     if name == 'linvelsym':
