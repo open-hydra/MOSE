@@ -115,6 +115,8 @@ contains
                       rhoroe, uroe, vroe, wroe, aroe, hroe)
     
     unRoe = uRoe*n1 + vRoe*n2 + wRoe*n3
+    ! |u|^2 at the Roe state: the tangential speed below and the energy entry of the entropy eigenvector
+    u2Roe = uRoe*uRoe + vRoe*vRoe + wRoe*wRoe
 
     ! Tangential speed magnitude at Roe state
     utmagRoe = sqrt( max(0.d0, u2Roe - unRoe*unRoe ) )
