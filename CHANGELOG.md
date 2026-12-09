@@ -184,3 +184,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Boundary types `420`, `502`, `506`; multigrid `bc<n>.txt` names.
   - SST production and SA variants; CMake defaults.
   - Loss of order on wedges and zigzag grids.
+  - Gresho vortex: table and figures re-recorded with the fixed low-Mach Roe solver, on the set-up the page first
+    stated (MUSCL, minmod, CFL 0.3, RK3 to t = 1), now the case's deck (it was first order, CFL 0.6). Plain HLLC loses
+    41 % of the peak velocity already at Mach 0.01; the cutoff sweep's `Mco = 0.001` is stable.
