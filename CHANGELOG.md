@@ -99,6 +99,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Exact Riemann solver (`riemann-solver = exact`): the energy flux takes the total enthalpy of the face state with its
+  whole velocity; it took the normal velocity alone, so the kinetic energy of the tangential velocity did not cross the
+  faces and a uniform flow oblique to the faces was not kept (pressure off by 2.7e-3 next to `400` faces after one step).
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
