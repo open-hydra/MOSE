@@ -47,6 +47,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Halo exchanges of the single-rate step (the `P` unpack, the `Pg` stencil, the connection flux `Fc`) are packed and
+  unpacked by the whole OpenMP team, MPI calls on the primary thread; before, the other threads waited at a barrier
+  while the primary thread copied the buffers. Same messages, results bit-identical; hybrid 4x20 on the 6.8 M-cell
+  SWBLI case: core-cycle efficiency 81 % to 88 % at 80 cores.
 - A block one cell thick across a connection: the second ghost cell repeats its cell, so the face is first order on that
   side, and no longer depends on the order of the records, the threads or the ranks. The warning says so.
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.

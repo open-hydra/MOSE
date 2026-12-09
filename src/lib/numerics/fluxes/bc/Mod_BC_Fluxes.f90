@@ -399,7 +399,9 @@ contains
     use MOSE_Config_Types_m, only: obj_space_scheme
     use MOSE_Global_m, only: model, nprim
     use MOSE_Mod_MPI, only: mpi_size_
-    use MOSE_Mod_GhostExchange, only: exchange_connection_flux
+    use MOSE_Mod_GhostExchange, only: ghost_sched, &
+      exchange_Fc_xpost_recv, exchange_Fc_xpack, exchange_Fc_xsend, &
+      exchange_Fc_xwait_recv, exchange_Fc_xunpack, exchange_Fc_xwait_send
     use MOSE_Lib_BC_Fluxes_Connection
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
@@ -434,10 +436,28 @@ contains
       end if
     enddo
 
-    ! Faces whose other cell is on another process (MPI calls from the primary thread)
+    ! Faces whose other cell is on another process: packed and unpacked by the
+    ! team (one list entry each), MPI calls from the primary thread
     if (mpi_size_ > 1) then
       !$omp master
-      call exchange_connection_flux ( domain )
+      call exchange_Fc_xpost_recv ( domain )
+      !$omp end master
+      !$omp barrier
+      !$omp do schedule(static) private(ii)
+      do ii = 1, ghost_sched%n_send
+        call exchange_Fc_xpack ( domain, ii )
+      end do
+      !$omp master
+      call exchange_Fc_xsend ()
+      call exchange_Fc_xwait_recv ()
+      !$omp end master
+      !$omp barrier
+      !$omp do schedule(static) private(ii)
+      do ii = 1, ghost_sched%n_recv
+        call exchange_Fc_xunpack ( domain, ii )
+      end do
+      !$omp master
+      call exchange_Fc_xwait_send ()
       !$omp end master
       !$omp barrier
     end if

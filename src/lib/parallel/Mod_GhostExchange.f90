@@ -100,6 +100,11 @@ module MOSE_Mod_GhostExchange
     integer, allocatable  :: chim_send_req(:)   !< (n_chim_send_ranks)
     integer, allocatable  :: chim_recv_req(:)   !< (n_chim_recv_ranks)
     integer, allocatable  :: chim_stat(:,:)     !< (MPI_STATUS_SIZE, max ranks)
+    ! Buffer offsets of the Fc exchange, built on first use, so that it is packed by the team
+    logical :: fc_map = .false.
+    integer, allocatable :: fc_spos(:), fc_rpos(:)   !< 0-based offset per list entry, -1 = not sent
+    integer, allocatable :: fc_soff(:), fc_scnt(:)   !< per send group: 1-based start, entries
+    integer, allocatable :: fc_roff(:), fc_rcnt(:)   !< per recv group
   end type ghost_schedule_type
 
   type(ghost_schedule_type), allocatable, target :: ghost_scheds(:)
@@ -137,6 +142,11 @@ module MOSE_Mod_GhostExchange
   public :: scatter_P_from_root
   public :: mpi_io_barrier
   public :: Ghost_Interrank
+  public :: exchange_ghost_P_wait_recv_only, exchange_ghost_P_unpack
+  public :: exchange_ghost_Pg_xpost_recv, exchange_ghost_Pg_xpack, exchange_ghost_Pg_xsend
+  public :: exchange_ghost_Pg_xwait_recv, exchange_ghost_Pg_xunpack, exchange_ghost_Pg_xwait_send
+  public :: exchange_Fc_xpost_recv, exchange_Fc_xpack, exchange_Fc_xsend
+  public :: exchange_Fc_xwait_recv, exchange_Fc_xunpack, exchange_Fc_xwait_send
 
 contains
 
@@ -2063,5 +2073,305 @@ contains
     enddo
   end subroutine Ghost_Interrank
 
+  ! ============================================================================
+  ! Threaded exchanges: the P unpack, the Pg exchange and the Fc exchange split
+  ! so that pack and unpack run in !$omp do over list entries, MPI calls on the
+  ! primary thread (FUNNELED). Same buffers, layout and messages as the serial
+  ! exchange_Pg_field / exchange_Fc_field: results are bit-identical. With the
+  ! serial forms the other threads of a rank waited at a barrier while the
+  ! primary thread packed and unpacked: ~7 % of a 4x20 iteration on SWBLI.
+  ! ============================================================================
+
+  !> Wait for the P receives only (primary thread). Unpack with exchange_ghost_P_unpack.
+  subroutine exchange_ghost_P_wait_recv_only(domain)
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    call exchange_P_wait_recv()
+#endif
+  end subroutine exchange_ghost_P_wait_recv_only
+
+  !> Unpack P receive face groups fg_start..fg_end. Call from !$omp do.
+  subroutine exchange_ghost_P_unpack(domain, fg_start, fg_end)
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in) :: fg_start, fg_end
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    call exchange_P_unpack_faces(domain, fg_start, fg_end)
+#endif
+  end subroutine exchange_ghost_P_unpack
+
+  !> Pg: post the receives (primary thread)
+  subroutine exchange_ghost_Pg_xpost_recv()
+    use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: r, ierr, buf_pos, entry_size
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    entry_size = nprim * 4 + 1
+    do r = 1, ghost_sched%n_recv_ranks
+      buf_pos = (ghost_sched%recv_groups(r)%offset - 1) * entry_size + 1
+      call MPI_IRECV(ghost_sched%Pg_recv_buf(buf_pos), ghost_sched%recv_groups(r)%count * entry_size, &
+                     MPI_DOUBLE_PRECISION, ghost_sched%recv_groups(r)%rank, TAG_PG, &
+                     MPI_COMM_WORLD, ghost_sched%recv_req(r), ierr)
+      call check_mpi_error(ierr)
+    end do
+#endif
+  end subroutine exchange_ghost_Pg_xpost_recv
+
+  !> Pg: pack send entry i. Call from !$omp do over 1..ghost_sched%n_send.
+  subroutine exchange_ghost_Pg_xpack(domain, i)
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in) :: i
+    integer :: bc_idx, buf_pos, entry_size, bs, is, js, ks
+    entry_size = nprim * 4 + 1
+    bc_idx = ghost_sched%send_list(i)%bc_idx
+    buf_pos = (i - 1) * entry_size
+    ghost_sched%Pg_send_buf(buf_pos+1         : buf_pos+  nprim) = domain%bc(bc_idx)%Pg(:,3)
+    ghost_sched%Pg_send_buf(buf_pos+  nprim+1 : buf_pos+2*nprim) = domain%bc(bc_idx)%Pg(:,4)
+    ghost_sched%Pg_send_buf(buf_pos+2*nprim+1 : buf_pos+3*nprim) = domain%bc(bc_idx)%Pg(:,5)
+    ghost_sched%Pg_send_buf(buf_pos+3*nprim+1 : buf_pos+4*nprim) = domain%bc(bc_idx)%Pg(:,6)
+    bs = domain%bc(bc_idx)%bs
+    is = domain%bc(bc_idx)%is
+    js = domain%bc(bc_idx)%js
+    ks = domain%bc(bc_idx)%ks
+    ghost_sched%Pg_send_buf(buf_pos+4*nprim+1) = domain%blk(bs)%Ur(is, js, ks)
+  end subroutine exchange_ghost_Pg_xpack
+
+  !> Pg: post the sends (primary thread, after the pack loop's barrier)
+  subroutine exchange_ghost_Pg_xsend()
+    use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: r, ierr, buf_pos, entry_size
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    entry_size = nprim * 4 + 1
+    do r = 1, ghost_sched%n_send_ranks
+      buf_pos = (ghost_sched%send_groups(r)%offset - 1) * entry_size + 1
+      call MPI_ISEND(ghost_sched%Pg_send_buf(buf_pos), ghost_sched%send_groups(r)%count * entry_size, &
+                     MPI_DOUBLE_PRECISION, ghost_sched%send_groups(r)%rank, TAG_PG, &
+                     MPI_COMM_WORLD, ghost_sched%send_req(r), ierr)
+      call check_mpi_error(ierr)
+    end do
+#endif
+  end subroutine exchange_ghost_Pg_xsend
+
+  subroutine exchange_ghost_Pg_xwait_recv()
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: ierr
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    if (ghost_sched%n_recv_ranks > 0) then
+      call MPI_WAITALL(ghost_sched%n_recv_ranks, ghost_sched%recv_req, &
+                       ghost_sched%mpi_stat(:,1:ghost_sched%n_recv_ranks), ierr)
+      call check_mpi_error(ierr)
+    end if
+#endif
+  end subroutine exchange_ghost_Pg_xwait_recv
+
+  !> Pg: unpack receive entry i. Call from !$omp do over 1..ghost_sched%n_recv.
+  subroutine exchange_ghost_Pg_xunpack(domain, i)
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    use MOSE_Parameters_m, only: guide
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in) :: i
+    integer :: bc_idx, buf_pos, entry_size, b, f, ig, jg, kg
+    entry_size = nprim * 4 + 1
+    bc_idx = ghost_sched%recv_list(i)%bc_idx
+    buf_pos = (i - 1) * entry_size
+    domain%bc(bc_idx)%Pg(:,3) = ghost_sched%Pg_recv_buf(buf_pos+1         : buf_pos+  nprim)
+    domain%bc(bc_idx)%Pg(:,4) = ghost_sched%Pg_recv_buf(buf_pos+  nprim+1 : buf_pos+2*nprim)
+    domain%bc(bc_idx)%Pg(:,5) = ghost_sched%Pg_recv_buf(buf_pos+2*nprim+1 : buf_pos+3*nprim)
+    domain%bc(bc_idx)%Pg(:,6) = ghost_sched%Pg_recv_buf(buf_pos+3*nprim+1 : buf_pos+4*nprim)
+    b  = domain%bc(bc_idx)%b
+    f  = domain%bc(bc_idx)%f
+    ig = domain%bc(bc_idx)%i - guide(f,1)
+    jg = domain%bc(bc_idx)%j - guide(f,2)
+    kg = domain%bc(bc_idx)%k - guide(f,3)
+    domain%blk(b)%Ur(ig, jg, kg) = ghost_sched%Pg_recv_buf(buf_pos+4*nprim+1)
+  end subroutine exchange_ghost_Pg_xunpack
+
+  subroutine exchange_ghost_Pg_xwait_send()
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: ierr
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    if (ghost_sched%n_send_ranks > 0) then
+      call MPI_WAITALL(ghost_sched%n_send_ranks, ghost_sched%send_req, &
+                       ghost_sched%mpi_stat(:,1:ghost_sched%n_send_ranks), ierr)
+      call check_mpi_error(ierr)
+    end if
+#endif
+  end subroutine exchange_ghost_Pg_xwait_send
+
+  !> Fc: set the level, build the offset map on first use, post the receives (primary thread;
+  !> follow with a barrier before exchange_Fc_xpack)
+  subroutine exchange_Fc_xpost_recv(domain)
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer :: r, i, n, pos, ierr, entry_size, bc_idx
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    call set_active_mg_level(domain%mg_level)
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    entry_size = nprim * 2
+    if (.not. ghost_sched%fc_map) then
+      allocate(ghost_sched%fc_spos(max(ghost_sched%n_send, 1)), ghost_sched%fc_rpos(max(ghost_sched%n_recv, 1)))
+      allocate(ghost_sched%fc_soff(max(ghost_sched%n_send_ranks, 1)), ghost_sched%fc_scnt(max(ghost_sched%n_send_ranks, 1)))
+      allocate(ghost_sched%fc_roff(max(ghost_sched%n_recv_ranks, 1)), ghost_sched%fc_rcnt(max(ghost_sched%n_recv_ranks, 1)))
+      ghost_sched%fc_spos = -1
+      ghost_sched%fc_rpos = -1
+      pos = 0
+      do r = 1, ghost_sched%n_send_ranks
+        ghost_sched%fc_soff(r) = pos + 1
+        n = 0
+        do i = ghost_sched%send_groups(r)%offset, &
+               ghost_sched%send_groups(r)%offset + ghost_sched%send_groups(r)%count - 1
+          bc_idx = ghost_sched%send_list(i)%bc_idx
+          if (.not. domain%bc(domain%bc(bc_idx)%partner)%owner) cycle
+          ghost_sched%fc_spos(i) = pos
+          pos = pos + entry_size
+          n = n + 1
+        end do
+        ghost_sched%fc_scnt(r) = n
+      end do
+      pos = 0
+      do r = 1, ghost_sched%n_recv_ranks
+        ghost_sched%fc_roff(r) = pos + 1
+        n = 0
+        do i = ghost_sched%recv_groups(r)%offset, &
+               ghost_sched%recv_groups(r)%offset + ghost_sched%recv_groups(r)%count - 1
+          bc_idx = ghost_sched%recv_list(i)%bc_idx
+          if (domain%bc(bc_idx)%owner) cycle
+          ghost_sched%fc_rpos(i) = pos
+          pos = pos + entry_size
+          n = n + 1
+        end do
+        ghost_sched%fc_rcnt(r) = n
+      end do
+      ghost_sched%fc_map = .true.
+    end if
+    do r = 1, ghost_sched%n_recv_ranks
+      call MPI_IRECV(ghost_sched%Fc_recv_buf(ghost_sched%fc_roff(r)), ghost_sched%fc_rcnt(r) * entry_size, &
+                     MPI_DOUBLE_PRECISION, ghost_sched%recv_groups(r)%rank, TAG_FC, MPI_COMM_WORLD, &
+                     ghost_sched%recv_req(r), ierr)
+      call check_mpi_error(ierr)
+    end do
+#endif
+  end subroutine exchange_Fc_xpost_recv
+
+  !> Fc: pack send entry i. Call from !$omp do over 1..ghost_sched%n_send.
+  subroutine exchange_Fc_xpack(domain, i)
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in) :: i
+    integer :: bc_idx, buf_pos
+    buf_pos = ghost_sched%fc_spos(i)
+    if (buf_pos < 0) return
+    bc_idx = ghost_sched%send_list(i)%bc_idx
+    ghost_sched%Fc_send_buf(buf_pos+1       : buf_pos+  nprim) = domain%bc(bc_idx)%Fc(:,1)
+    ghost_sched%Fc_send_buf(buf_pos+nprim+1 : buf_pos+2*nprim) = domain%bc(bc_idx)%Fc(:,2)
+  end subroutine exchange_Fc_xpack
+
+  subroutine exchange_Fc_xsend()
+    use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: r, ierr, entry_size
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    entry_size = nprim * 2
+    do r = 1, ghost_sched%n_send_ranks
+      call MPI_ISEND(ghost_sched%Fc_send_buf(ghost_sched%fc_soff(r)), ghost_sched%fc_scnt(r) * entry_size, &
+                     MPI_DOUBLE_PRECISION, ghost_sched%send_groups(r)%rank, TAG_FC, MPI_COMM_WORLD, &
+                     ghost_sched%send_req(r), ierr)
+      call check_mpi_error(ierr)
+    end do
+#endif
+  end subroutine exchange_Fc_xsend
+
+  subroutine exchange_Fc_xwait_recv()
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: ierr
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    if (ghost_sched%n_recv_ranks > 0) then
+      call MPI_WAITALL(ghost_sched%n_recv_ranks, ghost_sched%recv_req, &
+                       ghost_sched%mpi_stat(:,1:ghost_sched%n_recv_ranks), ierr)
+      call check_mpi_error(ierr)
+    end if
+#endif
+  end subroutine exchange_Fc_xwait_recv
+
+  !> Fc: unpack receive entry i. Call from !$omp do over 1..ghost_sched%n_recv.
+  subroutine exchange_Fc_xunpack(domain, i)
+    use MOSE_Advanced_Types_m
+    use MOSE_Global_m, only: nprim
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(in) :: i
+    integer :: bc_idx, buf_pos
+    buf_pos = ghost_sched%fc_rpos(i)
+    if (buf_pos < 0) return
+    bc_idx = ghost_sched%recv_list(i)%bc_idx
+    domain%bc(bc_idx)%Fc(:,1) = ghost_sched%Fc_recv_buf(buf_pos+1       : buf_pos+  nprim)
+    domain%bc(bc_idx)%Fc(:,2) = ghost_sched%Fc_recv_buf(buf_pos+nprim+1 : buf_pos+2*nprim)
+  end subroutine exchange_Fc_xunpack
+
+  subroutine exchange_Fc_xwait_send()
+#ifdef USE_MPI
+    use mpi
+#endif
+    implicit none
+    integer :: ierr
+    if (mpi_size_ <= 1) return
+#ifdef USE_MPI
+    if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
+    if (ghost_sched%n_send_ranks > 0) then
+      call MPI_WAITALL(ghost_sched%n_send_ranks, ghost_sched%send_req, &
+                       ghost_sched%mpi_stat(:,1:ghost_sched%n_send_ranks), ierr)
+      call check_mpi_error(ierr)
+    end if
+#endif
+  end subroutine exchange_Fc_xwait_send
 
 end module MOSE_Mod_GhostExchange
