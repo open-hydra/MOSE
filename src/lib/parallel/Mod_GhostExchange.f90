@@ -2108,10 +2108,13 @@ contains
   !> Pg: post the receives (primary thread)
   subroutine exchange_ghost_Pg_xpost_recv()
     use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: r, ierr, buf_pos, entry_size
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     entry_size = nprim * 4 + 1
     do r = 1, ghost_sched%n_recv_ranks
@@ -2121,6 +2124,7 @@ contains
                      MPI_COMM_WORLD, ghost_sched%recv_req(r), ierr)
       call check_mpi_error(ierr)
     end do
+#endif
   end subroutine exchange_ghost_Pg_xpost_recv
 
   !> Pg: pack send entry i. Call from !$omp do over 1..ghost_sched%n_send.
@@ -2148,10 +2152,13 @@ contains
   !> Pg: post the sends (primary thread, after the pack loop's barrier)
   subroutine exchange_ghost_Pg_xsend()
     use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: r, ierr, buf_pos, entry_size
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     entry_size = nprim * 4 + 1
     do r = 1, ghost_sched%n_send_ranks
@@ -2161,19 +2168,24 @@ contains
                      MPI_COMM_WORLD, ghost_sched%send_req(r), ierr)
       call check_mpi_error(ierr)
     end do
+#endif
   end subroutine exchange_ghost_Pg_xsend
 
   subroutine exchange_ghost_Pg_xwait_recv()
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: ierr
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     if (ghost_sched%n_recv_ranks > 0) then
       call MPI_WAITALL(ghost_sched%n_recv_ranks, ghost_sched%recv_req, &
                        ghost_sched%mpi_stat(:,1:ghost_sched%n_recv_ranks), ierr)
       call check_mpi_error(ierr)
     end if
+#endif
   end subroutine exchange_ghost_Pg_xwait_recv
 
   !> Pg: unpack receive entry i. Call from !$omp do over 1..ghost_sched%n_recv.
@@ -2201,16 +2213,20 @@ contains
   end subroutine exchange_ghost_Pg_xunpack
 
   subroutine exchange_ghost_Pg_xwait_send()
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: ierr
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     if (ghost_sched%n_send_ranks > 0) then
       call MPI_WAITALL(ghost_sched%n_send_ranks, ghost_sched%send_req, &
                        ghost_sched%mpi_stat(:,1:ghost_sched%n_send_ranks), ierr)
       call check_mpi_error(ierr)
     end if
+#endif
   end subroutine exchange_ghost_Pg_xwait_send
 
   !> Fc: set the level, build the offset map on first use, post the receives (primary thread;
@@ -2218,11 +2234,14 @@ contains
   subroutine exchange_Fc_xpost_recv(domain)
     use MOSE_Advanced_Types_m
     use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     integer :: r, i, n, pos, ierr, entry_size, bc_idx
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     call set_active_mg_level(domain%mg_level)
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     entry_size = nprim * 2
@@ -2268,6 +2287,7 @@ contains
                      ghost_sched%recv_req(r), ierr)
       call check_mpi_error(ierr)
     end do
+#endif
   end subroutine exchange_Fc_xpost_recv
 
   !> Fc: pack send entry i. Call from !$omp do over 1..ghost_sched%n_send.
@@ -2287,10 +2307,13 @@ contains
 
   subroutine exchange_Fc_xsend()
     use MOSE_Global_m, only: nprim
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: r, ierr, entry_size
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     entry_size = nprim * 2
     do r = 1, ghost_sched%n_send_ranks
@@ -2299,19 +2322,24 @@ contains
                      ghost_sched%send_req(r), ierr)
       call check_mpi_error(ierr)
     end do
+#endif
   end subroutine exchange_Fc_xsend
 
   subroutine exchange_Fc_xwait_recv()
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: ierr
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     if (ghost_sched%n_recv_ranks > 0) then
       call MPI_WAITALL(ghost_sched%n_recv_ranks, ghost_sched%recv_req, &
                        ghost_sched%mpi_stat(:,1:ghost_sched%n_recv_ranks), ierr)
       call check_mpi_error(ierr)
     end if
+#endif
   end subroutine exchange_Fc_xwait_recv
 
   !> Fc: unpack receive entry i. Call from !$omp do over 1..ghost_sched%n_recv.
@@ -2330,16 +2358,20 @@ contains
   end subroutine exchange_Fc_xunpack
 
   subroutine exchange_Fc_xwait_send()
+#ifdef USE_MPI
     use mpi
+#endif
     implicit none
     integer :: ierr
     if (mpi_size_ <= 1) return
+#ifdef USE_MPI
     if (ghost_sched%n_send == 0 .and. ghost_sched%n_recv == 0) return
     if (ghost_sched%n_send_ranks > 0) then
       call MPI_WAITALL(ghost_sched%n_send_ranks, ghost_sched%send_req, &
                        ghost_sched%mpi_stat(:,1:ghost_sched%n_send_ranks), ierr)
       call check_mpi_error(ierr)
     end if
+#endif
   end subroutine exchange_Fc_xwait_send
 
 end module MOSE_Mod_GhostExchange
