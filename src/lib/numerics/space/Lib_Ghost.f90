@@ -16,13 +16,15 @@ contains
   subroutine Fill_Ghost_Cell ( domain )
     use MOSE_Mod_MPI, only: is_local_block, mpi_size_
     use MOSE_Mod_GhostExchange, only: exchange_ghost_P_post_recv, exchange_ghost_P_pack, &
-                                       exchange_ghost_P_post_send, exchange_ghost_P_wait_unpack, &
+                                       exchange_ghost_P_post_send, &
                                        exchange_ghost_P_wait_send, &
                                        exchange_ghost_chimera_post_recv, exchange_ghost_chimera_pack, &
                                        exchange_ghost_chimera_post_send, exchange_ghost_chimera_wait_recv, &
                                        exchange_ghost_chimera_unpack, exchange_ghost_chimera_wait_send, &
-                                       Ghost_Interrank, exchange_ghost_Pg, ghost_sched, &
-                                       set_active_mg_level
+                                       Ghost_Interrank, ghost_sched, set_active_mg_level, &
+                                       exchange_ghost_P_wait_recv_only, exchange_ghost_P_unpack, &
+                                       exchange_ghost_Pg_xpost_recv, exchange_ghost_Pg_xpack, exchange_ghost_Pg_xsend, &
+                                       exchange_ghost_Pg_xwait_recv, exchange_ghost_Pg_xunpack, exchange_ghost_Pg_xwait_send
     use MOSE_Mod_Timers, only: timer_comm_begin, timer_comm_end
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
@@ -135,18 +137,24 @@ contains
       enddo
     enddo
 
-    ! MPI: wait for P receives to complete; unpack chimera donor cells into
+    ! MPI: wait for P receives to complete, then unpack them by the team over
+    ! receive face groups (distinct ghost cells); unpack chimera donor cells into
     ! the kept-alive P arrays of remote donor blocks.  What is timed here is
     ! the communication the local BC work did not hide, plus the wait on
     ! slower neighbours.
     if (mpi_on) then
       !$omp master
       call timer_comm_begin()
-      call exchange_ghost_P_wait_unpack(domain)
+      call exchange_ghost_P_wait_recv_only(domain)
       call exchange_ghost_chimera_wait_recv(domain)
       call timer_comm_end()
       !$omp end master
       !$omp barrier
+
+      !$omp do schedule(static) private(fg)
+      do fg = 1, ghost_sched%n_recv_faces
+        call exchange_ghost_P_unpack(domain, fg, fg)
+      end do
 
       ! Chimera donor cells are distinct, so the unpack has no write conflicts
       !$omp do schedule(static) private(ii)
@@ -218,11 +226,29 @@ contains
         call Ghost_Interrank(Im, Jm, Km, Fm, domain % blk(Bm), domain % bc(i) % Pg)
       enddo
 
-      ! Wait for P sends to complete before reusing buffers
+      ! Wait for P sends to complete before reusing buffers, then exchange the
+      ! Pg(:,3:6) stencil and Ur of the source cells: packed and unpacked by the
+      ! team (one list entry each), MPI calls on the primary thread
       !$omp master
       call exchange_ghost_P_wait_send(domain)
       call exchange_ghost_chimera_wait_send(domain)
-      call exchange_ghost_Pg(domain)
+      call exchange_ghost_Pg_xpost_recv()
+      !$omp end master
+      !$omp do schedule(static) private(ii)
+      do ii = 1, ghost_sched%n_send
+        call exchange_ghost_Pg_xpack(domain, ii)
+      end do
+      !$omp master
+      call exchange_ghost_Pg_xsend()
+      call exchange_ghost_Pg_xwait_recv()
+      !$omp end master
+      !$omp barrier
+      !$omp do schedule(static) private(ii)
+      do ii = 1, ghost_sched%n_recv
+        call exchange_ghost_Pg_xunpack(domain, ii)
+      end do
+      !$omp master
+      call exchange_ghost_Pg_xwait_send()
       !$omp end master
       !$omp barrier
     end if
