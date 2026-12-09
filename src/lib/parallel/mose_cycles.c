@@ -41,6 +41,7 @@
    concurrently registering, and its reset loop would race with their stores. */
 static int fds1[MOSE_CYC_MAX];
 static int n_open = 0;
+static int overflow = 0;
 
 /* Attach a cycle counter to the CALLING thread, recorded in `slot`.
    Call once per OpenMP thread from inside a parallel region. */
@@ -51,7 +52,7 @@ void mose_cyc_open_thread(int *slot)
     int s = *slot;
     int fd;
 
-    if (s < 0 || s >= MOSE_CYC_MAX) return;
+    if (s < 0 || s >= MOSE_CYC_MAX) { overflow = 1; return; }   /* the count would be partial */
     if (fds1[s] != 0) return;                /* already attached */
 
     memset(&a, 0, sizeof(a));
@@ -75,10 +76,11 @@ void mose_cyc_open_thread(int *slot)
 #endif
 }
 
-/* How many threads carry a counter. 0 means cycle counting is unavailable. */
+/* How many threads carry a counter. 0 means cycle counting is unavailable,
+   also when a thread number was beyond MOSE_CYC_MAX and went uncounted. */
 void mose_cyc_count(int *n)
 {
-    *n = n_open;
+    *n = overflow ? 0 : n_open;
 }
 
 /* Cycles since the counters were opened, summed over every attached thread. */

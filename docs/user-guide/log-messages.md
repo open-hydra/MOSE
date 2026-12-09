@@ -142,7 +142,9 @@ that over the wall time per iteration, the clock summed over the cores. Seconds 
 parallel efficiency, because one busy core runs at a higher clock than a full node: with perfect scaling the cycles
 per iteration stay constant whatever the clock, so $C_1/C_N$ is the parallel efficiency at $N$ cores with the clock
 divided out. The counters are opened per thread through `perf_event_open`, which needs no privilege at the default
-`perf_event_paranoid = 2`; where the kernel refuses (containers, macOS) the line is not printed.
+`perf_event_paranoid = 2`. The line is printed only when every thread of every rank is counted: not where the
+kernel refuses (containers, macOS), nor with dynamic OpenMP teams (`OMP_DYNAMIC`) or a team size changed after set-up.
+The cycles cover the same intervals as `wall/iter`, not the reporting itself.
 
 Reporting is off by default (`timer-diter = 0`). The timers run in every run:
 they read the clock a few times per iteration, and in multirate runs twice per

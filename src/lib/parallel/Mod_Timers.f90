@@ -21,7 +21,7 @@ module MOSE_Mod_Timers
 #endif
   use iso_fortran_env, only: R8 => real64, I8 => int64
   use iso_c_binding,   only: c_int, c_int64_t
-  !$ use omp_lib, only: omp_get_thread_num
+  !$ use omp_lib, only: omp_get_thread_num, omp_get_num_threads, omp_get_max_threads, omp_get_dynamic
 
   implicit none
   private
@@ -77,8 +77,11 @@ module MOSE_Mod_Timers
       integer(c_int64_t), intent(out) :: total
     end subroutine mose_cyc_read_all
   end interface
-  logical     :: cyc_ok    = .false.
-  integer(I8) :: c_win_beg = 0_I8
+  logical     :: cyc_ok    = .false.  !< every thread of this rank's team carries a counter
+  integer     :: cyc_team  = 1        !< team size the counters were opened for
+  integer(I8) :: c_iter_beg  = 0_I8   !< counter at the start of the current iteration
+  integer(I8) :: c_cycle_beg = 0_I8   !< counter at the start of the current multigrid cycle
+  integer(I8) :: c_acc       = 0_I8   !< cycles of the timed iterations since the last report
 
   public :: timer_wtime
   public :: timer_run_begin, timer_summary
@@ -120,20 +123,22 @@ contains
     t_sync_acc = 0.0_R8
     n_iter_acc = 0
 
+    ! One counter per thread of the team, keyed by thread number: the count is complete only if every later
+    ! parallel region runs the same team (no dynamic teams, same maximum), checked again at every report
     block
-      integer(c_int)     :: slot, nc
-      integer(c_int64_t) :: c0
+      integer(c_int) :: slot, nc
+      cyc_team = 1
       !$omp parallel private(slot)
       slot = 0_c_int
       !$ slot = int(omp_get_thread_num(), c_int)
+      !$omp single
+      !$ cyc_team = omp_get_num_threads()
+      !$omp end single nowait
       call mose_cyc_open_thread(slot)
       !$omp end parallel
       call mose_cyc_count(nc)
-      cyc_ok = (nc > 0)
-      if (cyc_ok) then
-        call mose_cyc_read_all(c0)
-        c_win_beg = int(c0, I8)
-      end if
+      cyc_ok = (nc == cyc_team)
+      c_acc = 0_I8
     end block
   end subroutine timer_run_begin
 
@@ -141,6 +146,7 @@ contains
   !> Open the iteration timer. Call outside any OpenMP parallel region.
   subroutine timer_iter_begin()
     t_iter_beg = timer_wtime()
+    if (cyc_ok) c_iter_beg = cyc_now()
   end subroutine timer_iter_begin
 
 
@@ -148,6 +154,7 @@ contains
   subroutine timer_iter_end()
     real(R8) :: dt
     dt = timer_wtime() - t_iter_beg
+    if (cyc_ok) c_acc = c_acc + (cyc_now() - c_iter_beg)
     t_iter_acc = t_iter_acc + dt
     t_run_iter = t_run_iter + dt
     n_iter_acc = n_iter_acc + 1
@@ -159,6 +166,7 @@ contains
   !> OpenMP parallel region.
   subroutine timer_cycle_begin()
     t_cycle_beg = timer_wtime()
+    if (cyc_ok) c_cycle_beg = cyc_now()
   end subroutine timer_cycle_begin
 
 
@@ -167,6 +175,7 @@ contains
   subroutine timer_cycle_end()
     real(R8) :: dt
     dt = timer_wtime() - t_cycle_beg
+    if (cyc_ok) c_acc = c_acc + (cyc_now() - c_cycle_beg)
     t_iter_acc = t_iter_acc + dt
     t_run_iter = t_run_iter + dt
   end subroutine timer_cycle_end
@@ -297,30 +306,28 @@ contains
 
   !> Report the current window and reset it. Collective.
   subroutine timer_report(level, iter)
-    use MOSE_Mod_MPI, only: mpi_is_root, mpi_size_, mpi_allreduce_sum_r8
+    use MOSE_Mod_MPI, only: mpi_is_root, mpi_size_, mpi_allreduce_sum_r8, mpi_allreduce_min_r8
     integer, intent(in) :: level   !< multigrid level the iterations were run on
     integer, intent(in) :: iter    !< iteration counter on that level
     ! Local
     type(stats_type) :: s
-    integer(c_int64_t) :: craw
-    integer(I8) :: c_win
-    real(R8)    :: cyc_loc, cyc_iter, ghz
+    real(R8)    :: cyc_loc, cyc_iter, ghz, full_loc, full_all
     integer     :: ncyc
 
     s = reduce_times(t_iter_acc, t_comm_acc, t_sync_acc, n_iter_acc)
 
-    ! core-cycles of this window, summed over every thread of every rank
-    cyc_iter = 0.0_R8; ghz = 0.0_R8; c_win = 0_I8
-    if (cyc_ok) then
-      call mose_cyc_read_all(craw)
-      c_win = int(craw, I8) - c_win_beg
-      c_win_beg = int(craw, I8)
-    end if
-    cyc_loc = real(c_win, R8)
+    ! core-cycles of the iterations of this window (the same intervals as wall/iter), summed over every thread of
+    ! every rank; reported only if every rank counted every thread of its team
+    full_loc = 0.0_R8
+    if (cyc_ok .and. same_team()) full_loc = 1.0_R8
+    call mpi_allreduce_min_r8(full_loc, full_all)
+    cyc_loc = real(c_acc, R8)
     call mpi_allreduce_sum_r8(cyc_loc, cyc_iter)
     cyc_iter = cyc_iter / real(max(n_iter_acc, 1), R8)
     call mose_cyc_count(ncyc)
+    ghz = 0.0_R8
     if (s%tmax > 0.0_R8) ghz = cyc_iter / s%tmax / 1.0e9_R8
+    c_acc = 0_I8
 
     if (mpi_is_root) then
       write(*,'(A,I0,A,I0,A,I0,A,ES11.4,A,ES11.4,A,ES11.4,A,F7.1,A,F7.1,A,F7.1,A)') &
@@ -338,8 +345,8 @@ contains
           ' s (rank ', s%rmin, ') | mean ', s%wavg, &
           ' s | spread ', s%wspread, ' %'
 
-      ! only where the kernel lets a process count its own cycles
-      if (ncyc > 0) write(*,'(A,I0,A,ES11.4,A,F9.2,A,I0)') &
+      ! only where the kernel lets every thread of every rank count its own cycles
+      if (full_all > 0.5_R8) write(*,'(A,I0,A,ES11.4,A,F9.2,A,I0)') &
         ' MOSE Cycles | Iter ', iter, ' | core-cycles/iter ', cyc_iter, &
         ' | aggregate ', ghz, ' GHz | rank0 threads counted ', ncyc
     end if
@@ -391,5 +398,21 @@ contains
     end if
 
   end subroutine timer_summary
+
+
+  !> Cycles of this rank's counted threads since they were opened.
+  function cyc_now() result(c)
+    integer(I8) :: c
+    integer(c_int64_t) :: craw
+    call mose_cyc_read_all(craw)
+    c = int(craw, I8)
+  end function cyc_now
+
+
+  !> The current parallel regions run the team the counters were opened for.
+  logical function same_team()
+    same_team = .true.
+    !$ same_team = (.not. omp_get_dynamic()) .and. (omp_get_max_threads() == cyc_team)
+  end function same_team
 
 end module MOSE_Mod_Timers
