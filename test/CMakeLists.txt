@@ -282,6 +282,10 @@ mose_test(RiemannSmoke
     DIR checks/riemann-smoke
     KIND robustness  LABELS numerics 1D
     DESC "every Riemann solver stays positive, shock sensor on")
+mose_test(RiemannFreeStream
+    DIR checks/riemann-freestream
+    KIND invariant  LABELS numerics 3D
+    DESC "the Riemann solvers but exact and HLLC-PC keep a uniform flow next to extrapolation faces, corners included")
 mose_test(NumericsSmoke
     DIR checks/numerics-smoke
     KIND robustness  LABELS numerics 1D
@@ -458,6 +462,7 @@ mose_test(ViscousPatch.ViscousOpenPatch
 add_fortran_executable(qcr2000_check unit/qcr2000_check.f90)
 add_fortran_executable(cell_volume_check unit/cell_volume_check.f90)
 add_fortran_executable(reflective_pressure_check unit/reflective_pressure_check.f90)
+add_fortran_executable(lmroe_flux_check unit/lmroe_flux_check.f90)
 add_fortran_executable(volatile_order_check unit/volatile_order_check.f90)
 add_fortran_executable(bilinear_distance_check unit/bilinear_distance_check.f90)
 add_fortran_executable(remote_blocks_check unit/remote_blocks_check.f90)
@@ -479,6 +484,10 @@ mose_test(ReflectivePressure
     COMMAND reflective_pressure_check
     KIND unit  LABELS numerics unit
     DESC "face pressure of a reflective wall")
+mose_test(LMRoeFlux
+    COMMAND lmroe_flux_check
+    KIND unit  LABELS numerics unit
+    DESC "low-Mach Roe flux against the Roe flux with the low-Mach factor of the documentation")
 mose_test(VolatileOrder
     COMMAND volatile_order_check 1 18014398509481984 3
     KIND unit  LABELS numerics unit

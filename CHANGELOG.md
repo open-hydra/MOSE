@@ -103,6 +103,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined in every release that has the solver (from
+  v0.2.0: the Roe averages moved to their own routine without it); it sets the tangential speed of the low-Mach factor
+  and the energy entry of the entropy wave. The production ifx build (RELEASE, fast math) dropped the energy flux of every
+  face (0.29 of the face flux at the corners of a box of `400` faces in a uniform flow), other builds returned NaN or
+  some value: the low-Mach Roe results of earlier versions depend on the build. Tests `LMRoeFlux`, `RiemannFreeStream`.
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison

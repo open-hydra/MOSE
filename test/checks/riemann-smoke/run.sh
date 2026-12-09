@@ -42,8 +42,9 @@ SOLVERS=(
 # shock tube by construction (and HLLC-PC additionally requires
 # integration-variables = prec, steady). HLLC+Chen and HLLC-PC run in
 # Connections/ConnectionFlux, HLLC-PC also in Preconditioning (the low-Mach
-# cylinder, test/2D/euler/low-mach-cylinder); AUSM+M and LMRoe in the Gresho
-# vortex, outside CTest; MiczekRoe in no test.
+# cylinder, test/2D/euler/low-mach-cylinder); LMRoe and MiczekRoe in a uniform
+# flow in RiemannFreeStream, the LMRoe flux in LMRoeFlux; AUSM+M and LMRoe at
+# low Mach in the Gresho vortex, outside CTest.
 
 # --- environment -----------------------------------------------------------
 ulimit -s unlimited 2>/dev/null || true
