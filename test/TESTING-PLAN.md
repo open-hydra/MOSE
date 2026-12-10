@@ -203,7 +203,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Multirate.Hybrid` | identity, MPI | multirate on MPI ranks and threads: same bits as 1x1, timers | - |
 | `Multirate.RestartHybrid` | identity, MPI | multirate exact restart on 2 ranks x 2 threads | - |
 
-#### Heavy: 100 s and more, local (13 tests, 18 min)
+#### Heavy: 100 s and more, local (14 tests, 18 min)
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
@@ -212,6 +212,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `Cut.Discontinuities` | robustness | contacts and shocks crossing the cut of a cut-overlap pair: no overshoot added by the linear fill, at shocks at most 1.15 x the convex fill's (measured 1.10) | - |
 | `Cut.Order` | order | vortex tube through the rotated owner at four levels: errors per region against the one block (minmod within 1.2) | - |
 | `Cut.MMSViscous` | order | viscous manufactured solution through the rotated owner at three levels: order at least 1.8 in every region | - |
+| `Cut.MMSViscousPair` | order | viscous manufactured solution through three pairs at three levels: the velocity error of the cut layer of G within 2 times the one block's in the same cells, the order of that ratio at least -0.3 | - |
 | `Cut.ViscousTruncation` | order | viscous part of one residual of a manufactured field on three decks at three levels: in the cut layer the errors of the face fluxes of each cell fall at order at least 1.8 | - |
 | `Cut.Steady` | invariant | steady sheared flow through a cut-overlap pair with common walls: converges to 10 x the one block's floor, with the primitive update and residual smoothing to the same field, preconditioned to its own floor | - |
 | `Multirate.Conservation` | invariant | mass, momentum and energy conserved with levels, diffusive, turbulence, mixture | 154 |
