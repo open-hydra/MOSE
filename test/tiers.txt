@@ -32,6 +32,7 @@ InputChecks.DecompositionMap light   2.3
 InputChecks.IRSTimeAccurate  light   0.3
 InputChecks.LimiterDefaults  light   0.2
 InputChecks.PrecScope        light   0.3
+LMRoeFlux                    light   -
 MeshGeometry.MeshType        light   1.7
 MeshGeometry.WallDistance    light   3.3
 Multirate.Positivity         light   2.5
@@ -53,6 +54,7 @@ ReflectivePressure           light   0.0
 RemoteBlocks                 light   0.0
 Restart                      light   1.6
 Restart.Counters             light   4.2
+RiemannFreeStream            light   -
 RiemannSmoke                 light   1.7
 RiemannTangential            light   -
 ShuOsher                     light   0.4

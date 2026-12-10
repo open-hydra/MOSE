@@ -83,6 +83,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `FlatPlateTMR.Reference` | reference | criteria of the V&V page from the stored results (CFL3D, FUN3D, TAU) | 1.3 |
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
 | `RiemannTangential` | invariant | Sod tube with a uniform tangential velocity: density, u and p as without it, exact solver and HLLC | - |
+| `RiemannFreeStream` | invariant | the Riemann solvers but exact and HLLC-PC keep a uniform flow next to extrapolation faces, corners included | - |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
 | `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube and a chimera case | 1.2 |
@@ -120,6 +121,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `QCR2000Stress` | unit | QCR2000 constitutive relation | <0.1 |
 | `CellVolume` | unit | cell volume from the metric tensor | <0.1 |
 | `ReflectivePressure` | unit | face pressure of a reflective wall | <0.1 |
+| `LMRoeFlux` | unit | low-Mach Roe flux against the Roe flux with the low-Mach factor of the documentation | - |
 | `VolatileOrder` | unit | rounding order of VOLATILE variables | <0.1 |
 | `BilinearDistance` | unit | wall distance to a bilinear face | <0.1 |
 | `RemoteBlocks` | unit | blocks held by an MPI rank | <0.1 |
@@ -224,7 +226,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Time schemes (euler, RK2, RK3) | ◐ | order of RK2 and RK3: `TimeIntegration.TimeControl`, `.TurbulenceSources`; positivity with all three: `NumericsSmoke` | order of forward Euler |
 | Integration variables (cons, prim, prec) | ◐ | cons, prim: `NumericsSmoke`; the prim and prec update against the Weiss–Smith matrix: `PrecTransform`; prec with HLLC-PC: `Connections.ConnectionFlux`, `TimeIntegration.LocalTimeStep`, `Preconditioning`; refusals: `InputChecks.PrecScope` | accuracy of prim; prec with fluxes other than HLLC-PC |
 | Reconstruction and limiters | ◐ | MUSCL and first order; all five limiters stay positive (`NumericsSmoke`); face bounds (`MusclFaceBounds`); accuracy with van Leer (`IsentropicVortex`) and mc (`Sod79`) | accuracy with van Albada, minmod, superbee |
-| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; a uniform tangential velocity changes nothing else, exact solver and HLLC: `RiemannTangential` | LMRoe only in the Gresho vortex (outside ctest); MiczekRoe in no test |
+| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; a uniform tangential velocity changes nothing else, exact solver and HLLC: `RiemannTangential`; a uniform flow next to extrapolation faces, every solver but exact and HLLC-PC: `RiemannFreeStream`; the LMRoe flux against the Roe flux with its low-Mach factor: `LMRoeFlux` | LMRoe and MiczekRoe at low Mach only in the Gresho vortex (outside ctest) |
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |
@@ -232,7 +234,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Multirate integrator | ☑ | the `Multirate.*` tests: identity, conservation, order, shocks, restart, input, MPI | — |
 | Multigrid cycle (FAS) | ◐ | `cycle = none` with the other keys set is the solver without the cycle: `TimeIntegration.MultigridNoneInert`; the cycle from `cycle-start` and the RANS equations in it from `cycle-turbulence-start`: `TimeIntegration.MultigridStart`; restart and ranks × threads with the cycle: `Restart.Counters`, `MPIBitIdentity`; a cycle that cannot work stops, at the set-up and at a reading of `input.ini`, and the grid level in the shell line: `TimeIntegration.MultigridChecks`; the same converged skin friction as the grid sequencing on the laminar flat plate, both within the tolerance of Blasius, in at most half the iterations: `FlatPlateLaminar.FAS` | the convergence of the cycle on the RANS cases (measured outside ctest: V&V page Multigrid Cycles (FAS)) |
 | Residual smoothing, grid sequencing, CFL ramp | ☐ | implicit only | a test of each |
-| Mirror symmetry, free stream (single rate) | ☐ | only the multirate has them: `Multirate.Sym`, `.Free` | the same for the single-rate step |
+| Mirror symmetry, free stream (single rate) | ◐ | free stream next to extrapolation faces on a Cartesian box, one step: `RiemannFreeStream`; the multirate has both: `Multirate.Sym`, `.Free` | mirror symmetry; free stream on a curvilinear multi-block mesh for the single-rate step |
 | 3-D inviscid | ☐ | — | an isentropic vortex or Euler manufactured case |
 
 ### Physics

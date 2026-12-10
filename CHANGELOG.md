@@ -108,6 +108,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   faces. A uniform tangential velocity across the waves of the Sod tube changed its density, velocity and pressure by
   14 %, 97 % and 20 % of their largest values, and a uniform flow oblique to the faces was not kept next to `400` faces
   (pressure off by 2.7e-3 after one step). Tests `ExactRiemannFlux`, `RiemannTangential`.
+- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined in every release that has the solver (from
+  v0.2.0: the Roe averages moved to their own routine without it); it sets the tangential speed of the low-Mach factor
+  and the energy entry of the entropy wave. The production ifx build (RELEASE, fast math) dropped the energy flux of every
+  face (0.29 of the face flux at the corners of a box of `400` faces in a uniform flow), other builds returned NaN or
+  some value: the low-Mach Roe results of earlier versions depend on the build. Tests `LMRoeFlux`, `RiemannFreeStream`.
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
@@ -184,3 +189,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Boundary types `420`, `502`, `506`; multigrid `bc<n>.txt` names.
   - SST production and SA variants; CMake defaults.
   - Loss of order on wedges and zigzag grids.
+  - Gresho vortex: table and figures re-recorded with the fixed low-Mach Roe solver, on the set-up the page first
+    stated (MUSCL, minmod, CFL 0.3, RK3 to t = 1), now the case's deck (it was first order, CFL 0.6). Plain HLLC loses
+    41 % of the peak velocity already at Mach 0.01; the cutoff sweep's `Mco = 0.001` is stable.
