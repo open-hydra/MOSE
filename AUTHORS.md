@@ -23,6 +23,8 @@ removed from this file; per-release credit is recorded in `CITATION.cff`.
 - Marco Grossi
 - Alessandro Montanari
 - Alex Falco
+- Vincenzo Barbato
+- Giacomo Passarani
 
 ## Contributors
 
@@ -30,4 +32,3 @@ Automatically sourced from git history.
 
 - Andrea Giacomi
 - Matteo Fiore
-- passarani

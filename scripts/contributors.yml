@@ -18,6 +18,8 @@ present_maintainers:
   - name: Marco Grossi
   - name: Alessandro Montanari
   - name: Alex Falco
+  - name: Vincenzo Barbato
+  - name: Giacomo Passarani
 
 # Substring-matched against the whole "Name <email>" identity.
 exclude:

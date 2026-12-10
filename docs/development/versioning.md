@@ -2,8 +2,9 @@
 
 MOSE follows [Semantic Versioning 2.0.0](https://semver.org/), as ORION, OSLO, FLINT, ATLAS and ICE do:
 a release is a tag `vX.Y.Z` on `main`, and its changes are listed in
-[CHANGELOG.md](https://github.com/open-hydra/MOSE/blob/main/CHANGELOG.md). Before 1.0.0 a breaking
-change raises `Y`, anything else `Z`.
+[CHANGELOG.md](https://github.com/open-hydra/MOSE/blob/main/CHANGELOG.md). From 1.0.0 a change that
+requires editing an input or a build raises `X`, a new feature `Y`, a fix `Z` (before 1.0.0 a breaking
+change raised `Y`, anything else `Z`).
 
 ## How MOSE requires its libraries
 

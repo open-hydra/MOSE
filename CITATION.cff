@@ -3,22 +3,33 @@ message: "If you use this software, please cite it as below."
 title: "MOSE: Multipurpose Open Solver for ideal-gas Equations"
 abstract: >-
   An open-source compressible flow solver for the Euler and Navier-Stokes
-  equations on multi-block structured grids, written in modern Fortran, with
-  RANS turbulence closures, equilibrium and finite-rate chemistry, and rotating
-  reference frame capabilities.
+  equations on multi-block structured grids, written in modern Fortran. A
+  finite-volume scheme with MUSCL reconstruction and fifteen Riemann solvers,
+  low-Mach preconditioning, explicit Runge-Kutta steps with local or multirate
+  time stepping and an FAS multigrid cycle for steady runs. RANS closures
+  (Spalart-Allmaras, SST, Wilcox 2006, SSG/LRR-omega), multi-species gases with
+  mixture-averaged diffusion, equilibrium and finite-rate chemistry, ablating
+  and pyrolysing walls, rotating frames and chimera grids. It runs in parallel
+  with OpenMP and MPI.
 type: software
-version: 0.2.0
-date-released: 2026-09-09
+version: 1.0.0
+date-released: 2026-12-10
 authors:
   - family-names: Grossi
     given-names: Marco
     affiliation: Sapienza University of Rome
     orcid: https://orcid.org/0000-0002-8487-1932
+  - family-names: Montanari
+    given-names: Alessandro
+    affiliation: Sapienza University of Rome
   - family-names: Falco
     given-names: Alex
     affiliation: Sapienza University of Rome
-  - family-names: Montanari
-    given-names: Alessandro
+  - family-names: Barbato
+    given-names: Vincenzo
+    affiliation: Sapienza University of Rome
+  - family-names: Passarani
+    given-names: Giacomo
     affiliation: Sapienza University of Rome
 contact:
   - family-names: Grossi
@@ -31,5 +42,9 @@ keywords:
   - computational fluid dynamics
   - compressible flow
   - Navier-Stokes
+  - RANS turbulence models
   - finite-rate chemistry
+  - ablation
+  - multigrid
+  - local time stepping
   - Fortran

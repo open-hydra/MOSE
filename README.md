@@ -16,12 +16,19 @@ MOSE is an open-source compressible flow solver for the Euler and Navier–Stoke
 
 ## Features
 
-- **Compressible Euler & Navier–Stokes** — steady-state and time-accurate computations on multi-block structured grids.
-- **High-order numerics** — MUSCL reconstruction with multiple flux limiters and Riemann solvers.
-- **Turbulence modeling** — RANS closures: Spalart–Allmaras (with rotation/curvature corrections), Menter SST, Wilcox k-ω 2006, SSGLRR, QCR2000.
-- **Finite-rate & equilibrium chemistry** — multi-species reacting flows with finite-rate kinetics or chemical equilibrium (NASA CEA).
-- **Parallel execution** — shared-memory parallelism via OpenMP; MPI support for distributed-memory runs.
-- **Flexible I/O** — solution output in Tecplot (ASCII and binary) and VTK formats. Point probes for time-history recording. Restart capability.
+- **Compressible Euler & Navier–Stokes**: steady and time-accurate computations on multi-block structured grids, with
+  block connections, chimera faces, periodicity and axisymmetric wedges.
+- **Numerics**: MUSCL reconstruction with five limiters, fifteen Riemann solvers, low-Mach preconditioning.
+- **Time integration**: explicit Runge–Kutta, local time stepping, a multirate integrator for time-accurate runs, and
+  an FAS multigrid cycle for steady runs.
+- **Turbulence**: RANS closures Spalart–Allmaras (with rotation/curvature corrections), Menter SST, Wilcox k-ω 2006,
+  SSG/LRR-ω, QCR2000.
+- **Reacting gases**: multi-species gases with mixture-averaged diffusion, finite-rate kinetics or chemical
+  equilibrium.
+- **Boundaries**: inlets and outlets, a choked nozzle, a manifold, ablating and pyrolysing walls, SRM grains, walls in a
+  rotating frame.
+- **Parallel execution**: OpenMP and MPI, alone or together.
+- **Input and output**: Tecplot (ASCII and binary) and VTK solutions, wall files, probes, exact restarts.
 
 ## Quick Start
 
@@ -79,13 +86,14 @@ Optional external libraries: **OpenMP**, **MPI**, **SUNDIALS**, **Cantera**, **T
 MOSE/
 ├── src/
 │   ├── app/           # Main application
-│   ├── lib/           # Solver library sources
-│   └── test/          # Unit tests
+│   └── lib/           # Solver library sources
 ├── lib/               # Dependencies (ORION, OSLO, FLINT releases; FiNeR submodule)
-├── test/              # Verification & validation cases
-│   ├── 1D/            #   1-D test problems
-│   ├── 2D/            #   2-D test problems
-│   └── ...
+├── test/              # Test suite (CTest) and verification & validation cases
+│   ├── 1D/ 2D/ 3D/    #   cases by dimension
+│   ├── checks/        #   checks of the boundaries, connections, inputs and outputs
+│   ├── unit/          #   unit tests
+│   ├── multirate/     #   multirate integrator
+│   └── mpi/           #   MPI tests
 ├── docs/              # documentation source (Zensical, mkdocs.yml)
 ├── cmake/             # CMake modules
 ├── install.sh         # Build helper script
