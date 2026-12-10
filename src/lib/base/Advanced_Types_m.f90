@@ -236,6 +236,14 @@ module MOSE_Advanced_Types_m
                                              ! member before its source
     real(R8), allocatable :: qb(:,:)         ! a donor of the linear fill: the least and the largest value of the
                                              ! cell, of its stencil and of gb, (nprim, 2), of the current stage
+    ! viscous runs: the quadratic least-squares fit of the viscous variables that the viscous fluxes of the band faces
+    ! and of the pieces take (MOSE_Lib_Cut: Cut_Quadratic_Fit): the nq cells of its stencil at qnb(:,1:nq) (a face
+    ! ghost by its index outside the block), within index distance qring of a member (0: the fit is linear), with the
+    ! weights qw(:,1:nq); qg the gradient at xc and qh the second derivatives (xx, yy, zz, xy, xz, yz) of the current
+    ! stage, (nprim, 3) and (nprim, 6)
+    integer :: nq = 0, qring = 0
+    integer,  allocatable :: qnb(:,:)
+    real(R8), allocatable :: qw(:,:), qg(:,:), qh(:,:)
   end type MOSE_cut_band_type
 
   type :: MOSE_cut_map_type
@@ -261,6 +269,10 @@ module MOSE_Advanced_Types_m
     real(R8), allocatable                 :: bxo(:,:)   ! viscous runs: the position of the side of a band face that is
                                                         ! no least-squares cell (its 24-tetrahedron centroid)
     type(MOSE_cut_map_type)               :: bface_at(3)
+    ! viscous runs: the cells, no least-squares cell, beside an open band face, with their quadratic fits (vreg, only
+    ! m, xc and the fit set), and the entry of each cell in vreg (vreg_at, 0: none)
+    type(MOSE_cut_band_type), allocatable :: vreg(:)
+    integer, allocatable                  :: vreg_at(:,:,:)
   end type MOSE_cut_block_type
 
   type :: MOSE_cut_type

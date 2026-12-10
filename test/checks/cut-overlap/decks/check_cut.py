@@ -121,9 +121,10 @@ usage: check_cut.py <mode> <case>... [options]
   rsum <tol> [-m <mtol>] <case>...   one residual in a closed box: |sum R V| / sum |R V| of mass and energy, bound
                            <tol>; with -m (a periodic cube) the same of each momentum component, bound <mtol>.
   viscous <exact> <band> [-e <exact> <fill> <fill regions> [-l <linear regions>]] <ns case> <euler case> [...]
-                           one residual of the state linvel (a uniform viscous stress tau) with Navier-Stokes and with
-                           the Euler equations: the viscous part of each cell's momentum residual, the difference of the
-                           two, is tau . (sum of its outward area vectors), zero for a closed cell. Per region, max over
+                           one residual of the state linvel or linrad (a uniform viscous stress tau) with Navier-Stokes
+                           and with the Euler equations: the viscous part of each cell's momentum residual, the
+                           difference of the two, is tau . (sum of its outward area vectors), zero for a closed cell
+                           (linrad: also in a wedge about x, whose k faces turn the velocity). Per region, max over
                            the cells two or more from the outer faces of G of |R_v| V_upd / (|tau| h^2) (|tau| the
                            Frobenius norm, mu of the case's transport table at the temperature of the state). Bound
                            <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
@@ -1199,10 +1200,11 @@ def mu_of(folder, T):
 def viscous(exact, band, pairs, ebounds=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
-    A = make_deck.LINVEL_GRAD
     for ns, eu in pairs:
         name = os.path.basename(os.path.normpath(ns))
-        reg, geo, _ = regions(ns)
+        reg, geo, state = regions(ns)
+        a = make_deck.LINRAD_A
+        A = ((0.0, 0.0, 0.0), (0.0, a, 0.0), (0.0, 0.0, a)) if state == 'linrad' else make_deck.LINVEL_GRAD
         cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
         ce, _ = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))
         ic, n0 = read_tec(os.path.join(ns, 'INPUT', 'ic.tec'))

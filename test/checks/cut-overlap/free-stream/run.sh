@@ -24,6 +24,19 @@
 #  with the convex fill: 0.25 in the first layer of H there (its faces between
 #  two of its cells take a tangential gradient from the ghost cells of the 105
 #  faces, convex blends).
+#  The blocks one cell thick, whose quadratic fits of the viscous variables
+#  take their third direction from the face ghosts of the thin direction: T
+#  (a plane, its faces across the thickness 0) at level 1 with linvel, at
+#  most 5e-11 as above (7.1e-13 measured); D (a wedge about x, its k faces
+#  200, which turn the velocity) at levels 1 and 2 with linrad (a radial
+#  velocity proportional to the distance from the axis, axisymmetric, so the
+#  wedge holds it), at most 5e-3: the wedge's own scheme is not exact for it
+#  (6.8e-5 in H inner), measured 2.0e-3 in H layer 1 and 1.7e-3 in G's
+#  regular cells at level 2. A fit in the plane alone, no derivative across
+#  it, misses the hoop strain: 0.41 to 1.05. The fits of T
+#  at level 1 and of D at level 2 are all quadratic (the set-up's log); on D
+#  at level 1, where one row of G lies between the cut and its outer face
+#  r = 0.7, some take the linear least squares: printed, not gated.
 #  With Navier-Stokes, the conduction switched off (prandtl = 1e30), the
 #  energy of the same residual: the work of the stress, tau : grad u per cell
 #  (u linear), against its closed form, in units of |tau| |u| h^2 (u at the
@@ -266,6 +279,31 @@ mkcase $ns A20 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl
   pairs+=($ns $eu) || fail=1
 python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 "H layer 1,G cut=3.5e-5,G grouped=5.5e-5" \
   -l "H layer 1=5e-10,G cut=5e-10,G grouped=5e-10" "${pairs[@]}" || fail=1
+
+# the viscous closure of the blocks one cell thick: T (a plane) with linvel, D (a wedge about x) with linrad
+thin=()
+wedge=()
+for c in T:1:linvel D:1:linrad D:2:linrad; do
+  deck=${c%%:*}; rest=${c#*:}; r=${rest%%:*}; st=${rest#*:}
+  ns=OUTPUT/$deck-r$r-$st-ns
+  eu=OUTPUT/$deck-r$r-$st-euler
+  mkcase $ns $deck $r extrapolation $st res "Y:equations = navier-stokes;Y:prandtl = 1e30" && runcase $ns 1 && \
+    mkcase $eu $deck $r extrapolation $st res && runcase $eu 1 || { fail=1; continue; }
+  if [[ $deck == T ]]; then thin+=($ns $eu); else wedge+=($ns $eu); fi
+  fits=$(grep -a -o '[0-9]* over one index ring, [0-9]* over two' $ns/run.log)
+  if [[ $c == D:1:linrad ]]; then
+    echo "         not gated: $deck-r$r-$st-ns: fits $fits; $(grep -a -o '[0-9]* cells whose neighbours' $ns/run.log \
+      || echo 'none') take the linear least squares"
+  elif grep -a -q 'do not span a quadratic' $ns/run.log; then
+    echo "  [FAIL] $deck-r$r-$st-ns: fits $fits, and some take the linear least squares:"
+    grep -a 'do not span a quadratic' $ns/run.log | sed 's/^ */        /'
+    fail=1
+  else
+    echo "  [ok  ] $deck-r$r-$st-ns: every quadratic fit of the cut spans its cells: $fits"
+  fi
+done
+python3 -B "$DECKS/check_cut.py" viscous 5e-11 5e-11 "${thin[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" viscous 5e-3 5e-3 "${wedge[@]}" || fail=1
 
 # the CFL ramp of a viscous step
 c=OUTPUT/A20-r1-linvel-ns-ramp

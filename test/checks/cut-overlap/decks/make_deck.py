@@ -64,6 +64,8 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
   started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
+  linrad (the velocity (LINRAD_U0, LINRAD_A y, LINRAD_A z) at uniform density and pressure: a radial velocity
+  proportional to the distance from the x axis, axisymmetric, so a wedge about x holds it; a uniform viscous stress),
   linvelsym (LINVS_U0 + LINVS_GRAD x at uniform density and pressure: v proportional to y, u and w linear in x and z
   only, so that a symmetry plane y = 0 mirrors it exactly, with d v / d y and the derivatives along the plane non-zero),
   mms (the field periodic3d of the manufactured-solution driver, test/unit/mms.f90), linnut (at rest, uniform density
@@ -109,6 +111,7 @@ PI = 4.0 * math.atan(1.0)
 RHO, P = 1.2, 1.0e5
 LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
 LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
+LINRAD_U0, LINRAD_A = 20.0, 0.4                     # linrad: u = LINRAD_U0, (v, w) = LINRAD_A (y, z); m/s, 1/s
 LINVS_U0 = (30.0, 0.0, 7.5)                                                            # m/s
 LINVS_GRAD = ((0.3, 0.0, 0.1), (0.0, 0.4, 0.0), (-0.1, 0.0, 0.25))                     # du_i/dx_j, 1/s
 LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                       # nu~ (m2/s), its gradient (m/s)
@@ -505,6 +508,8 @@ def state(name, x, r=1):
         return [RHO, SHEARV_A * math.cos(2.0 * PI * x[1]), 0.0, 0.0, P]
     if name == 'mms':
         return mms_periodic3d(x)
+    if name == 'linrad':
+        return [RHO, LINRAD_U0, LINRAD_A * x[1], LINRAD_A * x[2], P]
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     if name == 'linvelsym':
