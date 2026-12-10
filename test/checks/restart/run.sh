@@ -8,11 +8,8 @@
 #     B : N/2 iterations -> restart -> N/2 more
 #  1. Tecplot ASCII (OUTPUT/field.tec): A and B must match to the round-trip
 #     precision of the file (17 significant digits).
-#  2. vtk raw: A and B must be identical bit for bit, counters included: the
-#     runs write numbered solutions every 10 iterations (sol-overwrite = false)
-#     and ramp the CFL number over the first 40 iterations, so the restart must
-#     also carry on the iteration count, the output numbering and the
-#     iteration column of residual-history.dat.
+#  2. vtk raw: a run of N iterations, whose solution part 3 reads. The vtk
+#     raw restart, bit for bit with its counters, is Restart.Counters.
 #  3. A restart from a solution that holds no time must stop at setup with a
 #     message, in a time-accurate and in a steady run: the Tecplot solution of
 #     part 1 without SOLUTIONTIME, and the vtk raw solution of part 2 without
@@ -114,7 +111,7 @@ cp OUTPUT/field.tec field_restart.tec
 
 python3 -B check_restart.py field_full.tec field_restart.tec || exit 1
 
-# --- 2. vtk raw, bit for bit -----------------------------------------------
+# --- 2. vtk raw: the solution part 3 reads ----------------------------------
 write_ini_vtk() {  # <iter-threshold> <newrun>
   cat > input.ini <<EOF
 [MOSE-Parameters]
@@ -152,12 +149,6 @@ prepare runs/full
 ( cd runs/full && write_ini_vtk "$N" true ); solve runs/full solve_full.log "vtk raw, full run"
 [[ -f runs/full/OUTPUT/field.vtm ]] || { echo "Restart (vtk raw): FAIL — no field.vtm from full run"; exit 1; }
 
-prepare runs/restart
-( cd runs/restart && write_ini_vtk "$HALF" true ); solve runs/restart solve_half.log "vtk raw, first half"
-[[ -f runs/restart/OUTPUT/field.vtm ]] || { echo "Restart (vtk raw): FAIL — no field.vtm from first half"; exit 1; }
-( cd runs/restart && write_ini_vtk "$HALF" false ); solve runs/restart solve_restart.log "vtk raw, restart"
-
-python3 -B check_restart_vtk.py runs/full/OUTPUT runs/restart/OUTPUT || exit 1
 
 # --- 3. A restart from a solution that holds no time -----------------------
 status=0

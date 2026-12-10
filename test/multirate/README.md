@@ -13,8 +13,8 @@ viscous air of `test/common/Air-viscous` or a viscosity of their own, the Spalar
 `test/common/Air-viscous`) and need only numpy.  They are registered with CTest, one test per check, all with the label `multirate`: the test is named after its check,
 `Multirate.OneLevel` runs `mr-onelevel`, `Multirate.Cfl4` runs `mr-cfl4`, and so on (`Multirate.Smoke` is `mr-smoke`).
 `mr-order`, `mr-deep` and `mr-daru` have a short form (`Multirate.Order`, `Multirate.Deep`, `Multirate.Daru`) and
-longer forms, heavy tests that are run by hand (`Multirate.OrderFull`, `Multirate.DeepFull` with `MR_FORM=full`;
-`Multirate.DaruMedium`, `./run.sh medium`; `Multirate.DaruFull`, `./run.sh full`). `Multirate.Hybrid` (`mr-hybrid`) and
+longer forms, run by hand and not registered with CTest (`MR_FORM=full ./run.sh` in `mr-order` and `mr-deep`;
+`./run.sh medium` and `./run.sh full` in `mr-daru`). `Multirate.Hybrid` (`mr-hybrid`) and
 `Multirate.RestartHybrid` (`mr-restart-hybrid`) need an MPI build. The tier of each test, light, medium or heavy, is
 in [`test/tiers.txt`](../tiers.txt) and in the
 [test plan](../TESTING-PLAN.md).
@@ -168,8 +168,7 @@ not measured.
 Re = 200, the lower half of the tube) four times on the same mesh: the single rate with $dt_0/4$ (the reference) and with $dt_0$, and the multirate with the macro steps
 $H = 4\,dt_0$ (levels up to 3) and $H = dt_0$ (the core cells at the step of the single rate, the cells next to the wall
 smaller), each with ten numbered solutions. The short form (`Multirate.Daru`, 50 × 25 cells) runs in CI; the medium
-form (`Multirate.DaruMedium`, 100 × 50 cells, `./run.sh medium`) and the full form (`Multirate.DaruFull`,
-500 × 250 cells, `./run.sh full`) are heavy tests. The short and the medium forms are judged against their
+form (100 × 50 cells, `./run.sh medium`) and the full form (500 × 250 cells, `./run.sh full`) are run by hand. The short and the medium forms are judged against their
 own reference only; the full form is the resolution at which the wall density is compared with table 1 of Zhou, Xu
 and Liu (Physics of Fluids 30, 016102,
 2018; arXiv:1705.09062). The figures are written by `test/multirate/mr-daru/plot_daru.py` from the results of the test;

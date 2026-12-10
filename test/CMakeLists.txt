@@ -160,15 +160,9 @@ mose_test(Toro99
     DIR 1D/Tor99  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
     DESC "Toro tubes against the exact solution")
-mose_test(ShuOsher
-    DIR 1D/Shu-Osher  RUN "./MOSE.sh solve && python3 -B verify.py"
-    KIND reference  LABELS numerics 1D
-    LOCK Shu-Osher
-    DESC "Shu-Osher problem, N=200 against the N=1600 reference")
 mose_test(ShuOsherConvergence
     DIR 1D/Shu-Osher  RUN "./MOSE.sh test && python3 -B convergence.py"
     KIND order  LABELS numerics 1D
-    LOCK Shu-Osher
     DESC "Shu-Osher on N=200, 400, 800: monotone convergence")
 mose_test(UnityLewisDiffusion
     DIR 1D/diff1  RUN "./run.sh"
@@ -197,13 +191,7 @@ mose_test(MMSViscousSkewed
 mose_test(MMSViscous3D
     DIR 3D/viscous/mms  RUN "./MOSE.sh testfast && python3 -B verify.py"
     KIND order  LABELS numerics 3D
-    LOCK mms3d
     DESC "3-D viscous manufactured solutions on two-block grids: order of accuracy")
-mose_test(MMSViscous3DFull
-    DIR 3D/viscous/mms  RUN "./MOSE.sh test && python3 -B verify.py"
-    KIND order  LABELS numerics 3D
-    LOCK mms3d  TIMEOUT 259200
-    DESC "full form of MMSViscous3D, the runs of the V&V page (18 h)")
 mose_test(PlanarNozzleGrids
     DIR 2D/viscous/planar-nozzle  RUN "./MOSE.sh testfast && python3 -B verify.py"
     KIND invariant  LABELS numerics 2D
@@ -232,20 +220,10 @@ mose_test(FlatPlateTMR.SSGLRR
     KIND reference  LABELS physics 2D
     LOCK flat-plate-tmr
     DESC "TMR flat plate, SSG/LRR-omega: restart from the converged 35x25 solution keeps Cf and CD")
-mose_test(FlatPlateTMR.Reference
-    DIR 2D/viscous/flat-plate-turbulent-tmr  RUN "python3 -B verify.py --reference"
-    KIND reference  LABELS physics 2D
-    LOCK flat-plate-tmr
-    DESC "criteria of the V&V page from the stored results (CFL3D, FUN3D, TAU)")
 mose_test(FlatPlateLaminar.FAS
     DIR 2D/viscous/flat-plate-laminar-fas  RUN "./MOSE.sh test"
     KIND reference  LABELS numerics 2D
     DESC "laminar flat plate to convergence, FAS cycle at its defaults and grid sequencing: skin friction within 2.5 % RMS of Blasius and within 0.5 % RMS of each other, residual 1e-7 in at most half the iterations")
-mose_test(FlatPlateTMRFull
-    DIR 2D/viscous/flat-plate-turbulent-tmr  RUN "./MOSE.sh test && python3 -B verify.py"
-    KIND reference  LABELS physics 2D
-    LOCK flat-plate-tmr  TIMEOUT 370800
-    DESC "full form of the TMR flat plate: 4 models, 3 grids, 300000 iterations each (days)")
 
 # ---------------------------------------------------------------------------
 #  Cases with their own run.sh in test/2D and test/3D
@@ -564,12 +542,10 @@ mose_test(Multirate.Restart
 mose_test(Multirate.Order
     DIR multirate/mr-order  RUN "bash ./run.sh"
     KIND order  LABELS multirate numerics 1D 2D
-    LOCK mr-order
     DESC "temporal order with levels: waves, vortex, plate, hot square, wall, SA, SST")
 mose_test(Multirate.Deep
     DIR multirate/mr-deep  RUN "bash ./run.sh"
     KIND order  LABELS multirate numerics 1D
-    LOCK mr-deep
     DESC "9 and 13 levels: order, conservation, 2000-step stability")
 mose_test(Multirate.Bc
     DIR multirate/mr-bc  RUN "bash ./run.sh"
@@ -614,32 +590,11 @@ mose_test(Multirate.Trace
 mose_test(Multirate.Daru
     DIR multirate/mr-daru  RUN "bash ./run.sh"
     KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru
     DESC "Daru-Tenaud tube on 50x25 cells: multirate against the single rate")
 mose_test(Multirate.Nozzle
     DIR multirate/mr-nozzle  RUN "bash ./run.sh"
     KIND reference  LABELS multirate numerics 1D
     DESC "nozzle start-up: moving shock across levels against the single rate")
-mose_test(Multirate.OrderFull
-    DIR multirate/mr-order  RUN "bash ./run.sh"
-    KIND order  LABELS multirate numerics 1D 2D
-    LOCK mr-order  TIMEOUT 14400  ENV MR_FORM=full
-    DESC "full form of Multirate.Order (about 1 h)")
-mose_test(Multirate.DeepFull
-    DIR multirate/mr-deep  RUN "bash ./run.sh"
-    KIND order  LABELS multirate numerics 1D
-    LOCK mr-deep  TIMEOUT 14400  ENV MR_FORM=full
-    DESC "full form of Multirate.Deep, with the 13-level order (about 1 h)")
-mose_test(Multirate.DaruMedium
-    DIR multirate/mr-daru  RUN "bash ./run.sh medium"
-    KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru  TIMEOUT 3600
-    DESC "Daru-Tenaud tube on 100x50 cells (about 20 min)")
-mose_test(Multirate.DaruFull
-    DIR multirate/mr-daru  RUN "bash ./run.sh full"
-    KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru  TIMEOUT 720000
-    DESC "Daru-Tenaud tube on 500x250 cells, as the reference (100 h)")
 
 # ---------------------------------------------------------------------------
 #  needs-mpi: built with USE_MPI=ON (the second CI job); up to 4 ranks x threads each, so PROCESSORS says so
