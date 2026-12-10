@@ -183,6 +183,14 @@ usage: check_cut.py <mode> <case>... [options]
                            of each cell over the variable's amplitude (0.1, 8, 8, 8, 800), and the order between
                            consecutive levels, log(e1 / e2) / log(h1 / h2) with h the mean of h over the region; the
                            order of the two finest levels at least <bound> for every variable in every region.
+  mms-ratio <c> <o> <one block> <pair>...   the field periodic3d as for mms, each argument the levels of one deck
+                           (case folders joined by commas, coarse to fine), the one block G1 first: over the cut
+                           layer of G (G band, G cut, G grouped as one set) the pair's L1 error of u, v and w (weighted
+                           by the open volume, at the position of each cell) over the one block's in the cells that
+                           contain the pair's positions (the same cells of G, the same weights), at the finest level
+                           at most <c>, and the order of that ratio between the two finest levels, log(q1 / q2) /
+                           log(h1 / h2), at least <o> (0: the order of the one block). G regular the same, printed,
+                           not gated; the pair's own orders per region, printed.
   mms-truncation <bound> <ns> <euler>...   the viscous part of one residual of the field periodic3d (make_deck.py's
                            state mms, MOSE without its source) on the levels of one deck, coarse to fine: per level a
                            Navier-Stokes case and its Euler twin (the same state, ghost cells and convective fluxes);
@@ -1395,6 +1403,76 @@ def mms(bound, folders):
             verdict(bool(orders) and orders[-1] >= bound, text + ' (bound %g on the finest pair)' % bound)
 
 
+def mms_errors(folder):
+    """per cell of a case of the field periodic3d: (|rho, u, v, w, p - the field| over the amplitudes, open volume,
+    region, position)"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck
+    amp = (0.1, 8.0, 8.0, 8.0, 800.0)
+    reg, geo, _ = regions(folder)
+    fi, names, fin = finite_field(folder)
+    verdict(fin, '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
+    rn = rho_name(names)
+    out = {}
+    for kk, val in fi.items():
+        ex = make_deck.mms_periodic3d(geo[kk]['x'])
+        got = (val[rn], val['u'], val['v'], val['w'], val['p'])
+        out[kk] = ([abs(got[q] - ex[q]) / amp[q] for q in range(5)], geo[kk]['vo'], reg[kk].split(' (side')[0],
+                   geo[kk]['x'], geo[kk]['h'])
+    return out
+
+
+def mms_ratio(cmax, omin, one, pairs):
+    layer = ('G band', 'G cut', 'G grouped')
+    ones = [mms_errors(f) for f in one]
+    for pair in pairs:
+        name = os.path.basename(os.path.normpath(pair[0])).rsplit('-r', 1)[0]
+        lev, own = [], []
+        for f, eo in zip(pair, ones):
+            n = round(len(eo) ** (1.0 / 3.0))
+            acc, acc_own = {}, {}
+            for kk, (err, vo, r, x, h) in mms_errors(f).items():
+                if r.startswith('G retired'):
+                    continue
+                o = acc_own.setdefault(r, [0.0, [0.0] * 5, 0.0, 0])
+                o[0] += vo
+                o[2] += h
+                o[3] += 1
+                for q in range(5):
+                    o[1][q] += err[q] * vo
+                if not r.startswith('G'):
+                    continue
+                k1 = (1,) + tuple(min(n, max(1, int(x[d] * n) + 1)) for d in range(3))
+                a = acc.setdefault('G cut layer' if r in layer else r, [[0.0] * 5, [0.0] * 5, 0.0, 0])
+                a[2] += h
+                a[3] += 1
+                for q in range(5):
+                    a[0][q] += err[q] * vo
+                    a[1][q] += eo[k1][0][q] * vo
+            lev.append(acc)
+            own.append(acc_own)
+        for key in ('G cut layer', 'G regular'):
+            for q, vn in ((1, 'u'), (2, 'v'), (3, 'w')):
+                rat = [l[key][0][q] / l[key][1][q] for l in lev]
+                hs = [l[key][2] / l[key][3] for l in lev]
+                o = math.log(rat[-2] / rat[-1]) / math.log(hs[-2] / hs[-1])
+                text = '%s: %s %s, L1 error over the one block\'s in the same cells %s, order of the ratio %+.2f' \
+                    % (name, key, vn, ' '.join('%.3f' % x for x in rat), o)
+                if key == 'G cut layer':
+                    verdict(rat[-1] <= cmax and o >= omin,
+                            text + ' (bounds %g at the finest level, %+g)' % (cmax, omin))
+                else:
+                    print('         not gated: ' + text)
+        for r in sorted(own[-1]):
+            if not all(r in l for l in own):
+                continue
+            es = [[l[r][1][q] / l[r][0] for q in range(5)] for l in own]
+            hs = [l[r][2] / l[r][3] for l in own]
+            o = [math.log(es[-2][q] / es[-1][q]) / math.log(hs[-2] / hs[-1]) for q in range(5)]
+            print("         not gated: %s: %s, the pair's own order of the L1 error, the two finest levels: rho %.2f "
+                  "u %.2f v %.2f w %.2f p %.2f" % (name, r, o[0], o[1], o[2], o[3], o[4]))
+
+
 def mms_viscous_divergence(x, mu, k):
     """the divergence of the viscous flux of the field periodic3d at x, mu and k constant: div tau (3), the energy's"""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1619,6 +1697,8 @@ if __name__ == '__main__':
         stable(a[1:])
     elif mode == 'mms':
         mms(float(a[1]), a[2:])
+    elif mode == 'mms-ratio':
+        mms_ratio(float(a[1]), float(a[2]), a[3].split(','), [p.split(',') for p in a[4:]])
     elif mode == 'mms-truncation':
         mms_truncation(float(a[1]), list(zip(a[2::2], a[3::2])))
     elif mode == 'order':

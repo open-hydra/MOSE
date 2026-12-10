@@ -1,13 +1,13 @@
 # Cut-overlap decks
 
 The files of the cut-overlap gates (`Cut.FreeStream`, `Cut.LinearContact`, `Cut.Conservation`, `Cut.SmallCells`,
-`Cut.Positivity`, `Cut.Discontinuities`, `Cut.Order`, `Cut.MMSViscous`, `Cut.ViscousTruncation`, `Cut.Steady`, the
-cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level `<deck>-r<r>/`, the cut file
-`cut.txt` and one `bc-<faces>.txt` per kind of outer faces of the cut block (`extrapolation`, `symmetry`, `periodic`,
-`steady`), as ATLAS's BCB writes them into `fromATLAStoSolver/`. The meshes and the states are not stored: `make_deck.py
-case` writes a case folder from the deck's map and a state (its header lists the decks, the faces and the states);
-`check_cut.py` measures the runs (standard library), `cell_average.py` the vortex of `Cut.Order` against cell averages
-(numpy); `cases.sh` holds the helpers of the gates' `run.sh`.
+`Cut.Positivity`, `Cut.Discontinuities`, `Cut.Order`, `Cut.MMSViscous`, `Cut.MMSViscousPair`, `Cut.ViscousTruncation`,
+`Cut.Steady`, the cut-overlap legs of `OpenMPEquiv` and `InputChecks.CutOverlap`): per deck and level `<deck>-r<r>/`,
+the cut file `cut.txt` and one `bc-<faces>.txt` per kind of outer faces of the cut block (`extrapolation`, `symmetry`,
+`periodic`, `steady`), as ATLAS's BCB writes them into `fromATLAStoSolver/`. The meshes and the states are not stored:
+`make_deck.py case` writes a case folder from the deck's map and a state (its header lists the decks, the faces and the
+states); `check_cut.py` measures the runs (standard library), `cell_average.py` the vortex of `Cut.Order` against cell
+averages (numpy); `cases.sh` holds the helpers of the gates' `run.sh`.
 
 | Deck | Levels | Faces | What |
 |---|---|---|---|
