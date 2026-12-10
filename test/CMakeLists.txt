@@ -282,6 +282,10 @@ mose_test(RiemannSmoke
     DIR checks/riemann-smoke
     KIND robustness  LABELS numerics 1D
     DESC "every Riemann solver stays positive, shock sensor on")
+mose_test(RiemannTangential
+    DIR checks/riemann-tangential
+    KIND invariant  LABELS numerics 1D
+    DESC "Sod tube with a uniform tangential velocity: density, u and p as without it, exact solver and HLLC")
 mose_test(NumericsSmoke
     DIR checks/numerics-smoke
     KIND robustness  LABELS numerics 1D
@@ -466,6 +470,7 @@ add_fortran_executable(prec_transform_check unit/prec_transform_check.f90)
 add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
 add_fortran_executable(diffusive_flux_check unit/diffusive_flux_check.f90)
+add_fortran_executable(exact_riemann_flux_check unit/exact_riemann_flux_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -511,6 +516,10 @@ mose_test(DiffusiveFlux
     COMMAND diffusive_flux_check
     KIND unit  LABELS physics unit
     DESC "species and energy fluxes of a face: same mass fluxes in both, no effect of the enthalpy reference, exact binary law")
+mose_test(ExactRiemannFlux
+    COMMAND exact_riemann_flux_check
+    KIND unit  LABELS numerics unit
+    DESC "exact Riemann solver: flux of the exact face state on every branch with tangential velocities, Galilean shift along the face")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy
