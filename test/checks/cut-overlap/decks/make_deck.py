@@ -34,6 +34,9 @@ usage:
   make_deck.py transport-linear <file>
         the transport table of the states lintemp and linvelt: viscosity and conductivity proportional to the temperature,
         LINT_MU0 and LINT_K0 at LINT_T0, rows of one kelvin from 1 to 10000 (MOSE interpolates linearly between them)
+  make_deck.py transport-gas <table> <case dir>
+        INPUT/transport.dat: the one zone of the transport table <table> under the name of each species of the case's
+        INPUT/phase.txt (the link that cases.sh makes replaced): a viscous gas of make_deck.py gas
   make_deck.py transport-scaled <table> <file> <factor>
         the transport table <table> with its viscosity and conductivity times <factor> (the twin of a viscous run whose
         ghost cells and convective fluxes are those of the run, its viscous fluxes negligible)
@@ -85,7 +88,9 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   convective flux, the conduction of a wall y = 0 at LINT_T0); walltempp (the same temperature at the uniform density
   RHO, the pressure RHO R T: every variable of the fills linear, not at rest in the momentum); contact2 (two species, rho_s = a + b . x of CONTACT2, so
   their fractions vary in space, their sum the density of contact; its flow and pressure; the gas of make_deck.py
-  gas); react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
+  gas); bump2 (bump's density and pressure at rest, two species, B of mass fraction BUMP2_Y[0] + BUMP2_Y[1] f, f the
+  fraction of the bump, A the rest: a composition and a temperature that diffuse; the gas of make_deck.py gas);
+  react (the gas of test/1D/Fer14, its mixture FER14_Y of H2, O2 and Ar, at rest at P, the temperature
   REACT_T[0] + REACT_T[1] f, f the
   fraction of the bump: 1800 K at the centre of the cube; make_deck.py fer14); wallvel (uniform density and pressure,
   the velocity (WALLV_G y, 0, 0) along a wall y = 0, zero on it: a uniform shear stress mu WALLV_G);
@@ -129,7 +134,8 @@ CONTACT2 = ((0.6, (0.8, -0.2, 0.3)), (0.7, (0.3, -0.5, 0.2)))             # cont
 FER14 = os.path.join(HERE, '..', '..', '..', '1D', 'Fer14', 'INPUT')     # the reacting gas H2-O2-Ar of test/1D/Fer14
 FER14_Y = {'H2': 0.0127, 'O2': 0.1013, 'AR': 0.8861}                    # its mass fractions (test/1D/Fer14/input.ini)
 REACT_T = (900.0, 4500.0)                                                # react: T = T0 + dT f, f the bump's fraction
-SPECIES = {'contact2': 2, 'react': 9, 'trace': TRACE_SPECIES}           # states of more than one species
+BUMP2_Y = (0.2, 2.0)                                                     # bump2: Y_B = 0.2 + 2 f (f at most 0.2)
+SPECIES = {'contact2': 2, 'react': 9, 'trace': TRACE_SPECIES, 'bump2': 2}   # states of more than one species
 GAS = 'ideal-gas phase\nAir 28.959999\n'
 
 
@@ -491,6 +497,10 @@ def state(name, x, r=1):
         return [1.3 + 1.1 * x[0] - 0.7 * x[1] + 0.5 * x[2], 60.0, 30.0, 15.0, P]
     if name == 'contact-x':
         return [0.3 + 1.1 * x[0], 60.0, 0.0, 0.0, P]
+    if name == 'bump2':
+        f = bump_f('bump', x)
+        yb = BUMP2_Y[0] + BUMP2_Y[1] * f
+        return [RHO * (1.0 + f) * (1.0 - yb), RHO * (1.0 + f) * yb, 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
     if name in ('bump', 'bumpw'):
         f = bump_f(name, x)
         return [RHO * (1.0 + f), 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
@@ -715,6 +725,22 @@ def transport_linear(path):
             f.write('%.1f %.17e %.17e\n' % (t, LINT_MU0 * t / LINT_T0, LINT_K0 * t / LINT_T0))
 
 
+def transport_gas(src, d):
+    """INPUT/transport.dat of the case d: the one zone of the table src under the name of each species of its phase"""
+    T = open(src).read().split('\n')
+    z = next(n for n, l in enumerate(T) if l.startswith('ZONE'))
+    rows = [l for l in T[z + 1:] if l.strip()]
+    out = T[:z]
+    for l in open(os.path.join(d, 'INPUT', 'phase.txt')).read().split('\n')[1:]:
+        if l.strip():
+            out += ['ZONE T="%s"' % l.split()[0]] + rows
+    p = os.path.join(d, 'INPUT', 'transport.dat')
+    if os.path.lexists(p):
+        os.remove(p)
+    with open(p, 'w') as f:
+        f.write('\n'.join(out) + '\n')
+
+
 def transport_scaled(src, path, factor):
     """the transport table src with its viscosity and conductivity times factor"""
     out = []
@@ -856,6 +882,8 @@ if __name__ == '__main__':
         fer14(a[1])
     elif len(a) >= 3 and a[0] == 'gas':
         gas(a[1], a[2:])
+    elif len(a) == 3 and a[0] == 'transport-gas':
+        transport_gas(a[1], a[2])
     elif len(a) == 4 and a[0] == 'transport-scaled':
         transport_scaled(a[1], a[2], float(a[3]))
     elif len(a) == 2 and a[0] == 'transport-linear':
