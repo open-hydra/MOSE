@@ -178,6 +178,11 @@ usage: check_cut.py <mode> <case>... [options]
                            (OUTPUT/field<n>.tec): per region and over the whole mesh (the retired cells left out),
                            the largest |u| at the start (INPUT/ic.tec) and at each solution in turn, which must never
                            grow (to 1e-12 relative), every solution finite.
+  mixture <tol> <mtol> <case>...   a gas of several species of the table of test/common/Air (h = cp T each, the molar
+                           masses of INPUT/phase.txt): the relative drift of the total mass of each species, of the
+                           total energy (sum rho_s (cp - R_s) T + rho |u|^2 / 2, open volumes, the retired cells left
+                           out) at most <tol>, and the change of the total of each component of the momentum over the
+                           sum of its magnitudes at most <mtol>, between INPUT/ic.tec and OUTPUT/field.tec.
   mms <bound> <case>...    the manufactured field periodic3d (make_deck.py's state mms, held by the source of
                            MOSE_mms) on the levels of one deck, coarse to fine: per region and variable (rho, u, v, w,
                            p) the L1 error (weighted by the open volume, the retired cells left out) at the position
@@ -547,6 +552,49 @@ def drift(tol, folders, mtol=None, mass_only=False):
                 d = abs(t1[i] - t0[i]) / a1[i] if a1[i] > 0.0 else 0.0
                 verdict(a1[i] > 0.0 and d <= mtol, '%s: change of the total %s-momentum over sum |rho u_%s| V %.2e '
                         '(bound %g)' % (name, q, q, d, mtol))
+
+
+def mixture(tol, mtol, folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, geo, _ = regions(folder)
+        sp = [l.split() for l in open(os.path.join(folder, 'INPUT', 'phase.txt')).read().split('\n')[1:] if l.strip()]
+        rs = [RU / float(w) for _, w in sp]
+        ic, n0 = read_tec(os.path.join(folder, 'INPUT', 'ic.tec'))
+        fi, n1, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        c0 = ['rho%d' % (s + 1) for s in range(len(sp))]
+        c1 = [n for n in n1 if n.startswith('rho') and n[3:].strip('()').isdigit()]
+
+        def tot(cv, cols):
+            m, e, t, a = [0.0] * len(sp), 0.0, [0.0] * 3, [0.0] * 3
+            for kk, val in cv.items():
+                if reg[kk].startswith('G retired'):
+                    continue
+                v = geo[kk]['vo']
+                rho = [val[c] for c in cols]
+                T = val['p'] / sum(r * R for r, R in zip(rho, rs))
+                u = [val['u'], val['v'], val['w']]
+                for s in range(len(sp)):
+                    m[s] += rho[s] * v
+                e += (sum(r * (CP - R) for r, R in zip(rho, rs)) * T + 0.5 * sum(rho) * sum(x * x for x in u)) * v
+                for i in range(3):
+                    t[i] += sum(rho) * u[i] * v
+                    a[i] += abs(sum(rho) * u[i] * v)
+            return m, e, t, a
+        m0, e0, t0, _ = tot(ic, c0)
+        m1, e1, t1, a1 = tot(fi, c1)
+        for s in range(len(sp)):
+            d = abs(m1[s] - m0[s]) / m0[s]
+            verdict(d <= tol, '%s: relative drift of the total mass of %s %.2e (bound %g)' % (name, sp[s][0], d, tol))
+        d = abs(e1 - e0) / e0
+        verdict(d <= tol, '%s: relative drift of the total energy %.2e (bound %g)' % (name, d, tol))
+        for i, q in enumerate(('x', 'y', 'z')):
+            d = abs(t1[i] - t0[i]) / a1[i] if a1[i] > 0.0 else 0.0
+            verdict(a1[i] > 0.0 and d <= mtol, '%s: change of the total %s-momentum over sum |rho u_%s| V %.2e '
+                    '(bound %g)' % (name, q, q, d, mtol))
 
 
 def drift_of(folder):
@@ -1697,6 +1745,8 @@ if __name__ == '__main__':
         turbulence(float(a[1]), float(a[2]), region_bounds(float(a[2]), a[3].split(',')), a[4:])
     elif mode == 'stable':
         stable(a[1:])
+    elif mode == 'mixture':
+        mixture(float(a[1]), float(a[2]), a[3:])
     elif mode == 'mms':
         mms(float(a[1]), a[2:])
     elif mode == 'mms-ratio':

@@ -36,6 +36,20 @@
 #  at most 4e-15 (about 10 times the largest measured, 4.1e-16, gfortran 12
 #  TESTING; a merge of rho nu~ as a mass fraction, weighted by the members'
 #  masses: 6.3e-4).
+#  A gas of two species with viscous terms: A20 at level 1 in the periodic
+#  cube, make_deck.py's state bump2 (the bump at rest, the mass fraction of B
+#  0.2 + 2 f, f the bump's fraction; A of the molar mass of air, B of 44, both
+#  the table of test/common/Air: make_deck.py gas), Navier-Stokes with the
+#  table of test/2D/viscous/mms under each name (make_deck.py transport-gas)
+#  and a Schmidt number of 1: the composition diffuses and the heat is
+#  conducted through the pieces and the band faces, ten RK3 steps. The total
+#  mass of each species and the total energy (each species' cp T less R_s T)
+#  at most 4.5e-14 relative, the momentum at most 3e-15 as above
+#  (check_cut.py mixture; ifx 2023.1 RELEASE 9.9e-15, 5.5e-15, 4.0e-15 and
+#  4.3e-17 measured). The cut cells taking half of the species part of the
+#  viscous fluxes of their pieces (their owners the whole) leave 1.8e-4 and
+#  6.7e-4 on A and B and the energy at round-off: only the totals per
+#  species see the diffusion of a species carried by one side.
 #  The walls with viscous terms: B, the bump at rest, Navier-Stokes (viscosity
 #  10 Pa s), ten RK3 steps, every outer face slip (300), adiabatic (301) or at
 #  the rest temperature (302): mass and energy at most 4.5e-14 (1.8e-15 and
@@ -122,6 +136,12 @@ for r in 1 2; do
   mkcase $d A20 $r periodic bump+nut-own res "Y:equations = navier-stokes;Y:turbulence = SA" && runcase $d 1 && \
     sares+=($d) || fail=1
 done
+# a gas of two species with viscous terms: diffusion of the composition (Schmidt number 1) and conduction
+mix=()
+d=OUTPUT/A20-r1-mixture-steps
+mkcase $d A20 1 periodic bump2 rk3:10 "Y:equations = navier-stokes;Y:schmidt = 1.0" && \
+  python3 -B "$DECKS/make_deck.py" gas $d A:28.970418 B:44.0 && \
+  python3 -B "$DECKS/make_deck.py" transport-gas "$TRANSPORT" $d && runcase $d 1 && mix+=($d) || fail=1
 # the walls with viscous terms: slip (300), adiabatic (301), at the rest temperature (302: the mass only)
 wsteps=()
 for w in 300 301 302; do
@@ -153,6 +173,7 @@ python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 "${one[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 -m 3e-15 "${psteps[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" rsum 2.6e-14 -m 6e-15 "${pone[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" merge 4e-15 "${sares[@]}" || fail=1
+python3 -B "$DECKS/check_cut.py" mixture 4.5e-14 3e-15 "${mix[@]}" || fail=1
 python3 -B "$DECKS/check_cut.py" drift 4.5e-14 "${wsteps[@]:0:2}" || fail=1
 for d in "${chem[@]}"; do
   python3 -B "$DECKS/check_cut.py" chemistry 3 1e-14 $d ${d/A20-r1/G1-r1} || fail=1
