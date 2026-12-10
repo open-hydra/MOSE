@@ -1351,6 +1351,13 @@ contains
       end do
     end do
 
+    ! ifx 2023.1 with -check bounds and OpenMP checks the sections passed to the assumed-shape dummy of Cut_Reconstruct
+    ! below (P(:, h(2), h(3), h(4)) of block h(1), P(:, m(1), m(2), m(3)) of block g(1)) once at the entry of the
+    ! worksharing loop, with the h, g and m of this routine in place of the private ones of the loop, and stops when
+    ! these hold no index of blk or P. Hence valid indices here (block 1, cell 1, 1, 1): the loop never reads them.
+    h = 1
+    g = 1
+    m = 1
     !$omp do schedule(static) private ( p, h, g, eo, eg, m, PH, PG, F, ev, Fv )
     do p = 1, size(domain % cut % pc)
       h = domain % cut % pc(p) % h
