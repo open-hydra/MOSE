@@ -482,7 +482,9 @@ cat > runs/probes-killed/shim/mkdir <<EOF
 n=\$(( \$(cat mkdir_calls 2>/dev/null || echo 0) + 1 )); echo \$n > mkdir_calls
 if (( n == 3 )); then
   p=\$PPID
-  while [[ \$p -gt 1 && "\$(ps -o comm= -p \$p)" != MOSE ]]; do p=\$(ps -o ppid= -p \$p | tr -d ' '); done
+  # ps -o comm= is the name on Linux, the path of the executable on macOS: compare its last component
+  c=\$(ps -o comm= -p \$p)
+  while [[ \$p -gt 1 && "\${c##*/}" != MOSE ]]; do p=\$(ps -o ppid= -p \$p | tr -d ' '); c=\$(ps -o comm= -p \$p); done
   [[ \$p -gt 1 ]] && kill -KILL \$p
   exit 1
 fi

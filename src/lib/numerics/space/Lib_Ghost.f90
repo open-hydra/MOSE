@@ -529,6 +529,12 @@ contains
     ! Extrapolation with 2nd order accuracy. Theory: suppose we have a stencil x1,x2,x3,x4 with x4 unknown.
     ! Taylor 2nd order: x4 = x3 + f1(x3) + 1/2 f2(x3) with f1 and f2 1st and 2nd derivative. Approximate 
     ! f1(x3) = (x4 - x2)/2 central and f2(x3) = x3 - 2x2 + x1 left sided => x4 = 3*x3 - 3*x2 + x1
+    ! With fewer than three cells along the face the stencil reaches the ghost cells of the opposite face, which another
+    ! thread may be filling: zero gradient there
+    if ( blk % dim((Fm+1)/2) < 3 ) then
+      call Ghost_ZG_Extrapolate ( Im, Jm, Km, Fm, blk )
+      return
+    end if
     do g = 1, gc
       select case (Fm)
         case(1)

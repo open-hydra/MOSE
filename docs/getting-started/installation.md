@@ -38,13 +38,6 @@ FiNeR is a Git submodule, pinned at one release.
 
 The configure stops when `lib/FiNeR` is at another commit than the one MOSE records. FiNeR's own libraries (PENF, FACE, FLAP, BeFoR64 and StringiFor) are not tracked by MOSE: the configure clones them into `lib/FiNeR/src/third_party/`, as FiNeR's author does (`-DMOSE_FINER_DEPS=FREE`, the default: the default branch of each). If an upstream change breaks MOSE, `-DMOSE_FINER_DEPS=BACKUP` checks out the releases MOSE is tested with. `-DFETCHCONTENT_SOURCE_DIR_FINER=<path>` (`--include-finer=<path>`) builds an external FiNeR clone instead; it must be v2.3.0 and have its libraries in place.
 
-[ExactPack](https://github.com/lanl/ExactPack) is a pip dependency of the test
-suite only, installed from LANL's GitHub because it is not published on PyPI:
-
-```bash
-pip install "ExactPack @ git+https://github.com/lanl/ExactPack.git@1.7.11"
-```
-
 ## Build methods
 
 First clone the repository with submodules:

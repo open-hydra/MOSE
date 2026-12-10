@@ -23,7 +23,7 @@ contains
     use MOSE_Config_Types_m,        only: obj_rot
     use MOSE_Lib_RotatingFrame,     only: RF_Convert_BC_Inflow
     use FLINT_Lib_Thermodynamic,    only: f_Rtot
-    use MOSE_Lib_BC_Fluxes_Inflow,  only: Stagn_Inflow, setup_inflow_geometry, Compute_Inflow_Direction
+    use MOSE_Lib_BC_Fluxes_Inflow,  only: Stagn_Inflow, setup_inflow_geometry, Inflow_Direction, RF_Direction
     use MOSE_Lib_BC_Fluxes_Outflow, only: Outflow
     implicit none
     type(MOSE_block_type), intent(inout) :: Blk
@@ -33,7 +33,7 @@ contains
     real(R8), intent(out)   :: BC_mdot
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k
-    real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign
+    real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, d(3)
     real(R8) :: Bound_Prim(nprim), Int_Prim(nprim)
     real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem
     real(R8) :: T0_loc, p0_loc, Mach_loc, alpha_loc, beta_loc, Face_Rgas_loc
@@ -48,9 +48,8 @@ contains
     T0_loc    = BC_T0
     p0_loc    = BC_p0
     Mach_loc  = 0.0d0
-    ! The token normal gives the face normal, as for the other inlets; resolved before the
-    ! conversion of the rotating frame, which turns the direction it is given
-    call Compute_Inflow_Direction ( Normal, BC_alpha, BC_beta, alpha_loc, beta_loc )
+    ! The token normal gives the face normal, as for the other inlets
+    d = Inflow_Direction ( Normal, BC_alpha, BC_beta )
 
     Flux = 0d0
 
@@ -58,14 +57,17 @@ contains
     ! in the rotating frame), otherwise the back-pressure outlet treatment
     if (obj_rot%enabled) then
       Face_Rgas_loc = f_Rtot(BC_ci)
+      alpha_loc = 0d0   ! the absolute velocity is zero at BC_Mach_abs = 0: the angles given do not matter
+      beta_loc  = 0d0
       call RF_Convert_BC_Inflow( Blk=Blk, Fm=Fm, Im=Im, Jm=Jm, Km=Km,   &
                                   BC_Mach_abs=0.0d0, gamma=Bound_Gamma,   &
                                   Rgas=Face_Rgas_loc, T0_or_Tstat=T0_loc, &
                                   p0_or_pstat=p0_loc, alpha=alpha_loc,     &
                                   beta=beta_loc, Mach_rel=Mach_loc )
+      d = RF_Direction ( alpha_loc, beta_loc )
     end if
     call Stagn_Inflow ( Bound_Prim, Bound_Sound, Bound_Gamma, Riem,           &
-                               alpha_loc, beta_loc, BC_ci, BC_RANS, T0_loc, p0_loc, &
+                               d, BC_ci, BC_RANS, T0_loc, p0_loc, &
                                BC_Sign, t_Vec, Normal, Area, Flux, BC_mdot, enters )
     if ( .not. enters ) then
       if ( BC_Sign * Un >= 0d0 ) then

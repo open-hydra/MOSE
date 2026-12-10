@@ -156,6 +156,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -395,9 +398,9 @@ echo "-- 4. a comment line with \"=\" before cfl is skipped: cfl is read, no key
 for v in plain comment; do
   d=runs/comment-$v
   prepare "$d"; write_ini "$d" 0.4
-  sed -i 's/^iter-threshold = 40$/iter-threshold = 3/' "$d/input.ini"
+  sed_i 's/^iter-threshold = 40$/iter-threshold = 3/' "$d/input.ini"
   if [[ $v == comment ]]; then
-    sed -i 's/^\[MOSE-Numerics\]$/[MOSE-Numerics]\n; a slower start: cfl = 0.1/' "$d/input.ini"
+    awk '{print} /^\[MOSE-Numerics\]$/{print "; a slower start: cfl = 0.1"}' "$d/input.ini" > "$d/input.ini.new" && mv "$d/input.ini.new" "$d/input.ini"
   fi
   ( cd "$d" && "$SOLVER" > solve.log 2>&1 )
 done

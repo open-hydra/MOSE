@@ -257,6 +257,13 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     not below `p0`. A duct at rest therefore starts from a `401`, `402` or `407` face, and not from one of these, unless
     something else moves its gas.
 
+    **Flow direction of the other inlets.** The velocity of the face is along $(1, \tan\alpha, \tan\beta)$.
+
+    - With `alpha` and `beta` both `normal`, it is along the normal of the face, on every face.
+    - With `alpha` alone `normal`, `alpha` is the azimuth of the normal (0 on a face whose normal is along $z$), and
+      $w = u\tan\beta$ along it. With `beta` alone `normal`, `beta` is the elevation of the normal, as for `405`.
+    - A direction parallel to the face cannot feed it: the gas then enters along the normal.
+
     **Flow direction of the supersonic inlet (`405`).** The velocity has the magnitude that `mach` gives (blended with the Mach
     number of the boundary cell by `rel_fac`) and is along $(\cos\alpha\cos\beta,\ \sin\alpha\cos\beta,\ \sin\beta)$.
 

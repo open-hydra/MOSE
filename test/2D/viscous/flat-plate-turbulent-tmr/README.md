@@ -146,7 +146,7 @@ $10^{-13}$.)
 ## Running the case
 
 - **Short form**, CTest `FlatPlateTMR.SA`, `.SST`, `.Wilcox2006` and `.SSGLRR` (medium tests, 30 to 45 s of CPU each at
-  one thread; `FlatPlateTMR.Reference` runs the criteria of the documentation page on the stored results): `./MOSE.sh testfast [model]`
+  one thread): `./MOSE.sh testfast [model]`
   restarts each model from its converged 35 × 25 solution (`reference/field-35x25-<model>.tec`, the final
   solution of the runs of the documentation page) for 5000 iterations. `verify.py` checks that each restart did its
   iterations (the global iteration count of its final solution and the rows of `residual-history.dat`) and
@@ -165,7 +165,7 @@ $10^{-13}$.)
   state, and in the builds and thread counts of the tests, $c_f$ and $C_D$ differ from the converged values
   by at most $0.25\,\tau$ after the 5000 iterations ($0.0006\,\tau$ with SSG/LRR-ω). It does not check the
   order or the limit of the grids: the full form does.
-- **Full form**, CTest `FlatPlateTMRFull` (a heavy test: run it by hand): `./MOSE.sh test` runs the
+- **Full form**, run by hand (about 51 h at one thread, not registered with CTest): `./MOSE.sh test` runs the
   twelve cases from the uniform field, each in its folder `RUN/<model>-<grid>`, and `./MOSE.sh test <model> ...`
   the cases of the models named; `python3 -B verify.py` gives the tables, the criteria and the figures,
   and writes in `RUN/reference/` the files of `reference/`, from the runs of `RUN/` for the models run

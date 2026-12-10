@@ -56,6 +56,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.
 - The soot models (`soot-generation = LL91`, `LIN`) are flagged as under development: a run that selects one prints a
   warning, and the docs say they are not validated. Passive scalars have no input key yet.
+- Tests: the exact 1-D solutions come from `test/common/python/exact_solutions.py`, ExactPack is no longer needed; the
+  scripts run on macOS (BSD `sed`, `ps`). `RiemannFreeStream` and `RiemannTangential` folded into the unit test `RiemannFlux`.
 - Tests in three tiers by time: `light` (under 5 s), `medium` (5 s to 100 s), `heavy` (100 s and more), in place of `fast`, `validation`, `verification`; pull requests run `light` and `medium` in parallel, `heavy` runs locally.
 - One test per check or part of a check (`TimeIntegration.TimeControl`, `Multirate.Order`, `FlatPlateTMR.SST`); `test/fast` is now `test/checks`; the list of tests in `test/TESTING-PLAN.md` is generated from the registrations.
 - `MOSE_mms`, the driver of the manufactured-solution tests, is `test/unit/mms.f90` and is built in `build/test` with the other test programs, no longer in `bin/` (the scripts take `build/test/MOSE_mms` or `MOSE_MMS_BIN`).
@@ -103,6 +105,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Exact Riemann solver: the energy flux takes the whole face velocity, not the normal one alone. Tests
+  `ExactRiemannFlux`, `RiemannFlux`.
+- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined (results depended on the build). Test
+  `RiemannFlux`.
+- Inlets `401`-`404`, `407`, `408` with the direction `normal`: on faces without an x component of the normal the gas
+  entered with a tangential velocity. Test `BoundaryConditions.InletDirection`.
+- Rotating frame, inlets `401`, `402`, `407`: the flow elevation angle was read as the angle of w = u tan β.
+- Extrapolated ghost cells (`502` and the default rule) in a direction of fewer than three cells: zero gradient, so that
+  they no longer read the ghost cells of the opposite face.
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
@@ -179,3 +190,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Boundary types `420`, `502`, `506`; multigrid `bc<n>.txt` names.
   - SST production and SA variants; CMake defaults.
   - Loss of order on wedges and zigzag grids.
+  - Gresho vortex: re-recorded with the fixed `LMRoe`, on the set-up the page states (MUSCL, minmod, CFL 0.3, RK3).
+  - Multigrid: `level<n>-iter` replaces `iter-threshold`.

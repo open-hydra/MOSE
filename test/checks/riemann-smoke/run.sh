@@ -42,8 +42,9 @@ SOLVERS=(
 # shock tube by construction (and HLLC-PC additionally requires
 # integration-variables = prec, steady). HLLC+Chen and HLLC-PC run in
 # Connections/ConnectionFlux, HLLC-PC also in Preconditioning (the low-Mach
-# cylinder, test/2D/euler/low-mach-cylinder); AUSM+M and LMRoe in the Gresho
-# vortex, outside CTest; MiczekRoe in no test.
+# cylinder, test/2D/euler/low-mach-cylinder); every solver in a uniform flow
+# and the LMRoe flux in the unit check RiemannFlux; AUSM+M and LMRoe at
+# low Mach in the Gresho vortex, outside CTest.
 
 # --- environment -----------------------------------------------------------
 ulimit -s unlimited 2>/dev/null || true
@@ -122,7 +123,7 @@ rm -f OUTPUT/field-sd-*.tec OUTPUT/solve_sd_*.log
 # sd_run <tag> <riemann-solver> [shock-detector]: the Sod tube with that solver and key; field.tec kept as field-sd-<tag>.tec
 sd_run() {
   sed -e '/^shock-detector/d' -e "s/^riemann-solver = .*/riemann-solver = $2/" input.ini > input-sd.ini
-  [[ -n ${3:-} ]] && sed -i "s/^riemann-solver = .*/&\nshock-detector = $3/" input-sd.ini
+  [[ -n ${3:-} ]] && awk -v sd="$3" '{print} /^riemann-solver = /{print "shock-detector = " sd}' input-sd.ini > input-sd.new && mv input-sd.new input-sd.ini
   mv input-sd.ini input.ini
   rm -f OUTPUT/field.tec
   "$LOCAL" > "OUTPUT/solve_sd_$1.log" 2>&1 && [[ -f OUTPUT/field.tec ]] && cp OUTPUT/field.tec "OUTPUT/field-sd-$1.tec"

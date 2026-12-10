@@ -41,8 +41,8 @@ twenty-five times the zigzag pair in CPU time.
 - **Short form** (`MMSViscous3D`, a medium test of CTest, zigzag on
   $N = 8, 12$): passes checks 1, 2 and 4 (check 3 needs walls, which the short
   form does not run).
-- **Full form** (`./MOSE.sh test`; the CTest test `MMSViscous3DFull`, a heavy
-  test that the CI of the pull requests does not run): the refinement
+- **Full form** (`./MOSE.sh test && python3 -B verify.py`, about 18 h, run by
+  hand, not registered with CTest): the refinement
   study of the three cases. With the inputs of this folder, `verify.py` passes
   every check of every case, gives the errors and the observed orders below and
   draws the figures `OUTPUT/mms3d-grids.svg` (the bottom face of the coarsest

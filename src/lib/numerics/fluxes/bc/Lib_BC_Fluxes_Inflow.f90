@@ -9,7 +9,7 @@ module MOSE_Lib_BC_Fluxes_Inflow
   private
 
   public :: BC_Inlet_StagnCond, BC_Inlet_MassFlux_T0, BC_Inlet_MassFlux_T, BC_Inlet_Supersonic_Static, BC_Inlet_un_T
-  public :: Stagn_Inflow, setup_inflow_geometry, Compute_Inflow_Direction
+  public :: Stagn_Inflow, setup_inflow_geometry, Inflow_Direction, RF_Direction
 
 contains
 
@@ -33,7 +33,7 @@ contains
     real(R8), intent(out), optional :: u_face(3)   ! the velocity of the face state (0 when the face closes)
     ! Local
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k
-    real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, alpha, beta
+    real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, d(3)
     real(R8) :: Bound_Prim(nprim), Int_Prim(nprim)
     real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem
     real(R8) :: T0_loc, p0_loc, alpha_loc, beta_loc, Face_Rgas_loc, Mach_rel_dummy
@@ -47,25 +47,25 @@ contains
                                   Bound_Prim, Int_Prim, Un, Bound_rho, Bound_Rgas,    &
                                   Bound_Sound, Bound_Gamma, Riem )
 
-    call Compute_Inflow_Direction (Normal, BC_alpha, BC_beta, alpha, beta)
-
-    T0_loc    = BC_T0
-    p0_loc    = BC_p0
-    alpha_loc = alpha
-    beta_loc  = beta
+    T0_loc = BC_T0
+    p0_loc = BC_p0
+    d      = Inflow_Direction ( Normal, BC_alpha, BC_beta )
 
     if (obj_rot%enabled) then
       Face_Rgas_loc = f_Rtot(BC_ci)
+      alpha_loc = 0d0   ! the absolute velocity is zero at BC_Mach_abs = 0: the angles given do not matter
+      beta_loc  = 0d0
       call RF_Convert_BC_Inflow( Blk=Blk, Fm=Fm, Im=Im, Jm=Jm, Km=Km,     &
                                   BC_Mach_abs=0.0d0, gamma=Bound_Gamma,     &
                                   Rgas=Face_Rgas_loc, T0_or_Tstat=T0_loc,   &
                                   p0_or_pstat=p0_loc, alpha=alpha_loc,       &
                                   beta=beta_loc, Mach_rel=Mach_rel_dummy )
+      d = RF_Direction ( alpha_loc, beta_loc )
     end if
 
     Flux = 0d0
     call Stagn_Inflow ( Bound_Prim, Bound_Sound, Bound_Gamma, Riem,          &
-                               alpha_loc, beta_loc, BC_ci, BC_RANS, T0_loc, p0_loc, &
+                               d, BC_ci, BC_RANS, T0_loc, p0_loc, &
                                BC_Sign, t_Vec, Normal, Area, Flux, BC_mdot, enters, u_face )
 
     ! The reservoir does not drive gas in: a pure inlet lets none out, the face is a slip wall
@@ -97,10 +97,10 @@ contains
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass, g
     real(R8) :: Bound_Prim(nprim), Int_Prim(nprim)
-    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem, alpha, beta
+    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem
     real(R8) :: E1, E2, cp3, Rgas3, T3, rho3, p3, Un3, Ut3, Ub3
     real(R8) :: Face_Prim(nprim), Face_rho, Face_Rgas, Flux(nprim)
-    real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
+    real(R8) :: b_Vec(3)
 
     error = 0
     if (present(u_face)) u_face = 0d0
@@ -115,25 +115,7 @@ contains
       return
     end if
 
-    call Compute_Inflow_Direction (Normal, BC_alpha, BC_beta, alpha, beta)
-
-    ! Vector product n x t (why?)
-    b_Vec(1) = Normal(2)*t_Vec(3) - Normal(3)*t_Vec(2)
-    b_Vec(2) = Normal(3)*t_Vec(1) - Normal(1)*t_Vec(3)
-    b_Vec(3) = Normal(1)*t_Vec(2) - Normal(2)*t_Vec(1)
-    b_Mod = norm2 ( b_Vec )
-    b_Vec = b_Vec/b_Mod
-
-    ! Obscure esotheric stuff
-    XA = Normal(2) - Normal(1) * tan(alpha)
-    XB =  t_Vec(2) -  t_Vec(1) * tan(alpha)
-    XC =  b_Vec(2) -  b_Vec(1) * tan(alpha)
-    XD = Normal(3) - Normal(1) * tan(beta)
-    XE =  t_Vec(3) -  t_Vec(1) * tan(beta)
-    XF =  b_Vec(3) -  b_vec(1) * tan(beta)
-    check = ( XC * XE - XF * XB )
-    E1 = ( XF * XA - XC * XD ) / check ! ??
-    E2 = ( XD * XB - XE * XA ) / check ! ??
+    call Inflow_Tangential ( Normal, t_Vec, Inflow_Direction ( Normal, BC_alpha, BC_beta ), b_Vec, E1, E2 )
 
     ! Gas properties from species composition
     cp3   = 0d0
@@ -191,10 +173,10 @@ contains
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass, g
     real(R8) :: Bound_Prim(nprim), Int_Prim(nprim)
-    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem, alpha, beta
+    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem
     real(R8) :: E1, E2, Rgas3, rho3, p3, Un3, Ut3, Ub3
     real(R8) :: Face_Prim(nprim), Face_rho, Face_Rgas, Flux(nprim)
-    real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
+    real(R8) :: b_Vec(3)
 
     error = 0
     if (present(u_face)) u_face = 0d0
@@ -215,25 +197,7 @@ contains
       end if
     end if
 
-    call Compute_Inflow_Direction (Normal, BC_alpha, BC_beta, alpha, beta)
-
-    ! Vector product n x t (why?)
-    b_Vec(1) = Normal(2)*t_Vec(3) - Normal(3)*t_Vec(2)
-    b_Vec(2) = Normal(3)*t_Vec(1) - Normal(1)*t_Vec(3)
-    b_Vec(3) = Normal(1)*t_Vec(2) - Normal(2)*t_Vec(1)
-    b_Mod = norm2 ( b_Vec )
-    b_Vec = b_Vec/b_Mod
-
-    ! Obscure esotheric stuff
-    XA = Normal(2) - Normal(1) * tan(alpha)
-    XB =  t_Vec(2) -  t_Vec(1) * tan(alpha)
-    XC =  b_Vec(2) -  b_Vec(1) * tan(alpha)
-    XD = Normal(3) - Normal(1) * tan(beta)
-    XE =  t_Vec(3) -  t_Vec(1) * tan(beta)
-    XF =  b_Vec(3) -  b_vec(1) * tan(beta)
-    check = ( XC * XE - XF * XB )
-    E1 = ( XF * XA - XC * XD ) / check ! ??
-    E2 = ( XD * XB - XE * XA ) / check ! ??
+    call Inflow_Tangential ( Normal, t_Vec, Inflow_Direction ( Normal, BC_alpha, BC_beta ), b_Vec, E1, E2 )
 
     Rgas3 = 0d0
     do s = 1, nsc
@@ -282,10 +246,10 @@ contains
     integer  :: modfm, modfm1, modfm2, modfm3, Int_i, Int_j, Int_k, s
     real(R8) :: Normal(3), Area, t_Vec(3), BC_Sign, fmass
     real(R8) :: Bound_Prim(nprim), Int_Prim(nprim)
-    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem, alpha, beta
+    real(R8) :: Un, Bound_rho, Bound_Rgas, Bound_Sound, Bound_Gamma, Riem
     real(R8) :: E1, E2, Rgas3, rho3, p3, Un3, Ut3, Ub3
     real(R8) :: Face_Prim(nprim), Face_rho, Face_Rgas, Flux(nprim)
-    real(R8) :: b_Vec(3), b_Mod, XA, XB, XC, XD, XE, XF, check
+    real(R8) :: b_Vec(3)
 
     error = 0
     if (present(u_face)) u_face = 0d0
@@ -300,25 +264,7 @@ contains
       return
     end if
 
-    call Compute_Inflow_Direction (Normal, BC_alpha, BC_beta, alpha, beta)
-
-    ! Vector product n x t (why?)
-    b_Vec(1) = Normal(2)*t_Vec(3) - Normal(3)*t_Vec(2)
-    b_Vec(2) = Normal(3)*t_Vec(1) - Normal(1)*t_Vec(3)
-    b_Vec(3) = Normal(1)*t_Vec(2) - Normal(2)*t_Vec(1)
-    b_Mod = norm2 ( b_Vec )
-    b_Vec = b_Vec/b_Mod
-
-    ! Obscure esotheric stuff
-    XA = Normal(2) - Normal(1) * tan(alpha)
-    XB =  t_Vec(2) -  t_Vec(1) * tan(alpha)
-    XC =  b_Vec(2) -  b_Vec(1) * tan(alpha)
-    XD = Normal(3) - Normal(1) * tan(beta)
-    XE =  t_Vec(3) -  t_Vec(1) * tan(beta)
-    XF =  b_Vec(3) -  b_vec(1) * tan(beta)
-    check = ( XC * XE - XF * XB )
-    E1 = ( XF * XA - XC * XD ) / check ! ??
-    E2 = ( XD * XB - XE * XA ) / check ! ??
+    call Inflow_Tangential ( Normal, t_Vec, Inflow_Direction ( Normal, BC_alpha, BC_beta ), b_Vec, E1, E2 )
 
     Rgas3 = 0d0
     do s = 1, nsc
@@ -537,12 +483,12 @@ contains
   ! drives gas in. Otherwise Flux = 0 and the caller applies its own branch.
   ! When the inflow root would make the face supersonic across (w + a3 <= 0), or when no inflow
   ! root exists (Riem <= 0 with D Riem**2 > (g a0)**2), the face is choked.
-  subroutine Stagn_Inflow ( Prim, Sound, Gamma, Riem, alpha, beta, &
+  subroutine Stagn_Inflow ( Prim, Sound, Gamma, Riem, d, &
                                  BC_ci, BC_RANS, BC_T0, BC_p0, BC_Sign, &
                                  t_Vec, Normal, Area, Flux, Fmass, enters, u_face )
     use FLINT_Lib_Thermodynamic
     implicit none
-    real(R8), intent(in)  :: Prim(nprim), Sound, Gamma, Riem, alpha, beta
+    real(R8), intent(in)  :: Prim(nprim), Sound, Gamma, Riem, d(3)   ! direction of the entering gas (Inflow_Direction)
     real(R8), intent(in)  :: BC_ci(nsc), BC_RANS(1:), BC_T0, BC_p0
     real(R8), intent(in)  :: BC_Sign, t_Vec(3), Normal(3), Area
     real(R8), intent(out) :: Flux(nprim), Fmass
@@ -553,26 +499,10 @@ contains
     real(R8) :: Face_Rgas, Sound0, Coef_D, Coef_C, YA, YB, YC, Discr, Un3, Sound3
     real(R8) :: p3, Ut3, Ub3
     real(R8) :: Face_T, Face_Sound, Face_Prim(nprim), Face_rho, Face_Enthalpy, Face_Un
-    real(R8) :: XA, XB, XC, XD, XE, XF, check, E1, E2, b_Vec(3), b_Mod
+    real(R8) :: E1, E2, b_Vec(3)
     logical  :: choked
 
-    ! Vector product n x t (why?)
-    b_Vec(1) = Normal(2)*t_Vec(3) - Normal(3)*t_Vec(2)
-    b_Vec(2) = Normal(3)*t_Vec(1) - Normal(1)*t_Vec(3)
-    b_Vec(3) = Normal(1)*t_Vec(2) - Normal(2)*t_Vec(1)
-    b_Mod = norm2 ( b_Vec )
-    b_Vec = b_Vec/b_Mod
-
-    ! Obscure esotheric stuff
-    XA = Normal(2) - Normal(1) * tan(alpha)
-    XB =  t_Vec(2) -  t_Vec(1) * tan(alpha)
-    XC =  b_Vec(2) -  b_Vec(1) * tan(alpha)
-    XD = Normal(3) - Normal(1) * tan(beta)
-    XE =  t_Vec(3) -  t_Vec(1) * tan(beta)
-    XF =  b_Vec(3) -  b_vec(1) * tan(beta)
-    check = ( XC * XE - XF * XB )
-    E1 = ( XF * XA - XC * XD ) / check ! ??
-    E2 = ( XD * XB - XE * XA ) / check ! ??
+    call Inflow_Tangential ( Normal, t_Vec, d, b_Vec, E1, E2 )
 
     ! Does the reservoir drive gas in? With Riem > 0, when YC < 0 (p0 > p_stop); then the quadratic
     ! below has the inflow root, since its discriminant is at least YB**2: p0 is used as given. With
@@ -651,24 +581,85 @@ contains
   !! Common geometric/metric computations for every inflow BC. Called at the start of each per-type routine.
 
 
-  pure subroutine Compute_Inflow_Direction(normal, alpha_in, beta_in, alpha_out, beta_out)
-    real(R8), intent(in) :: normal(3), alpha_in, beta_in
-    real(R8), intent(out) :: alpha_out, beta_out
-    real(R8) :: alpha_rad, beta_rad, cos_alpha, cos_beta
+  pure function Inflow_Direction ( Normal, BC_alpha, BC_beta ) result ( d )
+    ! Direction d of the gas entering an inlet face (not normalised): d = (1, tan alpha, tan beta), as the input
+    ! reference defines the angles (v = u tan alpha, w = u tan beta). An angle given as normal is that of the face normal
+    ! n, as for the supersonic inlet: both, d = n; alpha alone, the azimuth of n, (c, s) = (n_x, n_y)/|(n_x, n_y)| (1, 0
+    ! when n is along z, which has no azimuth), and d = (c, s, c tan beta); beta alone, the elevation of n,
+    ! (C, S) = (|(n_x, n_y)|, n_z)/|n|, and d = (C cos alpha, C sin alpha, S). Built from the components, not from
+    ! angles: on a face without an x component (n_x = 0) the ratio of n_y to n_z is kept. The sign of d does not matter
+    ! (Inflow_Tangential takes ratios).
+    real(R8), intent(in) :: Normal(3), BC_alpha, BC_beta
+    real(R8) :: d(3), h, c, s
 
-    ! Resolve 'normal' direction sentinel (parse_dir_tok returns huge(R8) for token 'normal').
-    if (Is_Normal_Dir(alpha_in)) then
-      alpha_out = atan(Normal(2) / (Normal(1) + 1d-20))
+    h = norm2 ( Normal(1:2) )
+    if ( Is_Normal_Dir ( BC_alpha ) .and. Is_Normal_Dir ( BC_beta ) ) then
+      d = Normal
+    else if ( Is_Normal_Dir ( BC_alpha ) ) then
+      c = 1d0
+      s = 0d0
+      if ( h > 0d0 ) then
+        c = Normal(1) / h
+        s = Normal(2) / h
+      end if
+      d = [ c, s, c * tan ( BC_beta ) ]
+    else if ( Is_Normal_Dir ( BC_beta ) ) then
+      c = h / norm2 ( Normal )
+      s = Normal(3) / norm2 ( Normal )
+      d = [ c * cos ( BC_alpha ), c * sin ( BC_alpha ), s ]
     else
-      alpha_out = alpha_in
-    end if
-    if (Is_Normal_Dir(beta_in)) then
-      beta_out  = atan(Normal(3) / (Normal(1) + 1d-20))
-    else
-      beta_out  = beta_in
+      d = [ 1d0, tan ( BC_alpha ), tan ( BC_beta ) ]
     end if
 
-  end subroutine Compute_Inflow_Direction
+  end function Inflow_Direction
+
+
+  pure function RF_Direction ( alpha, beta ) result ( d )
+    ! Direction of the relative velocity that RF_Convert_BC_Inflow returns as its angles: alpha the azimuth, beta the
+    ! elevation (atan2 of w_z and |(w_x, w_y)|), not the angle of w = u tan beta
+    real(R8), intent(in) :: alpha, beta
+    real(R8) :: d(3)
+
+    d = [ cos ( alpha ) * cos ( beta ), sin ( alpha ) * cos ( beta ), sin ( beta ) ]
+
+  end function RF_Direction
+
+
+  pure subroutine Inflow_Tangential ( Normal, t_Vec, d, b_Vec, E1, E2 )
+    ! Tangential components of the face velocity per unit normal component: Normal + E1 t_Vec + E2 b_Vec is parallel to
+    ! d, with b_Vec = Normal x t_Vec / |Normal x t_Vec|. Two rows of (Normal + E1 t_Vec + E2 b_Vec) x d = 0, those of
+    ! the largest component d_k of d: d_k V_i - d_i V_k = 0, i /= k (k = 1 and d = (1, tan alpha, tan beta) give the
+    ! two equations v = u tan alpha and w = u tan beta). A d parallel to the face gives the normal (E1 = E2 = 0).
+    real(R8), intent(in)  :: Normal(3), t_Vec(3), d(3)
+    real(R8), intent(out) :: b_Vec(3), E1, E2
+    integer  :: k, i1, i2
+    real(R8) :: XA, XB, XC, XD, XE, XF, check
+
+    b_Vec(1) = Normal(2)*t_Vec(3) - Normal(3)*t_Vec(2)
+    b_Vec(2) = Normal(3)*t_Vec(1) - Normal(1)*t_Vec(3)
+    b_Vec(3) = Normal(1)*t_Vec(2) - Normal(2)*t_Vec(1)
+    b_Vec = b_Vec / norm2 ( b_Vec )
+
+    k  = maxloc ( abs ( d ), 1 )
+    i1 = mod ( k, 3 ) + 1
+    i2 = mod ( k + 1, 3 ) + 1
+    XA = Normal(i1) * d(k) - Normal(k) * d(i1)
+    XB =  t_Vec(i1) * d(k) -  t_Vec(k) * d(i1)
+    XC =  b_Vec(i1) * d(k) -  b_Vec(k) * d(i1)
+    XD = Normal(i2) * d(k) - Normal(k) * d(i2)
+    XE =  t_Vec(i2) * d(k) -  t_Vec(k) * d(i2)
+    XF =  b_Vec(i2) * d(k) -  b_Vec(k) * d(i2)
+    ! A direction parallel to the face (within 1e-8 rad) cannot feed it: the gas enters along the normal
+    if ( abs ( dot_product ( d, Normal ) ) <= 1d-8 * norm2 ( d ) * norm2 ( Normal ) ) then
+      E1 = 0d0
+      E2 = 0d0
+      return
+    end if
+    check = XC * XE - XF * XB
+    E1 = ( XF * XA - XC * XD ) / check
+    E2 = ( XD * XB - XE * XA ) / check
+
+  end subroutine Inflow_Tangential
 
 
   !─────────────────────────────────────────────────────────────────────────────

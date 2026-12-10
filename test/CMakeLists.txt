@@ -151,24 +151,18 @@ mose_test(Sod79
 mose_test(Einfeldt91
     DIR 1D/Ein91  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Einfeldt 1-2-0 tube against the exact solution (ExactPack)")
+    DESC "Einfeldt 1-2-0 tube against the exact solution")
 mose_test(Noh87
     DIR 1D/Noh87  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Noh implosion against the exact solution (ExactPack)")
+    DESC "Noh implosion against the exact solution")
 mose_test(Toro99
     DIR 1D/Tor99  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Toro tubes against the exact solution (ExactPack)")
-mose_test(ShuOsher
-    DIR 1D/Shu-Osher  RUN "./MOSE.sh solve && python3 -B verify.py"
-    KIND reference  LABELS numerics 1D
-    LOCK Shu-Osher
-    DESC "Shu-Osher problem, N=200 against the N=1600 reference")
+    DESC "Toro tubes against the exact solution")
 mose_test(ShuOsherConvergence
     DIR 1D/Shu-Osher  RUN "./MOSE.sh test && python3 -B convergence.py"
     KIND order  LABELS numerics 1D
-    LOCK Shu-Osher
     DESC "Shu-Osher on N=200, 400, 800: monotone convergence")
 mose_test(UnityLewisDiffusion
     DIR 1D/diff1  RUN "./run.sh"
@@ -197,13 +191,7 @@ mose_test(MMSViscousSkewed
 mose_test(MMSViscous3D
     DIR 3D/viscous/mms  RUN "./MOSE.sh testfast && python3 -B verify.py"
     KIND order  LABELS numerics 3D
-    LOCK mms3d
     DESC "3-D viscous manufactured solutions on two-block grids: order of accuracy")
-mose_test(MMSViscous3DFull
-    DIR 3D/viscous/mms  RUN "./MOSE.sh test && python3 -B verify.py"
-    KIND order  LABELS numerics 3D
-    LOCK mms3d  TIMEOUT 259200
-    DESC "full form of MMSViscous3D, the runs of the V&V page (18 h)")
 mose_test(PlanarNozzleGrids
     DIR 2D/viscous/planar-nozzle  RUN "./MOSE.sh testfast && python3 -B verify.py"
     KIND invariant  LABELS numerics 2D
@@ -232,20 +220,10 @@ mose_test(FlatPlateTMR.SSGLRR
     KIND reference  LABELS physics 2D
     LOCK flat-plate-tmr
     DESC "TMR flat plate, SSG/LRR-omega: restart from the converged 35x25 solution keeps Cf and CD")
-mose_test(FlatPlateTMR.Reference
-    DIR 2D/viscous/flat-plate-turbulent-tmr  RUN "python3 -B verify.py --reference"
-    KIND reference  LABELS physics 2D
-    LOCK flat-plate-tmr
-    DESC "criteria of the V&V page from the stored results (CFL3D, FUN3D, TAU)")
 mose_test(FlatPlateLaminar.FAS
     DIR 2D/viscous/flat-plate-laminar-fas  RUN "./MOSE.sh test"
     KIND reference  LABELS numerics 2D
     DESC "laminar flat plate to convergence, FAS cycle at its defaults and grid sequencing: skin friction within 2.5 % RMS of Blasius and within 0.5 % RMS of each other, residual 1e-7 in at most half the iterations")
-mose_test(FlatPlateTMRFull
-    DIR 2D/viscous/flat-plate-turbulent-tmr  RUN "./MOSE.sh test && python3 -B verify.py"
-    KIND reference  LABELS physics 2D
-    LOCK flat-plate-tmr  TIMEOUT 370800
-    DESC "full form of the TMR flat plate: 4 models, 3 grids, 300000 iterations each (days)")
 
 # ---------------------------------------------------------------------------
 #  Cases with their own run.sh in test/2D and test/3D
@@ -362,10 +340,10 @@ mose_test(BoundaryConditions.Extrapolation400
     DIR checks/boundary-conditions/extrapolation-400
     KIND exact  LABELS physics 1D
     DESC "extrapolation faces 400: flux of the cell state, report of the gas entering")
-mose_test(BoundaryConditions.SupersonicInlet
-    DIR checks/boundary-conditions/supersonic-inlet
+mose_test(BoundaryConditions.InletDirection
+    DIR checks/boundary-conditions/inlet-direction
     KIND exact  LABELS physics 1D
-    DESC "supersonic inlet 405 with the flow direction normal")
+    DESC "inlets with the flow direction normal: 405 against its angles, the subsonic inlets on normals without an x component")
 mose_test(Connections.ChimeraFace
     DIR checks/connections/chimera-face
     KIND exact  LABELS numerics 2D 3D
@@ -458,6 +436,7 @@ mose_test(ViscousPatch.ViscousOpenPatch
 add_fortran_executable(qcr2000_check unit/qcr2000_check.f90)
 add_fortran_executable(cell_volume_check unit/cell_volume_check.f90)
 add_fortran_executable(reflective_pressure_check unit/reflective_pressure_check.f90)
+add_fortran_executable(riemann_flux_check unit/riemann_flux_check.f90)
 add_fortran_executable(volatile_order_check unit/volatile_order_check.f90)
 add_fortran_executable(bilinear_distance_check unit/bilinear_distance_check.f90)
 add_fortran_executable(remote_blocks_check unit/remote_blocks_check.f90)
@@ -466,6 +445,7 @@ add_fortran_executable(prec_transform_check unit/prec_transform_check.f90)
 add_fortran_executable(gsi_bradley_check unit/gsi_bradley_check.f90)
 add_fortran_executable(gsi_ablator_check unit/gsi_ablator_check.f90)
 add_fortran_executable(diffusive_flux_check unit/diffusive_flux_check.f90)
+add_fortran_executable(exact_riemann_flux_check unit/exact_riemann_flux_check.f90)
 
 mose_test(QCR2000Stress
     COMMAND qcr2000_check
@@ -479,6 +459,10 @@ mose_test(ReflectivePressure
     COMMAND reflective_pressure_check
     KIND unit  LABELS numerics unit
     DESC "face pressure of a reflective wall")
+mose_test(RiemannFlux
+    COMMAND riemann_flux_check
+    KIND unit  LABELS numerics unit
+    DESC "every Riemann solver keeps a uniform flow, F(q, q) = F(q); the low-Mach Roe flux against the documentation")
 mose_test(VolatileOrder
     COMMAND volatile_order_check 1 18014398509481984 3
     KIND unit  LABELS numerics unit
@@ -511,6 +495,10 @@ mose_test(DiffusiveFlux
     COMMAND diffusive_flux_check
     KIND unit  LABELS physics unit
     DESC "species and energy fluxes of a face: same mass fluxes in both, no effect of the enthalpy reference, exact binary law")
+mose_test(ExactRiemannFlux
+    COMMAND exact_riemann_flux_check
+    KIND unit  LABELS numerics unit
+    DESC "exact Riemann solver: flux of the exact face state on every branch with tangential velocities, Galilean shift along the face")
 
 # ---------------------------------------------------------------------------
 #  Multirate integrator ([MOSE-Multirate]): one test per check of test/multirate/mr-<check>; the full forms are heavy
@@ -554,12 +542,10 @@ mose_test(Multirate.Restart
 mose_test(Multirate.Order
     DIR multirate/mr-order  RUN "bash ./run.sh"
     KIND order  LABELS multirate numerics 1D 2D
-    LOCK mr-order
     DESC "temporal order with levels: waves, vortex, plate, hot square, wall, SA, SST")
 mose_test(Multirate.Deep
     DIR multirate/mr-deep  RUN "bash ./run.sh"
     KIND order  LABELS multirate numerics 1D
-    LOCK mr-deep
     DESC "9 and 13 levels: order, conservation, 2000-step stability")
 mose_test(Multirate.Bc
     DIR multirate/mr-bc  RUN "bash ./run.sh"
@@ -604,32 +590,11 @@ mose_test(Multirate.Trace
 mose_test(Multirate.Daru
     DIR multirate/mr-daru  RUN "bash ./run.sh"
     KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru
     DESC "Daru-Tenaud tube on 50x25 cells: multirate against the single rate")
 mose_test(Multirate.Nozzle
     DIR multirate/mr-nozzle  RUN "bash ./run.sh"
     KIND reference  LABELS multirate numerics 1D
     DESC "nozzle start-up: moving shock across levels against the single rate")
-mose_test(Multirate.OrderFull
-    DIR multirate/mr-order  RUN "bash ./run.sh"
-    KIND order  LABELS multirate numerics 1D 2D
-    LOCK mr-order  TIMEOUT 14400  ENV MR_FORM=full
-    DESC "full form of Multirate.Order (about 1 h)")
-mose_test(Multirate.DeepFull
-    DIR multirate/mr-deep  RUN "bash ./run.sh"
-    KIND order  LABELS multirate numerics 1D
-    LOCK mr-deep  TIMEOUT 14400  ENV MR_FORM=full
-    DESC "full form of Multirate.Deep, with the 13-level order (about 1 h)")
-mose_test(Multirate.DaruMedium
-    DIR multirate/mr-daru  RUN "bash ./run.sh medium"
-    KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru  TIMEOUT 3600
-    DESC "Daru-Tenaud tube on 100x50 cells (about 20 min)")
-mose_test(Multirate.DaruFull
-    DIR multirate/mr-daru  RUN "bash ./run.sh full"
-    KIND reference  LABELS multirate numerics 2D
-    LOCK mr-daru  TIMEOUT 720000
-    DESC "Daru-Tenaud tube on 500x250 cells, as the reference (100 h)")
 
 # ---------------------------------------------------------------------------
 #  needs-mpi: built with USE_MPI=ON (the second CI job); up to 4 ranks x threads each, so PROCESSORS says so

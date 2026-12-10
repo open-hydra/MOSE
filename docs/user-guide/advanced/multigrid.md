@@ -28,7 +28,7 @@ level1-iter = 100000
 
 ### `level<n>-iter`
 
-`level1-iter`, `level2-iter`, … give the iterations of each level. They are read again with `input.ini` during the run: lowering one below the iterations already done ends that level at the iteration after that reading.
+`level1-iter`, `level2-iter`, … give the iterations of each level. They are read again with `input.ini` during the run: lowering one below the iterations already done ends that level at the iteration after that reading. With `levels` above 1 they replace `iter-threshold`, which is not read: `level1-iter` is the limit of the finest grid.
 
 The line written on the screen names the grid level (`MOSE Grid Level n | Iter = ...`) only when the run solves a coarser level of the grid sequence. A run on the finest level only, whose coarser levels serve the multigrid cycle, writes the line of a single grid (`MOSE | Iter = ...`).
 

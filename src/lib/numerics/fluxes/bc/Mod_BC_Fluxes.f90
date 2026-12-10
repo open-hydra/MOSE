@@ -64,6 +64,12 @@ contains
     ! write distinct target cells (the periodic BC also writes the partner cell on the
     ! opposite face, one per record), so one worksharing loop over them is race-free; its
     ! implicit barrier keeps the face contributions of a corner cell summed in the order 1..6.
+    ! ifx 2023.1 with -check bounds and OpenMP checks the record sections passed to assumed-shape dummies below
+    ! (ci(1:nrans), ci_in(1:nrans)) once at the entry of each worksharing loop, with the i and mman of this routine in
+    ! place of the private ones of the loop, and stops when these hold no index of bc or man. Hence the valid indices
+    ! here: the loop never reads them, and an empty bc or man skips that check.
+    i = 1
+    mman = 1
     blocks: do b = 1, domain % nb
       if (.not. is_local_block(b)) cycle blocks
       faces: do f = 1, 6

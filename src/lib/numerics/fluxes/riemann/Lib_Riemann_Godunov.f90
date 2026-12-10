@@ -151,7 +151,9 @@ contains
     F_u = F_r*uf + pf*nx
     F_v = F_r*vf + pf*ny
     F_w = F_r*wf + pf*nz
-    F_E = F_r*H0(pf,df,sqrt(vel*vel))
+    ! total enthalpy of the face state with its whole velocity: the tangential part, taken upwind of the contact, carries
+    ! kinetic energy across the face too
+    F_E = F_r*H0(pf,df,sqrt(uf*uf+vf*vf+wf*wf))
 
   end subroutine riemann_exact
 

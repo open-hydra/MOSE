@@ -57,7 +57,7 @@ centred at $(0.5, 0.5)$. All four boundaries are **periodic**, so the only error
 sources are the spatial flux and the time integration — there is no boundary
 contamination.
 
-Three Riemann solvers are compared, all first order in space with the low-Mach cutoff $M_{co} = 0.005$ ([theory](../theory/numerics/riemann/low-mach-cutoff.md)): **HLLC**, the control without low-Mach treatment, and the low-Mach-corrected **LMRoe** and **AUSM+M**.
+Three Riemann solvers are compared, all with MUSCL reconstruction (minmod limiter), RK3 time-accurate at CFL 0.3 up to $t = 1$, and the low-Mach cutoff $M_{co} = 0.005$ ([theory](../theory/numerics/riemann/low-mach-cutoff.md)): **HLLC**, the control without low-Mach treatment, and the low-Mach-corrected **LMRoe** and **AUSM+M**. The deck, how to run it and the script that writes the figures and the metrics below are in the case's [README](https://github.com/open-hydra/MOSE/blob/main/test/2D/euler/gresho-vortex/README.md).
 
 ## Results and verification
 
@@ -71,13 +71,14 @@ reproduces the same ring pattern at every Mach number.
   --8<-- "docs/vv/images/gresho_mach_matrix.svg"
 </figure>
 
-- **HLLC (baseline)** preserves the vortex acceptably at $M_{\rm ref}=0.1$ and
-  $0.01$ but **collapses at $M_{\rm ref}=0.001$**: the $\mathcal O(1/M)$ acoustic
-  dissipation drains the rotation, halving the peak velocity. This is exactly the
-  low-Mach failure the all-speed schemes are designed to remove.
-- **LMRoe** and **AUSM+M** keep the vortex intact across the **entire** Mach
-  range — the ring is essentially Mach-independent, confirming the correct
-  low-Mach scaling of their dissipation.
+- **HLLC (baseline)** keeps the ring at $M_{\rm ref}=0.1$ but spins the vortex
+  down more and more as the Mach number falls: **41 %** of the peak velocity is
+  lost at $M_{\rm ref}=0.01$ and **52 %** at $0.001$. The $\mathcal O(1/M)$
+  acoustic dissipation drains the rotation; this is exactly the low-Mach failure
+  the all-speed schemes are designed to remove.
+- **LMRoe** and **AUSM+M** keep the vortex across the **entire** Mach range —
+  the ring is nearly Mach-independent (peak decay 8–9 % at $0.1$ and $0.01$,
+  12–14 % at $0.001$), confirming the low-Mach scaling of their dissipation.
 
 ### Azimuthal velocity profiles
 
@@ -88,9 +89,10 @@ the exact triangular profile:
   --8<-- "docs/vv/images/gresho_profiles_by_mach.svg"
 </figure>
 
-At $M_{\rm ref}=0.001$ the HLLC profile is strongly clipped (peak well below
-$1$), while LMRoe and AUSM+M track the exact peak closely. At higher Mach all
-three are reasonable, the low-Mach schemes always being less dissipative.
+At $M_{\rm ref}=0.01$ and $0.001$ the HLLC profile is strongly clipped (peak
+well below $1$), while LMRoe and AUSM+M track the exact profile closely. At
+$M_{\rm ref}=0.1$ all three are reasonable, the low-Mach schemes always being
+less dissipative.
 
 ### Quantitative error metrics
 
@@ -101,25 +103,26 @@ $u_\phi(r<0.4)$.
 | Solver | $M_{\rm ref}$ | Peak $u_\phi$ decay | KE lost | $L_2(u_\phi)$ |
 |---|---|---|---|---|
 | HLLC (baseline) | 0.1   | 14.6 % | 9.4 % | 4.90e-2 |
-| HLLC (baseline) | 0.01  | 12.7 % | 5.2 % | 3.41e-2 |
-| HLLC (baseline) | 0.001 | **52.3 %** | **54.0 %** | **3.21e-1** |
-| LMRoe | 0.1   | 8.3 % | 1.9 % | 1.75e-2 |
-| LMRoe | 0.01  | 5.2 % | 0.4 % | 9.52e-3 |
-| LMRoe | 0.001 | 11.2 % | 5.6 % | 3.83e-2 |
-| AUSM+M | 0.1   | 9.0 % | 2.4 % | 2.13e-2 |
-| AUSM+M | 0.01  | 5.5 % | 0.3 % | 1.01e-2 |
-| AUSM+M | 0.001 | 5.4 % | 0.9 % | 2.83e-2 |
+| HLLC (baseline) | 0.01  | **40.7 %** | **44.5 %** | **2.00e-1** |
+| HLLC (baseline) | 0.001 | **52.3 %** | **51.1 %** | **3.11e-1** |
+| LMRoe | 0.1   | 8.3 % | 1.5 % | 1.68e-2 |
+| LMRoe | 0.01  | 8.5 % | 2.0 % | 1.80e-2 |
+| LMRoe | 0.001 | 12.1 % | 5.6 % | 3.60e-2 |
+| AUSM+M | 0.1   | 8.1 % | 1.3 % | 1.69e-2 |
+| AUSM+M | 0.01  | 8.5 % | 2.1 % | 1.86e-2 |
+| AUSM+M | 0.001 | 13.9 % | 7.7 % | 4.41e-2 |
 
-The contrast at $M_{\rm ref}=10^{-3}$ is decisive: HLLC loses **54 %** of the
-kinetic energy, whereas LMRoe and AUSM+M lose only **5.6 %** and **0.9 %**. Both
+The contrast below $M_{\rm ref}=0.1$ is decisive: HLLC loses **45 %** of the
+kinetic energy at $M_{\rm ref}=10^{-2}$ and **51 %** at $10^{-3}$, whereas LMRoe
+and AUSM+M lose **2.0 %** and **2.1 %** at $10^{-2}$, **5.6 %** and **7.7 %** at
+$10^{-3}$. Both
 low-Mach schemes also keep density variations below $\sim 0.1\%$ and reproduce
 the expected $\mathrm{d}p/p_0 \sim M^2$ pressure scaling, confirming a clean
 incompressible-limit behaviour.
 
 ### Effect of the cutoff Mach number
 
-The cutoff Mach has a **two-sided** optimum, illustrated by sweeping $M_{co}$ for
-LMRoe at the hardest case $M_{\rm ref}=10^{-3}$:
+The cutoff Mach is swept for LMRoe at the hardest case $M_{\rm ref}=10^{-3}$:
 
 <figure>
   --8<-- "docs/vv/images/gresho_lmroe_sweep.svg"
@@ -127,32 +130,34 @@ LMRoe at the hardest case $M_{\rm ref}=10^{-3}$:
 
 | $M_{co}$ | Peak $u_\phi$ decay | KE change | $L_2(u_\phi)$ | Behaviour |
 |---|---|---|---|---|
-| 0.500 | 54.2 % | −55.2 % | 3.23e-1 | **Too high** — over-dissipation; vortex spun down |
-| 0.005 | 11.2 % | −5.6 % | 3.83e-2 | **Optimal** — vortex preserved |
-| 0.001 | −17.1 % | **+109 %** | 4.73e-1 | **Too low** — odd–even instability; energy pumped in |
+| 0.500 | 54.1 % | −52.5 % | 3.13e-1 | **Too high** — over-dissipation; vortex spun down |
+| 0.005 | 12.1 % | −5.6 % | 3.60e-2 | Vortex preserved |
+| 0.001 | 9.2 % | −3.0 % | 2.07e-2 | Vortex preserved, least dissipation |
 
 - **Too high** ($M_{co}=0.5$): the floor reinstates a large acoustic
-  dissipation $\sim M_{co}/M_{\rm local}$, draining the vortex almost as badly as
-  plain HLLC. In the limit $M_{co}\to 1$ the low-Mach correction switches off and
-  the baseline scheme is recovered — stable but inaccurate.
-- **Too low** ($M_{co}=0.001$): the acoustic coupling is too weak to suppress
-  the checkerboard/odd–even mode. Kinetic energy *grows* by 109 % (peak velocity
-  exceeds the exact value) and the radial velocity is dominated by grid-scale
-  noise — the signature of the spurious mode pumping energy into the solution.
-- **Optimal** ($M_{co}=0.005 \approx 5\,M_{\rm peak}$): sits in the window,
-  above the stability threshold and only mildly over-dissipative.
+  dissipation $\sim M_{co}/M_{\rm local}$, draining the vortex as badly as
+  plain HLLC (54 % against 52 % peak decay). In the limit $M_{co}\to 1$ the
+  low-Mach correction switches off and the baseline scheme is recovered — stable
+  but inaccurate.
+- **Lower** ($M_{co}=0.005 \approx 5\,M_{\rm peak}$ and $M_{co}=0.001 =
+  M_{\rm peak}$): the dissipation falls with the floor. At $M_{co}=0.001$ the
+  vortex keeps 97 % of its kinetic energy (94 % at $0.005$), the spurious radial
+  velocity is three times smaller, and the run stays stable up to $t = 1$: the
+  odd–even (checkerboard) mode that a floor far below the flow's Mach lets in
+  ([theory](../theory/numerics/riemann/low-mach-cutoff.md)) stays negligible up to
+  $t = 1$ down to $M_{co} = M_{\rm peak}$ in this case.
 
-The asymmetry is the practical take-away: *too high* is stable but inaccurate,
-*too low* is outright unstable. Set $M_{co}$ to a few times the flow's peak Mach,
-and err slightly high when uncertain.
+The practical take-away: *too high* is stable but inaccurate, and here the floor
+can go down to the flow's peak Mach without harm. Set $M_{co}$ to one to a few
+times the flow's peak Mach.
 
 ## Conclusions
 
 - Plain HLLC exhibits the textbook $\mathcal O(1/M)$ low-Mach failure, losing
-  half the vortex kinetic energy at $M=10^{-3}$.
+  45 % of the vortex kinetic energy at $M=10^{-2}$ and half of it at $M=10^{-3}$.
 - **LMRoe and AUSM+M preserve the vortex across the full $M = 0.1\!-\!0.001$
-  range** once the shared cutoff $M_{co}$ is set appropriately, validating their
-  all-speed dissipation scaling.
-- The $M_{co}$ sweep confirms the predicted stability/accuracy window: a single,
-  Mach-scaled cutoff (here $M_{co}=0.005$) makes all low-Mach solvers behave
-  consistently.
+  range** with the shared cutoff $M_{co}=0.005$ (at most 14 % peak decay and 8 %
+  of the kinetic energy lost), validating their all-speed dissipation scaling.
+- The $M_{co}$ sweep shows the high side of the window: $M_{co}=0.5$ brings back
+  HLLC's dissipation, while lowering the floor to the flow's peak Mach reduces the
+  dissipation further and stays stable in this case.

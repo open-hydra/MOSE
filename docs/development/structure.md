@@ -73,8 +73,6 @@ checks the newest release that satisfies the range out in `lib/` and records it 
 [Installation](../getting-started/installation.md#orion-oslo-and-flint) and [Versioning](versioning.md)).
 
 Optional compile-time dependencies are enabled via CMake flags; see [Key CMake options](#key-cmake-options) in the Build System section.
-`ExactPack` (Python) is used only for V&V post-processing and is never linked at compile time.
-It is a pip dependency of the test suite, not a submodule; see [Testing](testing.md).
 
 ---
 

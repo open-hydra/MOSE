@@ -235,6 +235,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -825,7 +828,7 @@ EOI
 rm -f OUTPUT/q2d-mesh-valid.tec
 run_q2d_mesh q2d-mesh-valid valid valid
 # a restart from that solution: the check reads its nodes again
-sed -i 's/^newrun = true$/newrun = false/' input.ini
+sed_i 's/^newrun = true$/newrun = false/' input.ini
 "$LOCAL" > OUTPUT/q2d-mesh-restart.log 2>&1
 rc=$?
 if [[ $rc -eq 0 ]] && grep -a -q 'MOSE | Iter' OUTPUT/q2d-mesh-restart.log; then
@@ -887,7 +890,7 @@ run_restart() {
     return
   fi
   sed "$edit" OUTPUT/field.tec > "OUTPUT/$tag-restart.tec" && cp "OUTPUT/$tag-restart.tec" OUTPUT/field.tec
-  sed -i 's/^newrun = true$/newrun = false/' input.ini
+  sed_i 's/^newrun = true$/newrun = false/' input.ini
   "$LOCAL" > "OUTPUT/$tag.log" 2>&1
   local rc=$?
   grep -a -q -F -- "$message" "OUTPUT/$tag.log" && found=found
@@ -976,7 +979,7 @@ chem_fail() {
 chemistry = finite-rate" "
 [MOSE-Chemistry]
 ode-relative-tol-species = 1e-30"
-  sed -i 's/^iter-threshold = 50$/iter-threshold = 3/' input.ini
+  sed_i 's/^iter-threshold = 50$/iter-threshold = 3/' input.ini
   rm -f OUTPUT/field.tec
   OMP_NUM_THREADS=$nt "$LOCAL" > "OUTPUT/chem-integrator-$nt.log" 2>&1
   echo $? > "OUTPUT/chem-integrator-$nt.rc"
@@ -1029,7 +1032,7 @@ levels = 2
 level2-iter = 2
 level1-iter = 2"
 awk '{ if ($5 == 2) $2 = 50; if ($5 >= 3 && $2 > 50) next; print }' INPUT/bc.txt > INPUT/bc2.txt
-sed -i -e 's/^cfl = 0.9$/cfl = 0.5/' -e 's/^time-accurate = true$/time-accurate = false/' input.ini
+sed_i -e 's/^cfl = 0.9$/cfl = 0.5/' -e 's/^time-accurate = true$/time-accurate = false/' input.ini
 rm -f OUTPUT/field.tec OUTPUT/field-level2.tec
 "$LOCAL" > OUTPUT/chem-integrator-mg.log 2>&1
 rc=$?
@@ -1059,7 +1062,7 @@ chemistry = finite-rate" "
 [MOSE-Chemistry]
 ode-max-steps = 10"
   python3 -B make_case.py ignition INPUT/phase.txt || exit 1
-  sed -i 's/^iter-threshold = 50$/iter-threshold = 3/' input.ini
+  sed_i 's/^iter-threshold = 50$/iter-threshold = 3/' input.ini
   rm -f OUTPUT/field.tec
   OMP_NUM_THREADS=$nt "$LOCAL" > "OUTPUT/chem-steps-$nt.log" 2>&1
   echo $? > "OUTPUT/chem-steps-$nt.rc"

@@ -4,11 +4,12 @@ import matplotlib as mpl
 from numpy import linspace
 import numpy as np
 from pathlib import Path
-from exactpack.solvers.riemann.ep_riemann import IGEOS_Solver
 import sys
 import os
 import warnings
 warnings.filterwarnings("ignore")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common" / "python"))
+from exact_solutions import riemann
 
 # Configure matplotlib for transparent SVG with theme-aware styling
 mpl.rcParams.update({
@@ -42,13 +43,11 @@ args = parser.parse_args()
 output_dir = "OUTPUT"
 folder_name = os.path.basename(os.getcwd())
 
-# Evaluate exact solution via ExactPack
+# Evaluate exact solution (test/common/python/exact_solutions.py)
 xmin, xd0, xmax, t = 0.0, 0.5, 1.0, 0.15
 rl, ul, pl, gl = 1.0,-2.0, 0.4, 1.4
 rr, ur, pr, gr = 1.0, 2.0, 0.4, 1.4
-solver_ig = IGEOS_Solver(xmin=xmin, xd0=xd0, xmax=xmax, t=t,
-                            rl=rl, ul=ul, pl=pl, gl=gl,
-                            rr=rr, ur=ur, pr=pr, gr=gr)
+solver_ig = lambda x, t: riemann(x, t, xd0, (rl, ul, pl), (rr, ur, pr), gl)
 t = 0.15
 nx = 100
 xe = linspace(0.5*1.0/nx, 1.0-0.5*1.0/nx, nx)

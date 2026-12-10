@@ -13,8 +13,8 @@ error. Theory (Rieper 2011) predicts:
   - plain HLLC keeps that term (we proved HLLC == Roe at leading order),
     so it should over-diffuse: lower peak velocity, smeared u_phi(r), KE decay.
 
-Usage:  python analyze_gresho.py
-Outputs: printed metrics + gresho_mach_matrix.png + gresho_profiles_by_mach.png
+Usage:  python3 verify.py   (in this directory; the runs as OUTPUT/field_<solver>_<n>.tec, see README.md)
+Outputs: printed metrics + gresho_mach_matrix.svg + gresho_profiles_by_mach.svg + gresho_lmroe_sweep.svg
 """
 
 import os
