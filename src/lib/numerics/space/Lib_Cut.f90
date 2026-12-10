@@ -16,10 +16,17 @@
 !> symmetry face (300) and in a direction of one cell without boundary (0), the mirror image of the boundary cell's
 !> position through the plane of the face; on the k faces of a wedge one cell thick (200), the cell turned by the wedge
 !> angle. Other ghost cells (walls, inflow and outflow, 102, 105, 106) are not in it, nor a point at the position of the
-!> cell. The cells of an owner that hold pieces take theirs, for the viscous flux of the pieces, from least squares over
+!> cell. The cells of an owner that hold pieces take theirs, for the sources of Spalart-Allmaras, from least squares over
 !> the cells of the owner around them and the same face ghosts (on a wedge one cell thick the turned cells give the third
 !> direction); never a ghost cell behind a 105 face, which holds a convex blend of the cut block, not exact for a linear
 !> field.
+!>
+!> Viscous fits (Setup_Cut_Quadratic in MOSE_Mod_Cut, Cut_Quadratic_Fit). The viscous fluxes of the band faces and of the
+!> pieces take each side's gradient at the centroid of the face or piece from a weighted quadratic least-squares fit of
+!> the viscous variables of its cell: the least-squares cells, the cells beside an open band face that are none, the
+!> owner's cells that hold pieces, over the same kinds of points (one or two index rings, the same face ghosts, never one
+!> behind a 105 face): second order in the flux. The linear gradients above stay those of the sources of
+!> Spalart-Allmaras and of the symmetry faces.
 !>
 !> States. The convective flux of a face or piece takes the state of each side at its centroid, reconstructed with a
 !> limited gradient: on the cut block the least-squares gradient limited by Barth and Jespersen (Cut_Limit_Gradient), on the
@@ -39,6 +46,7 @@ module MOSE_Lib_Cut
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
   public :: Cut_Holder, Cut_Group_Volume
   public :: Ghost_Centroid24, Cut_Stencil_Bounds
+  public :: Cut_Quadratic_Fit, Cut_Quadratic_Eval, Cut_Boundary_Records
 
   ! The corners of the six faces of a cell, each in a cyclic order that turns the same way about the outward normal, as
   ! node numbers of Compute_Metric_Tensor, 1 + 4 a + 2 b + c at the corner (a, b, c) along (i, j, k): i-, i+, j-, j+, k-, k+
@@ -175,7 +183,7 @@ contains
     type(MOSE_domain_type), intent(inout)      :: domain
     character(len=:), allocatable, intent(out) :: msg
     ! Local
-    integer :: b, i, j, k, n, ne, g, p, c, h(4), dm(3), r
+    integer :: b, i, j, k, n, ne, g, p, c, h(4), dm(3)
     logical, allocatable :: special(:,:,:), inband(:,:,:)
     integer, allocatable :: np_of(:)
     type(MOSE_cut_map_type), allocatable :: rec_at(:,:)   ! (block, face): the boundary record of each cell of the face
@@ -183,19 +191,7 @@ contains
     msg = ''
 
     ! the boundary records, for the face ghosts of the stencils of the cut blocks
-    allocate ( rec_at(domain % nb, 6) )
-    if ( allocated(domain % bc) ) then
-      do r = 1, domain % nbound
-        associate ( rb => domain % bc(r) % b, rf => domain % bc(r) % f )
-          if ( rf < 1 .or. rf > 6 ) cycle
-          if ( .not. allocated(rec_at(rb, rf) % at) ) then
-            dm = domain % blk(rb) % dim
-            allocate ( rec_at(rb, rf) % at(dm(1), dm(2), dm(3)), source = 0 )
-          end if
-          rec_at(rb, rf) % at(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k) = r
-        end associate
-      end do
-    end if
+    call Cut_Boundary_Records ( domain, rec_at )
 
     ! ---- the cut blocks: cells within one cell of a cut cell, a retired cell or a group, not retired
     do b = 1, domain % nb
@@ -334,7 +330,7 @@ contains
               if ( nout > 1 ) cycle
               if ( nout == 1 ) then
                 ! a face ghost
-                call Face_Ghost ( bb, q, xg, ok )
+                call Cut_Face_Ghost ( domain, rec_at, bb, q, xg, ok )
                 if ( .not. ok ) cycle
               else
                 ! not a member of the cell itself
@@ -400,86 +396,6 @@ contains
         e % w(:,nn) = matmul ( Ai, w * dx )
       end do
     end subroutine Stencil
-
-    !> Position xg of the face ghost q of block bb (one index outside the block), by the record of its face (see the head
-    !> of the module); ok false where it is not in a stencil
-    subroutine Face_Ghost ( bb, q, xg, ok )
-      use MOSE_Lib_Metrics, only: delthe
-      integer, intent(in)   :: bb, q(3)
-      real(R8), intent(out) :: xg(3)
-      logical, intent(out)  :: ok
-      integer  :: d, f, qc(3), fi(3), rr, src(3), fs, ds, fis(3), dmb(3)
-      real(R8) :: x1(3), xf(3), nrm(3), xs(3), xfs(3), cand(3,2), ang, sgn
-      integer  :: s
-
-      ok = .false.
-      xg = 0.0_R8
-      dmb = domain % blk(bb) % dim
-      d = maxloc ( merge ( 1, 0, q < 1 .or. q > dmb ), 1 )
-      qc = q
-      fi = q
-      if ( q(d) < 1 ) then
-        qc(d) = 1
-        f = 2 * d - 1
-        fi(d) = 0
-      else
-        qc(d) = dmb(d)
-        f = 2 * d
-        fi(d) = dmb(d)
-      end if
-      if ( .not. allocated(rec_at(bb, f) % at) ) return
-      rr = rec_at(bb, f) % at(qc(1), qc(2), qc(3))
-      if ( rr == 0 ) return
-      x1 = Cut_Cell_Position ( domain, bb, qc(1), qc(2), qc(3) )
-      xf = Face_Centre ( bb, d, fi )
-      nrm = domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % N
-      select case ( domain % bc(rr) % type )
-      case ( 0, 300 )
-        if ( domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % A <= 0.0_R8 ) return
-        xg = x1 - 2.0_R8 * dot_product ( x1 - xf, nrm ) * nrm
-        ok = .true.
-      case ( 101, 201 )
-        src = [domain % bc(rr) % is, domain % bc(rr) % js, domain % bc(rr) % ks]
-        fs = domain % bc(rr) % fs
-        ds = ( fs + 1 ) / 2
-        fis = src
-        if ( mod(fs, 2) == 1 ) fis(ds) = src(ds) - 1
-        xs = Cut_Cell_Position ( domain, domain % bc(rr) % bs, src(1), src(2), src(3) )
-        xfs = Face_Centre ( domain % bc(rr) % bs, ds, fis )
-        xg = xf + ( xs - xfs )
-        ok = .true.
-      case ( 200 )
-        ! a wedge one cell thick: the cell turned about the x axis by the wedge angle, to the side of the face
-        if ( d /= 3 .or. dmb(3) /= 1 ) return
-        sgn = merge ( -1.0_R8, 1.0_R8, f == 5 )
-        do s = 1, 2
-          ang = merge ( delthe, -delthe, s == 1 )
-          cand(:,s) = [ x1(1), x1(2) * cos(ang) - x1(3) * sin(ang), x1(2) * sin(ang) + x1(3) * cos(ang) ]
-        end do
-        if ( sgn * dot_product ( cand(:,1) - xf, nrm ) > 0.0_R8 ) then
-          xg = cand(:,1)
-        else
-          xg = cand(:,2)
-        end if
-        ok = .true.
-      end select
-    end subroutine Face_Ghost
-
-    !> The mean of the four nodes of the face of direction d at face index fi of block bb
-    function Face_Centre ( bb, d, fi ) result ( xf )
-      integer, intent(in) :: bb, d, fi(3)
-      real(R8) :: xf(3)
-      integer  :: t1(3), t2(3)
-      t1 = 0
-      t1(mod(d, 3) + 1) = 1
-      t2 = 0
-      t2(mod(d + 1, 3) + 1) = 1
-      associate ( nd => domain % blk(bb) % node )
-        xf = 0.25_R8 * ( nd(fi(1), fi(2), fi(3)) % c + nd(fi(1)-t1(1), fi(2)-t1(2), fi(3)-t1(3)) % c &
-                       + nd(fi(1)-t2(1), fi(2)-t2(2), fi(3)-t2(3)) % c &
-                       + nd(fi(1)-t1(1)-t2(1), fi(2)-t1(2)-t2(2), fi(3)-t1(3)-t2(3)) % c )
-      end associate
-    end function Face_Centre
 
     !> The points of a cell of the cut block where the fluxes take its state: the centroids of the open faces of its
     !> members (area not zero) and of their pieces
@@ -632,6 +548,120 @@ contains
   end subroutine Setup_Cut_Band
 
 
+  !> The boundary record of each cell of each face of each block: rec_at(block, face) % at(i, j, k), 0 where none
+  subroutine Cut_Boundary_Records ( domain, rec_at )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)                :: domain
+    type(MOSE_cut_map_type), allocatable, intent(out) :: rec_at(:,:)
+    ! Local
+    integer :: r, dm(3)
+
+    allocate ( rec_at(domain % nb, 6) )
+    if ( allocated(domain % bc) ) then
+      do r = 1, domain % nbound
+        associate ( rb => domain % bc(r) % b, rf => domain % bc(r) % f )
+          if ( rf < 1 .or. rf > 6 ) cycle
+          if ( .not. allocated(rec_at(rb, rf) % at) ) then
+            dm = domain % blk(rb) % dim
+            allocate ( rec_at(rb, rf) % at(dm(1), dm(2), dm(3)), source = 0 )
+          end if
+          rec_at(rb, rf) % at(domain % bc(r) % i, domain % bc(r) % j, domain % bc(r) % k) = r
+        end associate
+      end do
+    end if
+
+  end subroutine Cut_Boundary_Records
+
+
+  !> Position xg of the face ghost q of block bb (one index outside the block), by the record of its face (see the head
+  !> of the module); ok false where it is not in a stencil
+  subroutine Cut_Face_Ghost ( domain, rec_at, bb, q, xg, ok )
+    use MOSE_Advanced_Types_m
+    use MOSE_Lib_Metrics, only: delthe
+    implicit none
+    type(MOSE_domain_type), intent(in)  :: domain
+    type(MOSE_cut_map_type), intent(in) :: rec_at(:,:)
+    integer, intent(in)   :: bb, q(3)
+    real(R8), intent(out) :: xg(3)
+    logical, intent(out)  :: ok
+    integer  :: d, f, qc(3), fi(3), rr, src(3), fs, ds, fis(3), dmb(3)
+    real(R8) :: x1(3), xf(3), nrm(3), xs(3), xfs(3), cand(3,2), ang, sgn
+    integer  :: s
+
+    ok = .false.
+    xg = 0.0_R8
+    dmb = domain % blk(bb) % dim
+    d = maxloc ( merge ( 1, 0, q < 1 .or. q > dmb ), 1 )
+    qc = q
+    fi = q
+    if ( q(d) < 1 ) then
+      qc(d) = 1
+      f = 2 * d - 1
+      fi(d) = 0
+    else
+      qc(d) = dmb(d)
+      f = 2 * d
+      fi(d) = dmb(d)
+    end if
+    if ( .not. allocated(rec_at(bb, f) % at) ) return
+    rr = rec_at(bb, f) % at(qc(1), qc(2), qc(3))
+    if ( rr == 0 ) return
+    x1 = Cut_Cell_Position ( domain, bb, qc(1), qc(2), qc(3) )
+    xf = Cut_Face_Centre ( domain, bb, d, fi )
+    nrm = domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % N
+    select case ( domain % bc(rr) % type )
+    case ( 0, 300 )
+      if ( domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % A <= 0.0_R8 ) return
+      xg = x1 - 2.0_R8 * dot_product ( x1 - xf, nrm ) * nrm
+      ok = .true.
+    case ( 101, 201 )
+      src = [domain % bc(rr) % is, domain % bc(rr) % js, domain % bc(rr) % ks]
+      fs = domain % bc(rr) % fs
+      ds = ( fs + 1 ) / 2
+      fis = src
+      if ( mod(fs, 2) == 1 ) fis(ds) = src(ds) - 1
+      xs = Cut_Cell_Position ( domain, domain % bc(rr) % bs, src(1), src(2), src(3) )
+      xfs = Cut_Face_Centre ( domain, domain % bc(rr) % bs, ds, fis )
+      xg = xf + ( xs - xfs )
+      ok = .true.
+    case ( 200 )
+      ! a wedge one cell thick: the cell turned about the x axis by the wedge angle, to the side of the face
+      if ( d /= 3 .or. dmb(3) /= 1 ) return
+      sgn = merge ( -1.0_R8, 1.0_R8, f == 5 )
+      do s = 1, 2
+        ang = merge ( delthe, -delthe, s == 1 )
+        cand(:,s) = [ x1(1), x1(2) * cos(ang) - x1(3) * sin(ang), x1(2) * sin(ang) + x1(3) * cos(ang) ]
+      end do
+      if ( sgn * dot_product ( cand(:,1) - xf, nrm ) > 0.0_R8 ) then
+        xg = cand(:,1)
+      else
+        xg = cand(:,2)
+      end if
+      ok = .true.
+    end select
+  end subroutine Cut_Face_Ghost
+
+  !> The mean of the four nodes of the face of direction d at face index fi of block bb
+  function Cut_Face_Centre ( domain, bb, d, fi ) result ( xf )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    integer, intent(in) :: bb, d, fi(3)
+    real(R8) :: xf(3)
+    integer  :: t1(3), t2(3)
+    t1 = 0
+    t1(mod(d, 3) + 1) = 1
+    t2 = 0
+    t2(mod(d + 1, 3) + 1) = 1
+    associate ( nd => domain % blk(bb) % node )
+      xf = 0.25_R8 * ( nd(fi(1), fi(2), fi(3)) % c + nd(fi(1)-t1(1), fi(2)-t1(2), fi(3)-t1(3)) % c &
+                     + nd(fi(1)-t2(1), fi(2)-t2(2), fi(3)-t2(3)) % c &
+                     + nd(fi(1)-t1(1)-t2(1), fi(2)-t1(2)-t2(2), fi(3)-t1(3)-t2(3)) % c )
+    end associate
+  end function Cut_Face_Centre
+
+
   !> Area vector (along increasing index) and centroid of the face of direction d at face index fi of block b of a
   !> cut-overlap mesh: those of its open part where the cut file lists the face (S = 0: a closed face), otherwise those of
   !> the whole face, A N and the mean of its four nodes
@@ -687,6 +717,333 @@ contains
     end do
 
   end subroutine Cut_LS_Gradient
+
+
+  !> The quadratic least-squares fit of the cell e of block b for the viscous fluxes of the cut (viscous runs):
+  !> q(x) = q_c + g . (x - x_c) + (x - x_c)^T H (x - x_c) / 2 over the cells within index distance ring of a member of e
+  !> and the face ghosts that the linear least squares takes, within one index of a member (Cut_Face_Ghost: across a
+  !> connection, a symmetry face, a direction of one cell without boundary, the k faces of a wedge one cell thick; a
+  !> block one cell thick gets its third direction from them), retired cells, the members and a point at the cell's
+  !> position left out, a group by its holder at the group's position (Cut_Cell_Position). The coordinates are scaled by
+  !> the largest distance, each axis by its own largest offset where the stencil's extent along an axis is below a tenth
+  !> of the largest (the face ghosts of a block one cell thick and thin); weights 1 / |x - x_c|^2 in the scaled
+  !> coordinates. ring = rmin, or 2 when the least eigenvalue of the scaled normal matrix is not above tol times the
+  !> largest (the cells do not span the quadratic well) or when the cells do not span the directions of the block (a cut
+  !> layer between a wall and the owner, whose cells across the layer are retired). If two rings do not span it either
+  !> (e % qring = 0), the cell takes its linear least squares of Setup_Cut_Band (one ring, the face ghosts and the
+  !> retired cells, whose fills are exact for a linear field); a cell without one (beside an open band face) the linear
+  !> least squares over the same cells in the directions they span. In a block one cell thick, cells in its plane (no
+  !> face ghost across the thin direction) take the fit in the plane, no derivative across it. Sets e % nq, qnb, qw,
+  !> qring, and allocates qg (nprim, 3) and qh (nprim, 6); ratio: the eigenvalue ratio of the fit.
+  subroutine Cut_Quadratic_Fit ( domain, rec_at, b, e, rmin, tol, nprim, ratio )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)      :: domain
+    type(MOSE_cut_map_type), intent(in)     :: rec_at(:,:)
+    integer, intent(in)                     :: b, rmin, nprim
+    type(MOSE_cut_band_type), intent(inout) :: e
+    real(R8), intent(in)                    :: tol
+    real(R8), intent(out)                   :: ratio
+    ! Local
+    integer, parameter :: nmax = 250
+    integer  :: ring, mm, a1, a2, a3, q(3), gq, nn, cnt, keep, dm(3), nout, nd, nu, i, j, ij, nbd
+    integer  :: cells(3, nmax)
+    real(R8) :: pos(3, nmax), xi(3), xg(3), sc, sx(3), wn, d2max, Nm(9,9), V(9,9), lam(9), Ninv(9,9), cf(9)
+    real(R8) :: M3(3,3), mu(3), B3(3,3), Bk(3,3), eta(3), Hl(3,3), Hc(3,3)
+    logical  :: skip, ok
+
+    dm = domain % blk(b) % dim
+    nbd = count ( dm > 1 )   ! the directions of the block
+    ring = rmin
+    nd = 0
+    nu = 0
+    do
+      cnt = 0
+      do mm = 1, e % nm
+        do a3 = -ring, ring
+          do a2 = -ring, ring
+            do a1 = -ring, ring
+              q = e % m(:,mm) + [a1, a2, a3]
+              nout = count ( q < 1 .or. q > dm )
+              if ( nout > 1 ) cycle
+              if ( nout == 1 ) then
+                ! a face ghost of the first layer, within one index of the member (the reach of the linear least squares)
+                if ( any ( abs ( [a1, a2, a3] ) > 1 ) ) cycle
+                call Cut_Face_Ghost ( domain, rec_at, b, q, xg, ok )
+                if ( .not. ok ) cycle
+              else
+                skip = .false.
+                do nn = 1, e % nm
+                  if ( all ( q == e % m(:,nn) ) ) skip = .true.
+                end do
+                if ( skip ) cycle
+                if ( allocated ( domain % blk(b) % cut_class ) ) then
+                  if ( domain % blk(b) % cut_class(q(1), q(2), q(3)) == 2 ) cycle
+                end if
+                gq = 0
+                if ( allocated ( domain % blk(b) % cut_group ) ) gq = domain % blk(b) % cut_group(q(1), q(2), q(3))
+                if ( gq > 0 ) q = domain % cut % grp(gq) % holder(2:4)
+              end if
+              skip = .false.
+              do nn = 1, cnt
+                if ( all ( cells(:,nn) == q ) ) skip = .true.
+              end do
+              if ( skip ) cycle
+              cnt = cnt + 1
+              cells(:,cnt) = q
+              if ( nout == 1 ) then
+                pos(:,cnt) = xg
+              else
+                pos(:,cnt) = Cut_Cell_Position ( domain, b, q(1), q(2), q(3) )
+              end if
+            end do
+          end do
+        end do
+      end do
+      ! no point at the position of the cell (a ghost image that falls on it)
+      d2max = 0.0_R8
+      do nn = 1, cnt
+        d2max = max ( d2max, sum ( ( pos(:,nn) - e % xc )**2 ) )
+      end do
+      keep = 0
+      do nn = 1, cnt
+        if ( sum ( ( pos(:,nn) - e % xc )**2 ) <= 1.0e-18_R8 * d2max ) cycle
+        keep = keep + 1
+        cells(:,keep) = cells(:,nn)
+        pos(:,keep) = pos(:,nn)
+      end do
+      cnt = keep
+      sc = sqrt ( d2max )
+      ratio = 0.0_R8
+      ! the directions the cells span: the eigenvectors of the sum of the outer products of the unit offsets whose
+      ! eigenvalues are above 1e-6 of the largest; all three: the x, y, z axes
+      nd = 0
+      if ( cnt > 0 ) then
+        M3 = 0.0_R8
+        do nn = 1, cnt
+          xi = ( pos(:,nn) - e % xc ) / sc
+          M3 = M3 + Outer ( xi, xi ) / dot_product ( xi, xi )
+        end do
+        call Jacobi_Sym ( M3, mu, B3 )
+        nd = count ( mu > 1.0e-6_R8 * maxval ( mu ) )
+      end if
+      Bk = 0.0_R8
+      sx = sc
+      if ( nd == 3 ) then
+        do i = 1, 3
+          Bk(i,i) = 1.0_R8
+          sx(i) = maxval ( abs ( pos(i,1:cnt) - e % xc(i) ) )
+        end do
+        if ( minval ( sx ) >= 0.1_R8 * maxval ( sx ) ) sx = sc
+      else
+        do i = 1, nd
+          Bk(:,i) = B3(:, maxloc ( mu, 1 ))
+          mu(maxloc ( mu, 1 )) = - huge ( 1.0_R8 )
+        end do
+      end if
+      nu = nd + nd * ( nd + 1 ) / 2
+      if ( cnt < nu .or. nd == 0 .or. nd < nbd ) then
+        if ( ring >= 2 ) exit
+        ring = 2
+        cycle
+      end if
+      Nm = 0.0_R8
+      do nn = 1, cnt
+        xi = ( pos(:,nn) - e % xc ) / sx
+        wn = 1.0_R8 / dot_product ( xi, xi )
+        eta(1:nd) = matmul ( ( pos(:,nn) - e % xc ) / sx, Bk(:,1:nd) )
+        cf(1:nu) = Quadratic_Row ( eta(1:nd) )
+        Nm(1:nu,1:nu) = Nm(1:nu,1:nu) + wn * Outer_N ( cf(1:nu), cf(1:nu) )
+      end do
+      call Jacobi_Sym ( Nm(1:nu,1:nu), lam(1:nu), V(1:nu,1:nu) )
+      ratio = minval ( lam(1:nu) ) / maxval ( lam(1:nu) )
+      if ( ratio > tol .or. ring >= 2 ) exit
+      ring = 2
+    end do
+
+    e % qring = merge ( ring, 0, ratio > tol )
+    if ( allocated ( e % qnb ) ) deallocate ( e % qnb, e % qw )
+    if ( .not. allocated ( e % qg ) ) allocate ( e % qg(nprim, 3), e % qh(nprim, 6), source = 0.0_R8 )
+    if ( e % qring == 0 .and. allocated ( e % w ) ) then
+      ! the cell's linear least squares (Setup_Cut_Band)
+      e % nq = size ( e % nb, 2 )
+      allocate ( e % qnb(3, e % nq), e % qw(9, e % nq) )
+      e % qnb = e % nb
+      e % qw = 0.0_R8
+      e % qw(1:3,:) = e % w
+      return
+    end if
+    e % nq = cnt
+    allocate ( e % qnb(3, cnt), e % qw(9, cnt) )
+    e % qnb = cells(:, 1:cnt)
+    e % qw = 0.0_R8
+    if ( nd == 0 ) return
+    if ( e % qring == 0 ) then
+      ! the linear least squares in the directions the cells span
+      nu = nd
+      Nm = 0.0_R8
+      do nn = 1, cnt
+        xi = ( pos(:,nn) - e % xc ) / sx
+        eta(1:nd) = matmul ( ( pos(:,nn) - e % xc ) / sx, Bk(:,1:nd) )
+        Nm(1:nd,1:nd) = Nm(1:nd,1:nd) + Outer_N ( eta(1:nd), eta(1:nd) ) / dot_product ( xi, xi )
+      end do
+      call Jacobi_Sym ( Nm(1:nd,1:nd), lam(1:nd), V(1:nd,1:nd) )
+    end if
+    Ninv = 0.0_R8
+    do nn = 1, nu
+      Ninv(1:nu,1:nu) = Ninv(1:nu,1:nu) + Outer_N ( V(1:nu,nn), V(1:nu,nn) ) / lam(nn)
+    end do
+    do nn = 1, cnt
+      xi = ( pos(:,nn) - e % xc ) / sx
+      wn = 1.0_R8 / dot_product ( xi, xi )
+      eta(1:nd) = matmul ( ( pos(:,nn) - e % xc ) / sx, Bk(:,1:nd) )
+      if ( e % qring > 0 ) then
+        cf(1:nu) = matmul ( Ninv(1:nu,1:nu), wn * Quadratic_Row ( eta(1:nd) ) )
+      else
+        cf(1:nu) = matmul ( Ninv(1:nu,1:nu), wn * eta(1:nd) )
+      end if
+      if ( nd == 3 ) then
+        ! back to x, y, z: the coefficients over the scales of their axes
+        e % qw(1:3,nn) = cf(1:3) / sx
+        if ( e % qring > 0 ) e % qw(4:9,nn) = cf(4:9) / [ sx(1)**2, sx(2)**2, sx(3)**2, sx(1) * sx(2), sx(1) * sx(3), &
+                                                          sx(2) * sx(3) ]
+      else
+        ! back to x, y, z from the directions the cells span: g = Bk c_lin, H = Bk Hl Bk^T
+        e % qw(1:3,nn) = matmul ( Bk(:,1:nd), cf(1:nd) ) / sc
+        if ( e % qring > 0 ) then
+          Hl = 0.0_R8
+          ij = 2 * nd
+          do i = 1, nd
+            Hl(i,i) = cf(nd + i)
+            do j = i + 1, nd
+              ij = ij + 1
+              Hl(i,j) = cf(ij)
+              Hl(j,i) = cf(ij)
+            end do
+          end do
+          Hc = matmul ( Bk(:,1:nd), matmul ( Hl(1:nd,1:nd), transpose ( Bk(:,1:nd) ) ) )
+          e % qw(4:9,nn) = [ Hc(1,1), Hc(2,2), Hc(3,3), Hc(1,2), Hc(1,3), Hc(2,3) ] / sc**2
+        end if
+      end if
+    end do
+
+  end subroutine Cut_Quadratic_Fit
+
+
+  !> The gradient e % qg at the position of the cell e and its second derivatives e % qh (xx, yy, zz, xy, xz, yz) from its
+  !> quadratic fit (Cut_Quadratic_Fit) of the quantities Q(:, i, j, k), an array of the block with lower bounds lo; a
+  !> group takes the values of its holder
+  subroutine Cut_Quadratic_Eval ( e, Q, lo )
+    use MOSE_Advanced_Types_m, only: MOSE_cut_band_type
+    implicit none
+    type(MOSE_cut_band_type), intent(inout) :: e
+    integer, intent(in)                     :: lo(3)
+    real(R8), intent(in)                    :: Q(:, lo(1):, lo(2):, lo(3):)
+    ! Local
+    real(R8) :: dq(size(Q,1))
+    integer  :: n, d
+
+    e % qg = 0.0_R8
+    e % qh = 0.0_R8
+    do n = 1, e % nq
+      dq = Q(:, e % qnb(1,n), e % qnb(2,n), e % qnb(3,n)) - Q(:, e % m(1,1), e % m(2,1), e % m(3,1))
+      do d = 1, 3
+        e % qg(:,d) = e % qg(:,d) + e % qw(d,n) * dq
+      end do
+      do d = 1, 6
+        e % qh(:,d) = e % qh(:,d) + e % qw(3+d,n) * dq
+      end do
+    end do
+
+  end subroutine Cut_Quadratic_Eval
+
+
+  !> The terms of a quadratic fit at the scaled offset x of n = size(x) components: the n components, their squares over
+  !> two, then their products x_i x_j, i < j (in three: x, y, z, x^2/2, y^2/2, z^2/2, xy, xz, yz)
+  pure function Quadratic_Row ( x ) result ( a )
+    real(R8), intent(in) :: x(:)
+    real(R8) :: a(size(x) + size(x) * (size(x) + 1) / 2)
+    integer  :: i, j, k, n
+    n = size(x)
+    a(1:n) = x
+    a(n+1:2*n) = 0.5_R8 * x**2
+    k = 2 * n
+    do i = 1, n
+      do j = i + 1, n
+        k = k + 1
+        a(k) = x(i) * x(j)
+      end do
+    end do
+  end function Quadratic_Row
+
+  pure function Outer_N ( a, b ) result ( c )
+    real(R8), intent(in) :: a(:), b(:)
+    real(R8) :: c(size(a), size(b))
+    integer  :: i
+    do i = 1, size(b)
+      c(:,i) = a * b(i)
+    end do
+  end function Outer_N
+
+  !> Eigenvalues lam and eigenvectors V (columns) of the symmetric matrix A0 by cyclic Jacobi rotations
+  pure subroutine Jacobi_Sym ( A0, lam, V )
+    real(R8), intent(in)  :: A0(:,:)
+    real(R8), intent(out) :: lam(:), V(:,:)
+    ! Local
+    real(R8) :: A(size(A0,1),size(A0,1)), th, t, c, s, off, tot, apq, app, aqq, akp, akq, vkp, vkq
+    integer  :: p, q, k, sweep, n
+
+    n = size(A0,1)
+    A = A0
+    V = 0.0_R8
+    do p = 1, n
+      V(p,p) = 1.0_R8
+    end do
+    tot = sum ( A**2 )
+    do sweep = 1, 100
+      off = 0.0_R8
+      do p = 1, n - 1
+        do q = p + 1, n
+          off = off + A(p,q)**2
+        end do
+      end do
+      if ( off <= 1.0e-30_R8 * tot ) exit
+      do p = 1, n - 1
+        do q = p + 1, n
+          apq = A(p,q)
+          if ( apq == 0.0_R8 ) cycle
+          app = A(p,p)
+          aqq = A(q,q)
+          th = ( aqq - app ) / ( 2.0_R8 * apq )
+          t = sign ( 1.0_R8, th ) / ( abs ( th ) + sqrt ( th**2 + 1.0_R8 ) )
+          c = 1.0_R8 / sqrt ( t**2 + 1.0_R8 )
+          s = t * c
+          do k = 1, n
+            akp = A(k,p)
+            akq = A(k,q)
+            A(k,p) = c * akp - s * akq
+            A(k,q) = s * akp + c * akq
+          end do
+          do k = 1, n
+            akp = A(p,k)
+            akq = A(q,k)
+            A(p,k) = c * akp - s * akq
+            A(q,k) = s * akp + c * akq
+          end do
+          do k = 1, n
+            vkp = V(k,p)
+            vkq = V(k,q)
+            V(k,p) = c * vkp - s * vkq
+            V(k,q) = s * vkp + c * vkq
+          end do
+        end do
+      end do
+    end do
+    do p = 1, n
+      lam(p) = A(p,p)
+    end do
+
+  end subroutine Jacobi_Sym
 
 
   !> Limits the least-squares gradient g of the primitive variables P in the cell e for the convective flux (Barth and
@@ -1014,7 +1371,12 @@ contains
   !> the states of the two sides at the point of the face where the flux is taken (its centroid);
   !> the flux is Compute_Diffusive_Flux's, along S: the side of L takes -Flux and the side of R +Flux, as in Diffusive_Flux.
   !> A closed face (S = 0) carries none. waldis, k_rough: the wall distance and roughness of the face.
-  subroutine Cut_Viscous_Flux ( PL, PR, QL, QR, gL, gR, xL, xR, S, waldis, k_rough, Sc, Sct, Prt, Prl, soot_enabled, Flux )
+  !> With the second derivatives hL and hR of the two sides (xx, yy, zz, xy, xz, yz) and the centroid xf of the face
+  !> (quadratic fits, Cut_Quadratic_Fit): the mean of the two sides' gradients taken at xf, g_s + H_s (xf - x_s), and the
+  !> correction along d with the mean of their gradients at the midpoint xm of the two positions: exact for a quadratic
+  !> field (the correction is then zero), the linear formula above when hL = hR = 0.
+  subroutine Cut_Viscous_Flux ( PL, PR, QL, QR, gL, gR, xL, xR, S, waldis, k_rough, Sc, Sct, Prt, Prl, soot_enabled, Flux, &
+                                hL, hR, xf )
     use MOSE_Global_m, only: nprim
     use MOSE_Lib_Diffusive, only: Compute_Diffusive_Flux
     implicit none
@@ -1022,8 +1384,9 @@ contains
     real(R8), intent(in)  :: waldis, k_rough, Sc, Sct, Prt, Prl
     logical, intent(in)   :: soot_enabled
     real(R8), intent(out) :: Flux(nprim)
+    real(R8), intent(in), optional :: hL(nprim,6), hR(nprim,6), xf(3)
     ! Local
-    real(R8) :: Gradient(nprim,3), Prim(nprim), d(3), dd, area, corr
+    real(R8) :: Gradient(nprim,3), Prim(nprim), d(3), dd, area, corr, gm(3), dfL(3), dfR(3), dmL(3), dmR(3)
     integer  :: v
 
     Flux = 0.0_R8
@@ -1031,16 +1394,37 @@ contains
     if ( area == 0.0_R8 ) return
     d = xR - xL
     dd = dot_product ( d, d )
-    do v = 1, nprim
-      Gradient(v,:) = 0.5_R8 * ( gL(v,:) + gR(v,:) )
-      corr = ( QR(v) - QL(v) ) - dot_product ( Gradient(v,:), d )
-      Gradient(v,:) = Gradient(v,:) + ( corr / dd ) * d
-    end do
+    if ( present ( hL ) ) then
+      dfL = xf - xL
+      dfR = xf - xR
+      dmL = 0.5_R8 * d
+      dmR = - 0.5_R8 * d
+      do v = 1, nprim
+        Gradient(v,:) = 0.5_R8 * ( gL(v,:) + Hessian_Times ( hL(v,:), dfL ) + gR(v,:) + Hessian_Times ( hR(v,:), dfR ) )
+        gm = 0.5_R8 * ( gL(v,:) + Hessian_Times ( hL(v,:), dmL ) + gR(v,:) + Hessian_Times ( hR(v,:), dmR ) )
+        corr = ( QR(v) - QL(v) ) - dot_product ( gm, d )
+        Gradient(v,:) = Gradient(v,:) + ( corr / dd ) * d
+      end do
+    else
+      do v = 1, nprim
+        Gradient(v,:) = 0.5_R8 * ( gL(v,:) + gR(v,:) )
+        corr = ( QR(v) - QL(v) ) - dot_product ( Gradient(v,:), d )
+        Gradient(v,:) = Gradient(v,:) + ( corr / dd ) * d
+      end do
+    end if
     Prim = 0.5_R8 * ( PL + PR )
     call Compute_Diffusive_Flux ( Prim, Gradient, area, S / area, waldis, k_rough, Flux, Sc, Sct, Prt, Prl, soot_enabled )
 
   end subroutine Cut_Viscous_Flux
 
+
+  !> H x for the symmetric second derivatives h (xx, yy, zz, xy, xz, yz)
+  pure function Hessian_Times ( h, x ) result ( y )
+    real(R8), intent(in) :: h(6), x(3)
+    real(R8) :: y(3)
+    y = [ h(1) * x(1) + h(4) * x(2) + h(5) * x(3), h(4) * x(1) + h(2) * x(2) + h(6) * x(3), &
+          h(5) * x(1) + h(6) * x(2) + h(3) * x(3) ]
+  end function Hessian_Times
 
   pure function Cross ( a, b ) result ( c )
     real(R8), intent(in) :: a(3), b(3)
