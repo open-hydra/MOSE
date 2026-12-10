@@ -14,8 +14,13 @@ The tube is that along x turned by an orthogonal matrix Q (TUBES, by columns: th
   x   Q = I;
   r   the turn that takes x to (1, 1, 1)/sqrt(3): a normal with three components;
   yz  the turn that takes x to (0, cos 30, sin 30): a normal in the y-z plane, without an x component.
-Each inlet type of TYPES on the faces 1 and 2 of each tube: the component of the velocity of the inlet cell across the
-normal below 1e-9 of a. With the angles of the normal resolved through atan(n_y/n_x) and atan(n_z/n_x), both 90 degrees
+Each inlet type of TYPES on the faces 1 and 2 of the tubes x, r and yz: the component of the velocity of the inlet cell
+across the normal below 1e-9 of a. With one angle normal (401 and 404, face 1; z the tube along z):
+  x1d, r1d  normal, 0.2: the case with the azimuth of the normal as a number (0 and 45 degrees), within 1e-9 of a;
+  r1e       0.3, normal: the case with the elevation of the normal written as w = u tan beta, within 1e-9 of a;
+  z1b       0.3, normal on a normal along z: along the normal;
+  z1n       normal, 0 on a normal along z, which has no azimuth: the direction (1, 0, 0) is parallel to the face, and the
+            gas enters along the normal. With the angles of the normal resolved through atan(n_y/n_x) and atan(n_z/n_x), both 90 degrees
 when n_x = 0, the ratio of n_y to n_z was lost: the gas entered the tube yz along (0, 1, 1)/sqrt(2).
 
 Usage (from the test directory):
@@ -56,18 +61,33 @@ TYPES = {
     407: f"{T:.15E}, {P0:.15E}, {P:.15E}, normal, normal, 1.0, 1.0,",
     408: f"{T:.15E}, {W:.15E}, normal, normal, 1.0, 1.0,",
 }
-CASES = {f"t{t}{tube}{face}": (t, tube, face) for t in TYPES for tube in TUBES for face in (1, 2)}
+TUBES["z"] = ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+# beta of the direction of r1e (0.3, normal: the elevation of (1, 1, 1)/sqrt(3)) written as w = u tan beta
+BETA_R1E = repr(math.atan(math.tan(math.asin(1.0 / R3)) / math.cos(0.3)))
+# name: (type, tube, face, alpha, beta, reference: "normal" for the gas entering along the normal, or the case with the
+# angles as numbers)
+CASES = {f"t{t}{tube}{face}": (t, tube, face, "normal", "normal", "normal")
+         for t in TYPES for tube in ("x", "r", "yz") for face in (1, 2)}
+for t in (401, 404):
+    CASES.update({
+        f"t{t}x1d": (t, "x", 1, "normal", "0.2", f"t{t}x1f"), f"t{t}x1f": (t, "x", 1, "0.0", "0.2", "-"),
+        f"t{t}r1d": (t, "r", 1, "normal", "0.2", f"t{t}r1f"),
+        f"t{t}r1f": (t, "r", 1, repr(math.pi / 4.0), "0.2", "-"),
+        f"t{t}r1e": (t, "r", 1, "0.3", "normal", f"t{t}r1g"), f"t{t}r1g": (t, "r", 1, "0.3", BETA_R1E, "-"),
+        f"t{t}z1b": (t, "z", 1, "0.3", "normal", "normal"),
+        f"t{t}z1n": (t, "z", 1, "normal", "0.0", "normal"),
+    })
 
 
 def inward(name):
     """Unit normal into the domain of the inlet face: the direction of i on face 1, the opposite one on face 2."""
-    _, tube, face = CASES[name]
+    tube, face = CASES[name][1], CASES[name][2]
     s = 1.0 if face == 1 else -1.0
     return [s * c for c in TUBES[tube][0]]
 
 
 def write_case(name):
-    t, tube, face = CASES[name]
+    t, tube, face, alpha, beta, _ = CASES[name]
     q = TUBES[tube]
     vel = [W * c for c in inward(name)]
     for p in ("INPUT/ic.tec", "INPUT/bc.txt"):
@@ -88,7 +108,7 @@ def write_case(name):
         for fc, i in ((1, 1), (2, NX)):
             if fc == face:
                 f.write(f"       1     {i:3d}       1       1       {fc}     {t}\n")
-                f.write(f"    {TYPES[t]}\n")
+                f.write(f"    {TYPES[t].replace('normal, normal', f'{alpha}, {beta}')}\n")
             else:
                 f.write(f"       1     {i:3d}       1       1       {fc}     400\n")
         for fc, tt in ((3, 300), (4, 300), (5, 0), (6, 0)):
@@ -110,29 +130,43 @@ def read_field(path):
     return out, values
 
 
+def inlet_velocity(name):
+    """Velocity of the inlet cell from OUTPUT/<name>.tec; None when the file is missing or holds a value that is not
+    finite."""
+    path = os.path.join("OUTPUT", name + ".tec")
+    if not os.path.isfile(path):
+        return None
+    field, values = read_field(path)
+    if not all(math.isfinite(v) for v in values):
+        return None
+    c = 0 if CASES[name][2] == 1 else NX - 1
+    return [field[v][c] for v in ("u", "v", "w")]
+
+
 def check():
     fail = False
-    for name, (t, tube, face) in CASES.items():
-        head = f"{name} ({t}, tube {tube}, face {face})"
-        path = os.path.join("OUTPUT", name + ".tec")
-        if not os.path.isfile(path):
-            print(f"    [FAIL] {head}: no field")
+    res = {name: inlet_velocity(name) for name in CASES}
+    for name, (t, tube, face, alpha, beta, against) in CASES.items():
+        if against == "-":
+            continue
+        head = f"{name} ({t}, tube {tube}, face {face}, {alpha}, {beta})"
+        vel = res[name]
+        if vel is None or (against != "normal" and res[against] is None):
+            print(f"    [FAIL] {head}: no field, or a value that is not finite")
             fail = True
             continue
-        field, values = read_field(path)
-        if not all(math.isfinite(v) for v in values):
-            print(f"    [FAIL] {head}: a value that is not finite")
-            fail = True
-            continue
-        c = 0 if face == 1 else NX - 1
-        vel = [field[v][c] for v in ("u", "v", "w")]
-        n = inward(name)
-        w = sum(a * b for a, b in zip(vel, n))
-        across = math.sqrt(sum((v - w * x) ** 2 for v, x in zip(vel, n)))
-        ok = across <= TOL * A and w > 0.0
+        if against == "normal":
+            n = inward(name)
+            w = sum(a * b for a, b in zip(vel, n))
+            across = math.sqrt(sum((v - w * x) ** 2 for v, x in zip(vel, n)))
+            ok = across <= TOL * A and w > 0.0
+            text = f"velocity along the normal into the domain {w / A:.6f} a, across {across / A:.2e} a"
+        else:
+            dv = max(abs(a - b) for a, b in zip(vel, res[against]))
+            ok = dv <= TOL * A
+            text = f"velocity of the inlet cell within {dv / A:.2e} a of {against}"
         fail |= not ok
-        print(f"    [{'ok  ' if ok else 'FAIL'}] {head}: velocity of the inlet cell along the normal into the domain "
-              f"{w / A:.6f} a, across {across / A:.2e} a")
+        print(f"    [{'ok  ' if ok else 'FAIL'}] {head}: {text}")
     sys.exit(1 if fail else 0)
 
 

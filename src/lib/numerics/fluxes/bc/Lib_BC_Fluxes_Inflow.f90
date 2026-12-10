@@ -583,19 +583,30 @@ contains
 
   pure function Inflow_Direction ( Normal, BC_alpha, BC_beta ) result ( d )
     ! Direction d of the gas entering an inlet face (not normalised): d = (1, tan alpha, tan beta), as the input
-    ! reference defines the angles (v = u tan alpha, w = u tan beta). An angle given as normal takes the ratio of the face
-    ! normal: both, d = Normal; alpha alone, d = (n_x, n_y, n_x tan beta); beta alone, d = (n_x, n_x tan alpha, n_z).
-    ! Built from the components, not from angles: on a face without an x component (n_x = 0) the ratio of n_y to n_z is
-    ! kept. The sign of d does not matter (Inflow_Tangential takes ratios).
+    ! reference defines the angles (v = u tan alpha, w = u tan beta). An angle given as normal is that of the face normal
+    ! n, as for the supersonic inlet: both, d = n; alpha alone, the azimuth of n, (c, s) = (n_x, n_y)/|(n_x, n_y)| (1, 0
+    ! when n is along z, which has no azimuth), and d = (c, s, c tan beta); beta alone, the elevation of n,
+    ! (C, S) = (|(n_x, n_y)|, n_z)/|n|, and d = (C cos alpha, C sin alpha, S). Built from the components, not from
+    ! angles: on a face without an x component (n_x = 0) the ratio of n_y to n_z is kept. The sign of d does not matter
+    ! (Inflow_Tangential takes ratios).
     real(R8), intent(in) :: Normal(3), BC_alpha, BC_beta
-    real(R8) :: d(3)
+    real(R8) :: d(3), h, c, s
 
+    h = norm2 ( Normal(1:2) )
     if ( Is_Normal_Dir ( BC_alpha ) .and. Is_Normal_Dir ( BC_beta ) ) then
       d = Normal
     else if ( Is_Normal_Dir ( BC_alpha ) ) then
-      d = [ Normal(1), Normal(2), Normal(1) * tan ( BC_beta ) ]
+      c = 1d0
+      s = 0d0
+      if ( h > 0d0 ) then
+        c = Normal(1) / h
+        s = Normal(2) / h
+      end if
+      d = [ c, s, c * tan ( BC_beta ) ]
     else if ( Is_Normal_Dir ( BC_beta ) ) then
-      d = [ Normal(1), Normal(1) * tan ( BC_alpha ), Normal(3) ]
+      c = h / norm2 ( Normal )
+      s = Normal(3) / norm2 ( Normal )
+      d = [ c * cos ( BC_alpha ), c * sin ( BC_alpha ), s ]
     else
       d = [ 1d0, tan ( BC_alpha ), tan ( BC_beta ) ]
     end if
@@ -618,7 +629,7 @@ contains
     ! Tangential components of the face velocity per unit normal component: Normal + E1 t_Vec + E2 b_Vec is parallel to
     ! d, with b_Vec = Normal x t_Vec / |Normal x t_Vec|. Two rows of (Normal + E1 t_Vec + E2 b_Vec) x d = 0, those of
     ! the largest component d_k of d: d_k V_i - d_i V_k = 0, i /= k (k = 1 and d = (1, tan alpha, tan beta) give the
-    ! two equations v = u tan alpha and w = u tan beta).
+    ! two equations v = u tan alpha and w = u tan beta). A d parallel to the face gives the normal (E1 = E2 = 0).
     real(R8), intent(in)  :: Normal(3), t_Vec(3), d(3)
     real(R8), intent(out) :: b_Vec(3), E1, E2
     integer  :: k, i1, i2
@@ -638,6 +649,12 @@ contains
     XD = Normal(i2) * d(k) - Normal(k) * d(i2)
     XE =  t_Vec(i2) * d(k) -  t_Vec(k) * d(i2)
     XF =  b_Vec(i2) * d(k) -  b_Vec(k) * d(i2)
+    ! A direction parallel to the face (within 1e-8 rad) cannot feed it: the gas enters along the normal
+    if ( abs ( dot_product ( d, Normal ) ) <= 1d-8 * norm2 ( d ) * norm2 ( Normal ) ) then
+      E1 = 0d0
+      E2 = 0d0
+      return
+    end if
     check = XC * XE - XF * XB
     E1 = ( XF * XA - XC * XD ) / check
     E2 = ( XD * XB - XE * XA ) / check

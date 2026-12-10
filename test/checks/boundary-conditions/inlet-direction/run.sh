@@ -33,6 +33,9 @@
 #     atan(n_z/n_x): with n_x = 0 both were 90 degrees, and the gas entered
 #     the tube along (0, cos 30, sin 30) along (0, 1, 1)/sqrt(2), 15 degrees
 #     off its normal.
+#     With one angle normal (401, 404): normal, 0.2 and 0.3, normal against
+#     the same direction given as numbers; 0.3, normal and normal, 0 on a
+#     face normal to z (the second parallel to the face): along the normal.
 #  Gas: test/common/Air.
 #===============================================================================
 set -uo pipefail
