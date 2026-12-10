@@ -277,7 +277,7 @@ mose_test(Conservation
 mose_test(OpenMPEquiv
     DIR checks/openmp-equiv
     KIND identity  LABELS implementation 1D 3D
-    DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill")
+    DESC "1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill, one again with Navier-Stokes")
 mose_test(Restart
     DIR checks/restart
     KIND identity  LABELS implementation 1D 3D
