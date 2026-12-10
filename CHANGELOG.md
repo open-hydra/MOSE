@@ -42,6 +42,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stopped, and a negative `nu~` at the steep foot of a front of it; a steep trace species scales its own slope only
   (`Cut.Positivity`). A variable that falls by less than half the cell's value toward every piece is not touched; a
   species born from zero (the radicals of a finite-rate mechanism) can be.
+- Cut-overlap viscous fluxes second order: the viscous flux of the band faces and of the pieces (with the diffusion of
+  species, turbulence variables and soot) takes each side's gradient at the centroid of the face or piece from a
+  quadratic least-squares fit of the viscous variables of its cell (one index ring, two where one does not span a
+  quadratic and always for the owner's cells, with the face ghosts of the least-squares gradients: a mesh one cell thick
+  takes its third direction, a wedge its hoop strain, from them), in place of the mean of two linear gradients and the
+  metric gradient of a regular cell beside the cut. The error of those fluxes in the cut layer fell at orders 0.82 to
+  1.41 on the decks `A20`, `Aeq0` and `A0e1e-6`, now 1.91 to 2.02 (`Cut.ViscousTruncation`); the velocity of the
+  manufactured solution converges at second order through all three pairs (on `A20` every variable in every region at
+  orders 1.81 to 2.87, `Cut.MMSViscous`; the pairs' velocity error in the cut layer at most 1.59 times the cut block's
+  alone, `Cut.MMSViscousPair`). The density and the pressure converge more slowly where the cut fractions are small
+  (orders 0.47 and 0.53 in the groups of `Aeq0`, 1.46 to 1.79 in the cut cells and groups of `A0e1e-6`): the convective
+  cut fluxes' error (made exact by defect correction they leave 0.35 to 0.7 of it), which the first-order viscous error
+  partly offset (the density error of the cut cells of `A0e1e-6` 1.72 times that with linear gradients). Set-up writes
+  the fits per ring and warns where two rings do not span a quadratic in the directions of the block: that cell's
+  viscous fluxes take its linear least-squares gradient, first order, as in a cut layer between a wall and the owner
+  whose cells across the layer are retired (4 of the 156 cut cells of the deck `W`). The sources of Spalart-Allmaras and
+  the symmetry planes keep the linear gradients. Not measured: an owner coarser than the cut block. Cost per iteration
+  on `A20`: 10 % to 20 %. Tests `Cut.ViscousTruncation`, `Cut.MMSViscous`, `Cut.MMSViscousPair` (the pairs against the
+  cut block alone), the viscous closure of the plane and of the wedge one cell thick in `Cut.FreeStream`, the species of
+  a viscous gas of two in `Cut.Conservation`.
 
 ### Changed
 

@@ -152,14 +152,19 @@
 #  conductivity and the heat flux of 301 times 1e-12 (the same ghost cells and
 #  convective fluxes); the energy of walltempp and the momentum of wallvel, the
 #  wall 301 or 302, against zero in units of the flux through a face of area
-#  h^2: at most 2e-13 and 5e-14 (6.7e-14 and 1.6e-14 measured). The faces that
+#  h^2: at most 2e-13 and 5e-14 (6.3e-14 and 1.5e-14 measured). The faces that
 #  the cut file lists carry their fluxes through their open areas, and on B the
 #  faces y = 0 of the cut cells and groups are open by 0.03 to 0.63 of a face
 #  (W's are whole): with the whole face's area there the closures miss by 0.51
 #  to 0.85 on B, while the wall file's values per unit area stay within 3.3e-12.
 #  Not walltemp: its density p / (R T) is not linear, the fills of the owner's
 #  ghost cells are exact on fields linear in the primitive variables, and its
-#  energy closes to 2.6e-4 only. The whole cells of B are printed, not gated.
+#  energy closes to 2.6e-4 only. The whole cells of B are printed, not gated:
+#  the energy of walltempp with the wall 301 to round-off (2.4e-14: the
+#  quadratic fits of the band faces), with 302, and the momentum of wallvel,
+#  to 5.3e-3, where the wall's flux takes the regular scheme's gradient (the
+#  heat flux and the traction of B's whole cells miss by 5.6e-3, above); not
+#  isolated further.
 #  The symmetry plane y = 0 (300) of the cut cells and groups: B and W,
 #  linvelsym (a linear velocity that the plane mirrors: v = 0.4 y, u and w
 #  linear in x and z, so that d v / d y and the derivatives along the plane are
@@ -180,10 +185,11 @@
 #  the whole cells next to them, whose index neighbours' states stand at open
 #  centroids, by 2.7e-2 on W and 0.13 on B. W's whole cells at the same bound
 #  (2.9e-12 measured). B's whole cells, in its sheared block, are printed, not
-#  gated: 3.0e-3 to 1.3e-2. The cut block alone (no cut file) misses the same
-#  cells by 0.14 to 0.47, and by 0.03 to 0.47 with the exact gradient on its
-#  symmetry faces: there the regular scheme's faces next to the plane other than
-#  the symmetry face miss by more than this residue, which is not isolated
+#  gated: the energy 4.2e-7 (the quadratic fits of the band faces), the
+#  momentum 1.3e-2. The cut block alone (no cut file) misses the same cells by
+#  0.14 to 0.47, and by 0.03 to 0.47 with the exact gradient on its symmetry
+#  faces: there the regular scheme's faces next to the plane other than the
+#  symmetry face miss by more than this residue, which is not isolated
 #  further.
 #  The point-implicit factor of Spalart-Allmaras next to a wall: B and W at
 #  rest, uniform density, pressure and nu~ (uniform+nut), the face y = 0 an
@@ -193,7 +199,7 @@
 #  from the wall of the point where the state of the cell stands (the mean of
 #  its nodes; the centroid of the open part of a cut cell, of the group for its
 #  members: the model's distance is moved there at set-up), fw at rest
-#  (check_cut.py implicit): relative miss at most 1e-12 (3.4e-13 measured; the
+#  (check_cut.py implicit): relative miss at most 1e-12 (3.1e-13 measured; the
 #  factor from 0.267 to 1 on B, from 0.174 on W). With the distance of the
 #  whole cell's centre the cut cells miss by 8.0e-2 on B and 0.64 on W, the
 #  groups by 2.7e-2 and 5.6e-2. Without the factor in the cut cells' source

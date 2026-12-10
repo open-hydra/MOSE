@@ -16,6 +16,11 @@
 #  H layer 1: the cells whose faces are band faces or pieces) its mean, of the
 #  momentum and of the energy, falls at order at least 1.8 between levels 2
 #  and 3 on every deck. A flux of first order there leaves the order near 1.
+#  The measure bounds the sum of the errors of a cell's face fluxes, not
+#  each face's: no face is measured alone. Measured with the quadratic fits
+#  (momentum / energy): A20 1.91 / 2.02, Aeq0 1.93 / 1.94, A0e1e-6 1.91 /
+#  2.02, the bound 0.94 times the least; with linear gradients 1.23 / 0.99,
+#  1.41 / 1.10 and 1.12 / 0.82.
 #===============================================================================
 set -uo pipefail
 
