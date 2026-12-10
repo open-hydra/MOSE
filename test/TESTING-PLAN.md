@@ -101,6 +101,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `BoundaryConditions.WallHeatSign` | exact | sign of the wall heat flux and of the wall stress | 0.7 |
 | `BoundaryConditions.Extrapolation400` | exact | extrapolation faces 400: flux of the cell state, report of the gas entering | 0.9 |
 | `BoundaryConditions.SupersonicInlet` | exact | supersonic inlet 405 with the flow direction normal | 1.0 |
+| `BoundaryConditions.InletNormal` | invariant | subsonic inlets with the flow direction normal, the normal without an x component: no velocity across it | - |
 | `Connections.ChimeraFace` | exact | viscous stencil of chimera faces on a linear field | 0.4 |
 | `Connections.ConnectionFlux` | identity | faces between blocks: one block equals two, bit for bit, and conserves | 0.7 |
 | `Connections.ConnectionOrder` | identity | sorted and reversed connection records give the same bits, also with a block one cell thick | 0.4 |

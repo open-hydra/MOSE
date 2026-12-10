@@ -374,6 +374,10 @@ mose_test(BoundaryConditions.SupersonicInlet
     DIR checks/boundary-conditions/supersonic-inlet
     KIND exact  LABELS physics 1D
     DESC "supersonic inlet 405 with the flow direction normal")
+mose_test(BoundaryConditions.InletNormal
+    DIR checks/boundary-conditions/inlet-normal
+    KIND invariant  LABELS physics 1D
+    DESC "subsonic inlets with the flow direction normal, the normal without an x component: no velocity across it")
 mose_test(Connections.ChimeraFace
     DIR checks/connections/chimera-face
     KIND exact  LABELS numerics 2D 3D
