@@ -103,16 +103,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- Exact Riemann solver (`riemann-solver = exact`): the energy flux takes the total enthalpy of the face state with its
-  whole velocity; it took the normal velocity alone, so the kinetic energy of the tangential velocity did not cross the
-  faces. A uniform tangential velocity across the waves of the Sod tube changed its density, velocity and pressure by
-  14 %, 97 % and 20 % of their largest values, and a uniform flow oblique to the faces was not kept next to `400` faces
-  (pressure off by 2.7e-3 after one step). Tests `ExactRiemannFlux`, `RiemannTangential`.
-- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined in every release that has the solver (from
-  v0.2.0: the Roe averages moved to their own routine without it); it sets the tangential speed of the low-Mach factor
-  and the energy entry of the entropy wave. The production ifx build (RELEASE, fast math) dropped the energy flux of every
-  face (0.29 of the face flux at the corners of a box of `400` faces in a uniform flow), other builds returned NaN or
-  some value: the low-Mach Roe results of earlier versions depend on the build. Tests `LMRoeFlux`, `RiemannFreeStream`.
+- Exact Riemann solver: the energy flux takes the whole face velocity, not the normal one alone. Tests
+  `ExactRiemannFlux`, `RiemannTangential`.
+- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined (results depended on the build). Tests
+  `LMRoeFlux`, `RiemannFreeStream`.
+- Inlets `401`-`404`, `407`, `408` with the direction `normal`: on faces without an x component of the normal the gas
+  entered with a tangential velocity. Test `BoundaryConditions.InletNormal`.
+- Rotating frame, inlets `401`, `402`, `407`: the flow elevation angle was read as the angle of w = u tan β.
+- Extrapolated ghost cells (`502` and the default rule) in a direction of fewer than three cells: zero gradient, so that
+  they no longer read the ghost cells of the opposite face.
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
@@ -189,6 +188,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Boundary types `420`, `502`, `506`; multigrid `bc<n>.txt` names.
   - SST production and SA variants; CMake defaults.
   - Loss of order on wedges and zigzag grids.
-  - Gresho vortex: table and figures re-recorded with the fixed low-Mach Roe solver, on the set-up the page first
-    stated (MUSCL, minmod, CFL 0.3, RK3 to t = 1), now the case's deck (it was first order, CFL 0.6). Plain HLLC loses
-    41 % of the peak velocity already at Mach 0.01; the cutoff sweep's `Mco = 0.001` is stable.
+  - Gresho vortex: re-recorded with the fixed `LMRoe`, on the set-up the page states (MUSCL, minmod, CFL 0.3, RK3).
+  - Multigrid: `level<n>-iter` replaces `iter-threshold`.

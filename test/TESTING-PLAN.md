@@ -83,7 +83,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `FlatPlateTMR.Reference` | reference | criteria of the V&V page from the stored results (CFL3D, FUN3D, TAU) | 1.3 |
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
 | `RiemannTangential` | invariant | Sod tube with a uniform tangential velocity: density, u and p as without it, exact solver and HLLC | - |
-| `RiemannFreeStream` | invariant | the Riemann solvers but exact and HLLC-PC keep a uniform flow next to extrapolation faces, corners included | - |
+| `RiemannFreeStream` | invariant | the Riemann solvers but HLLC-PC keep a uniform flow next to extrapolation faces, corners included | - |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
 | `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube and a chimera case | 1.2 |
@@ -227,7 +227,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Time schemes (euler, RK2, RK3) | ◐ | order of RK2 and RK3: `TimeIntegration.TimeControl`, `.TurbulenceSources`; positivity with all three: `NumericsSmoke` | order of forward Euler |
 | Integration variables (cons, prim, prec) | ◐ | cons, prim: `NumericsSmoke`; the prim and prec update against the Weiss–Smith matrix: `PrecTransform`; prec with HLLC-PC: `Connections.ConnectionFlux`, `TimeIntegration.LocalTimeStep`, `Preconditioning`; refusals: `InputChecks.PrecScope` | accuracy of prim; prec with fluxes other than HLLC-PC |
 | Reconstruction and limiters | ◐ | MUSCL and first order; all five limiters stay positive (`NumericsSmoke`); face bounds (`MusclFaceBounds`); accuracy with van Leer (`IsentropicVortex`) and mc (`Sod79`) | accuracy with van Albada, minmod, superbee |
-| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; a uniform tangential velocity changes nothing else, exact solver and HLLC: `RiemannTangential`; a uniform flow next to extrapolation faces, every solver but exact and HLLC-PC: `RiemannFreeStream`; the LMRoe flux against the Roe flux with its low-Mach factor: `LMRoeFlux` | LMRoe and MiczekRoe at low Mach only in the Gresho vortex (outside ctest) |
+| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; a uniform tangential velocity changes nothing else, exact solver and HLLC: `RiemannTangential`; a uniform flow next to extrapolation faces, every solver but HLLC-PC: `RiemannFreeStream`; the LMRoe flux against the Roe flux with its low-Mach factor: `LMRoeFlux` | LMRoe and MiczekRoe at low Mach only in the Gresho vortex (outside ctest) |
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |

@@ -289,7 +289,7 @@ mose_test(RiemannTangential
 mose_test(RiemannFreeStream
     DIR checks/riemann-freestream
     KIND invariant  LABELS numerics 3D
-    DESC "the Riemann solvers but exact and HLLC-PC keep a uniform flow next to extrapolation faces, corners included")
+    DESC "the Riemann solvers but HLLC-PC keep a uniform flow next to extrapolation faces, corners included")
 mose_test(NumericsSmoke
     DIR checks/numerics-smoke
     KIND robustness  LABELS numerics 1D

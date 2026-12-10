@@ -9,10 +9,10 @@
 #  keep the state only if the solver gives F(q) for two equal states. At rest
 #  and in the oblique flow (60, 40, 20) m/s (Mach 0.22), which crosses every
 #  face; the corner cells add the misses of three directions. Each solver of
-#  riemann-solver with riemann-options-Mco = 0.1, but:
-#    HLLC-PC  needs integration-variables = prec, steady (Preconditioning);
-#    exact    its energy flux takes the total enthalpy of the normal velocity
-#             only: 1.6e-3 here in the oblique flow, until that is fixed.
+#  riemann-solver with riemann-options-Mco = 0.1, but HLLC-PC, which needs
+#  integration-variables = prec, steady (Preconditioning). The exact solver,
+#  whose energy flux took the total enthalpy of the normal velocity alone, was
+#  off by 1.6e-3 here in the oblique flow.
 #  Pass: every cell and conserved row within BOUND of the flux through one
 #  face (freestream.py check). The low-Mach Roe solver read |u|^2 of its Roe
 #  state undefined: the production ifx build (RELEASE, -ffast-math) dropped its
@@ -41,7 +41,7 @@ if [[ ! -x "$LOCAL" || "$MASTER" -nt "$LOCAL" ]]; then
   cp "$MASTER" "$LOCAL"
 fi
 
-SOLVERS=(HLLC HLLC+Tramel HLLC+Chen HLLE HLLE++ SLAU SLAU2 AUSM+ AUSM+M LLF LMRoe MiczekRoe)
+SOLVERS=(exact HLLC HLLC+Tramel HLLC+Chen HLLE HLLE++ SLAU SLAU2 AUSM+ AUSM+M LLF LMRoe MiczekRoe)
 
 fail=0
 for st in rest oblique; do
