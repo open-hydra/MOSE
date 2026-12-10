@@ -126,7 +126,9 @@ usage: check_cut.py <mode> <case>... [options]
                            difference of the two, is tau . (sum of its outward area vectors), zero for a closed cell
                            (linrad: also in a wedge about x, whose k faces turn the velocity). Per region, max over
                            the cells two or more from the outer faces of G of |R_v| V_upd / (|tau| h^2) (|tau| the
-                           Frobenius norm, mu of the case's transport table at the temperature of the state). Bound
+                           Frobenius norm, mu of the case's transport table at the temperature of the state). The
+                           axisymmetric states radx, pois and axshear (a stress that is not uniform): |R_v - div tau|,
+                           div tau and |tau| at the cell's position (viscous_field). Bound
                            <band> in H layer 1 (the faces between two of its cells take a tangential gradient from the
                            ghost cells of the 105 faces, convex blends, not exact for a linear field), <exact> in every
                            other region (the pieces and the open faces of the cut cells and groups among them). With -e
@@ -1245,27 +1247,57 @@ def mu_of(folder, T):
     raise SystemExit('the temperature %g is outside the transport table of %s' % (T, folder))
 
 
+def viscous_field(md, state, x):
+    """(du_i/dx_j, div tau / mu) at x of a state of the viscous closure (uniform density and temperature)"""
+    z = (0.0, 0.0, 0.0)
+    if state == 'linvel':
+        return md.LINVEL_GRAD, z
+    if state == 'linrad':
+        a = md.LINRAD_A
+        return ((0.0, 0.0, 0.0), (0.0, a, 0.0), (0.0, 0.0, a)), z
+    if state == 'radx':
+        e = md.RADX_E
+        s = md.LINRAD_A + e * x[0]
+        return ((0.0, 0.0, 0.0), (e * x[1], s, 0.0), (e * x[2], 0.0, s)), (2.0 / 3.0 * e, 0.0, 0.0)
+    if state == 'pois':
+        b = md.POIS_B
+        return ((0.0, 2.0 * b * x[1], 2.0 * b * x[2]), z, z), (4.0 * b, 0.0, 0.0)
+    if state == 'axshear':
+        b, r = md.AXS_B, math.sqrt(x[1] ** 2 + x[2] ** 2)
+        return ((0.0, b * x[1] / r, b * x[2] / r), z, z), (b / r, 0.0, 0.0)
+    raise SystemExit('viscous: no closed form for the state ' + state)
+
+
+def stress(A, mu):
+    div = A[0][0] + A[1][1] + A[2][2]
+    tau = [[mu * (A[i][j] + A[j][i]) - (2.0 / 3.0 * mu * div if i == j else 0.0) for j in range(3)] for i in range(3)]
+    return tau, math.sqrt(sum(tau[i][j] ** 2 for i in range(3) for j in range(3)))
+
+
 def viscous(exact, band, pairs, ebounds=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import make_deck
     for ns, eu in pairs:
         name = os.path.basename(os.path.normpath(ns))
         reg, geo, state = regions(ns)
-        a = make_deck.LINRAD_A
-        A = ((0.0, 0.0, 0.0), (0.0, a, 0.0), (0.0, 0.0, a)) if state == 'linrad' else make_deck.LINVEL_GRAD
+        uniform = state in ('linvel', 'linrad')
+        A = viscous_field(make_deck, state, (0.0, 0.0, 0.0))[0] if uniform else None
+        if ebounds is not None and not uniform:
+            raise SystemExit('viscous -e: a uniform stress only (linvel, linrad), not ' + state)
         cn, names = read_tec(os.path.join(ns, 'OUTPUT', 'diagnostic.tec'))
         ce, _ = read_tec(os.path.join(eu, 'OUTPUT', 'diagnostic.tec'))
         ic, n0 = read_tec(os.path.join(ns, 'INPUT', 'ic.tec'))
         s0 = ic[(1, 1, 1, 1)]
         mu = mu_of(ns, s0['p'] / (s0[rho_name(n0)] * RG))
-        div = A[0][0] + A[1][1] + A[2][2]
-        tau = [[mu * (A[i][j] + A[j][i]) - (2.0 / 3.0 * mu * div if i == j else 0.0) for j in range(3)] for i in range(3)]
-        tn = math.sqrt(sum(tau[i][j] ** 2 for i in range(3) for j in range(3)))
         cons = [n for n in names if n not in ('dt', 'beta')]
         rn = rho_name(cons)
         en = [n for n in cons if n.lower() in ('rhoe', 'rho_e', 'e')]
         mom = [n for n in cons if n != rn and n not in en]
-        work = sum(tau[i][j] * A[i][j] for i in range(3) for j in range(3))    # tau : grad u, W/m3
+        if not uniform and mom != ['rhou', 'rhov', 'rhow']:
+            raise SystemExit('viscous: the momentum of %s is %s, not rhou, rhov, rhow' % (name, mom))
+        if uniform:
+            tau, tn = stress(A, mu)
+            work = sum(tau[i][j] * A[i][j] for i in range(3) for j in range(3))    # tau : grad u, W/m3
         part = {'exact': [], 'band': []}
         eworst = {}
         for kk, vn in cn.items():
@@ -1273,7 +1305,13 @@ def viscous(exact, band, pairs, ebounds=None):
             if r.startswith('G retired') or '(side 0)' in r or '(side 1)' in r:
                 continue
             ve = ce[kk]
-            e = max(abs(vn[n] / vn['dt'] - ve[n] / ve['dt']) for n in mom) * geo[kk]['vu'] / (tn * geo[kk]['h'] ** 2)
+            f = (0.0, 0.0, 0.0)
+            if not uniform:
+                Ax, f = viscous_field(make_deck, state, geo[kk]['x'])
+                f = [mu * v for v in f]
+                tn = stress(Ax, mu)[1]
+            e = max(abs(vn[n] / vn['dt'] - ve[n] / ve['dt'] - f[q]) for q, n in enumerate(mom)) * geo[kk]['vu'] / \
+                (tn * geo[kk]['h'] ** 2)
             p = 'band' if r == 'H layer 1' else 'exact'
             part[p].append((e, kk, r))
             if ebounds is not None:

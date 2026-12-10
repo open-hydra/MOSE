@@ -94,7 +94,8 @@ cut fractions are small: orders 0.47 and 0.53 in the groups of `Aeq0`, 1.46 to 1
 the cut (made exact by defect correction they leave 0.35 to 0.7 of it), and the second-order viscous fluxes no longer
 offset part of it (the density error of the cut cells of `A0e1e-6` is 1.72 times that with linear viscous gradients).
 Not measured: an owner coarser than the cut block (no deck: keep the owner no coarser), and the order next to a wall
-parallel to the cut (first order where the fits take the linear gradient, below).
+parallel to the cut (first order where the fits take the linear gradient, below), and a cut in the row of the cut
+block next to the axis of a wedge (no deck).
 
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)
@@ -116,7 +117,8 @@ fluxes take a linear least-squares gradient (first order)`: the cell's least-squ
 fluxes, unlimited, whose stencil holds the retired cells with their fills. A cut layer between a wall and the owner
 takes it where two rings of a cell hold no cell across the layer that is not retired: 4 of the 156 cut cells of the
 deck `W` of `test/checks/cut-overlap/decks`, 10 to 16 of the 160 cut and grouped cells of `B`, whose viscous fluxes
-are first order. A cut next to the walls
+are first order. So do cells next to the axis of a wedge: with the owner's lower face in the cut block's third row
+from the axis, the cut block's second row and the owner's first row take the linear gradient. A cut next to the walls
 `300` to `302` holds the free stream at rest and conserves mass over its steps, and energy except where a wall holds a
 fixed temperature. On a wall `301` or `302` of a cut cell or of a member of a group, the differences across the wall
 (the stress, the heat flux, the temperature of the wall `301` and the wall values of the turbulence model) are taken
