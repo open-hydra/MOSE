@@ -6,11 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
+The first stable release: from now on, a change that requires editing an input or a build raises the major version.
+
 ### Added
 
-- Core-cycle counter in the timers: with `timer-diter`, a `MOSE Cycles` line gives the user-mode cycles per iteration
-  summed over every thread of every rank (Linux `perf_event_open`, no privilege needed), the parallel efficiency with
-  the clock divided out. See [Log messages](docs/user-guide/log-messages.md).
+- Core-cycle counter: with `timer-diter`, a `MOSE Cycles` line gives the cycles per iteration over every thread and rank,
+  and the parallel efficiency. See [Log messages](docs/user-guide/log-messages.md).
+
+### Changed
+
+- Halo exchanges are packed and unpacked by the whole OpenMP team; results bit-identical, hybrid runs faster.
+- Tests: ExactPack is no longer needed (exact solutions in `test/common/python`); the scripts run on macOS. Duplicate
+  tests and the reproduction runs of several hours are no longer registered with CTest.
+
+### Fixed
+
+- Exact Riemann solver: the energy flux takes the whole face velocity, not the normal one alone. Tests
+  `ExactRiemannFlux`, `RiemannFlux`.
+- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined (results depended on the build). Test
+  `RiemannFlux`.
+- Inlets `401`-`404`, `407`, `408` with the direction `normal`: on faces without an x component of the normal the gas
+  entered with a tangential velocity; one angle `normal` now takes the azimuth or elevation of the normal, as `405` does.
+- Rotating frame, inlets `401`, `402`, `407`: the flow elevation angle was read as the angle of w = u tan β.
+- Extrapolated ghost cells (`502` and the default rule) in a direction of fewer than three cells: zero gradient, so that
+  they no longer read the ghost cells of the opposite face.
+- Boundary fluxes: no out-of-bounds index under the bounds checks of ifx 2023.1.
+- Docs: the Gresho vortex re-recorded with the fixed `LMRoe`; with multigrid, `level<n>-iter` replaces `iter-threshold`.
+
+## [0.2.0] to [0.3.2] - 2026-11-22 to 2026-12-09
+
+Versions 0.2.0, 0.2.1, 0.3.0, 0.3.1 and 0.3.2 were tagged without sections of their own: their changes since 0.1.0 are
+listed together here.
+
+### Added
+
 - `Shared_Step_Begin`, `_Stage`, `_End` (`MOSE_Mod_Explicit`): a coupler takes a time-accurate step stage by stage,
   between another solver's stages.
 - Inflow records `401`-`404` (a grain `502` of mode 2 among them) and `408`: `bc % u_face`, the gas velocity of the face
@@ -47,17 +78,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Halo exchanges of the single-rate step (the `P` unpack, the `Pg` stencil, the connection flux `Fc`) are packed and
-  unpacked by the whole OpenMP team, MPI calls on the primary thread; before, the other threads waited at a barrier
-  while the primary thread copied the buffers. Same messages, results bit-identical; hybrid 4x20 on the 6.8 M-cell
-  SWBLI case: core-cycle efficiency 81 % to 88 % at 80 cores.
 - A block one cell thick across a connection: the second ghost cell repeats its cell, so the face is first order on that
   side, and no longer depends on the order of the records, the threads or the ranks. The warning says so.
 - The screen line names the grid level only when the run solves a coarser level of the grid sequence.
 - The soot models (`soot-generation = LL91`, `LIN`) are flagged as under development: a run that selects one prints a
   warning, and the docs say they are not validated. Passive scalars have no input key yet.
-- Tests: the exact 1-D solutions come from `test/common/python/exact_solutions.py`, ExactPack is no longer needed; the
-  scripts run on macOS (BSD `sed`, `ps`). `RiemannFreeStream` and `RiemannTangential` folded into the unit test `RiemannFlux`.
 - Tests in three tiers by time: `light` (under 5 s), `medium` (5 s to 100 s), `heavy` (100 s and more), in place of `fast`, `validation`, `verification`; pull requests run `light` and `medium` in parallel, `heavy` runs locally.
 - One test per check or part of a check (`TimeIntegration.TimeControl`, `Multirate.Order`, `FlatPlateTMR.SST`); `test/fast` is now `test/checks`; the list of tests in `test/TESTING-PLAN.md` is generated from the registrations.
 - `MOSE_mms`, the driver of the manufactured-solution tests, is `test/unit/mms.f90` and is built in `build/test` with the other test programs, no longer in `bin/` (the scripts take `build/test/MOSE_mms` or `MOSE_MMS_BIN`).
@@ -105,15 +130,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- Exact Riemann solver: the energy flux takes the whole face velocity, not the normal one alone. Tests
-  `ExactRiemannFlux`, `RiemannFlux`.
-- Low-Mach Roe solver (`LMRoe`): |u|² of the Roe state was read undefined (results depended on the build). Test
-  `RiemannFlux`.
-- Inlets `401`-`404`, `407`, `408` with the direction `normal`: on faces without an x component of the normal the gas
-  entered with a tangential velocity. Test `BoundaryConditions.InletDirection`.
-- Rotating frame, inlets `401`, `402`, `407`: the flow elevation angle was read as the angle of w = u tan β.
-- Extrapolated ghost cells (`502` and the default rule) in a direction of fewer than three cells: zero gradient, so that
-  they no longer read the ghost cells of the opposite face.
 - Mixture-averaged diffusion (`schmidt = 0`): the energy flux takes the corrected species fluxes, as the species equations
   do; it depended on the reference state of the enthalpies. Tests `DiffusiveFlux`, `MulticomponentDiffusion`.
 - The 1-D diffusion cases (`1D/diff1`, `diff2`) are tests against a converged low-Mach solution, in place of a comparison
@@ -190,5 +206,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Boundary types `420`, `502`, `506`; multigrid `bc<n>.txt` names.
   - SST production and SA variants; CMake defaults.
   - Loss of order on wedges and zigzag grids.
-  - Gresho vortex: re-recorded with the fixed `LMRoe`, on the set-up the page states (MUSCL, minmod, CFL 0.3, RK3).
-  - Multigrid: `level<n>-iter` replaces `iter-threshold`.
