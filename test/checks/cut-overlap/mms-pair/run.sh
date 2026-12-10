@@ -19,8 +19,14 @@
 #  measure: on Aeq0 and A0e1e-6 the cells of G band, G cut and G grouped
 #  change with the level, and over them the one block's own error falls at
 #  orders from 0.49 to 3.46. The pair's own orders are printed per region;
-#  the orders of A20 per region are Cut.MMSViscous's. MMS_DECKS and
-#  MMS_LEVELS select the decks and levels of a run by hand.
+#  the orders of A20 per region are Cut.MMSViscous's. Measured with the
+#  quadratic fits: the ratio at level 3 at most 1.59 (Aeq0 u: the bound
+#  1.26 times it), its order at least -0.21 (A0e1e-6 w); with linear
+#  gradients A20 v 2.04, the orders Aeq0 u -0.74, A0e1e-6 u -0.62 and
+#  w -0.35. On A0e1e-6 with the residual down by 5e-6 instead the ratios
+#  move in their fourth digit and their orders by less than 0.005; repeated
+#  runs (one thread) are bit-identical. MMS_DECKS and MMS_LEVELS select the
+#  decks and levels of a run by hand.
 #===============================================================================
 set -uo pipefail
 

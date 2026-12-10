@@ -43,12 +43,18 @@ MOSE then advances:
   them positive there, as at the faces of the regular scheme, a steep trace species scales its own slope only, and a
   variable that falls by less than half the cell's value toward every piece is not touched (a species born from zero,
   as the radicals of a finite-rate mechanism, can be). With viscous terms each of these faces and pieces
-  also carries the viscous flux (and the diffusion of species, turbulence variables and soot) from the
-  unlimited least-squares gradients of its two cells, their mean corrected along the line between the two cells to the
-  difference of their values (central differences on a cell beyond the cells next to the cut), the viscosity and
-  conductivity at the mean of the two states of the convective flux there; the sources of Spalart-Allmaras take the
-  velocity, `nu~` and density gradients of these cells and of the owner's cells that hold pieces from the same
-  least-squares stencils;
+  also carries the viscous flux (and the diffusion of species, turbulence variables and soot) from quadratic
+  least-squares fits of the viscous variables of its two cells: the mean of the two fits' gradients at the centroid of
+  the face or piece, corrected along the line between the two cells by the difference of their values less the mean of
+  the fits' gradients at the midpoint of that line, exact for a quadratic field; the viscosity and conductivity at the
+  mean of the two states of the convective flux there. A fit takes the cells within one index ring of its cell (two for
+  an owner's cell, and for a cell whose ring does not span a quadratic: the least eigenvalue of the scaled normal
+  matrix at most 1e-3 of the largest), a group once by its holder, no retired cell, and the ghost cells that the
+  least-squares gradients take, within one index of the cell (across a connection, behind a symmetry face, on the
+  wedge faces of a mesh one cell thick, turned by the wedge angle; never behind a `105` face): on a mesh one cell thick
+  the third direction, and on a wedge the hoop strain, come from them. The sources of Spalart-Allmaras take the
+  velocity, `nu~` and density gradients of these cells and of the owner's cells that hold pieces from their linear
+  least-squares gradients over the same kinds of stencil;
 - the retired cells of G and the ghost cells of `106` faces from the cells of H, the ghost cells of `105` faces from the
   cells of G, as means of the donors' primitive variables (partial densities, velocity, pressure, and rho times the
   turbulence variable) with the weights of the files, exact for a linear field whatever the gas, at the start of each
@@ -76,6 +82,20 @@ cells of a `105` face. `cut-overlap-fill = convex` keeps the mean of the donors'
 donor cells; a retired cell or a `106` ghost cell whose donor is a ghost cell of a `105` face (H locally coarser than G)
 reads that ghost cell before its linear fill, and the set-up prints a warning with their number.
 
+With viscous terms the fluxes of the cut are second order in their viscous part. On the decks of
+`test/checks/cut-overlap/decks` in the periodic cube (`A20`, the owner rotated; `Aeq0`, coincident faces; `A0e1e-6`, a
+layer of cut cells open by 1e-6) the error of the viscous fluxes of the cut layer falls at orders 1.91 to 2.02 between
+the two finest levels, 0.82 to 1.41 with linear gradients (`Cut.ViscousTruncation`), and the velocity of a manufactured
+solution converges at second order through all three pairs: on `A20` every variable in every region at orders 1.81 to
+2.87 (`Cut.MMSViscous`), and in the cut layer of the cut block the pairs' velocity error at most 1.59 times that of the
+cut block alone in the same cells (`Cut.MMSViscousPair`). The density and the pressure converge more slowly where the
+cut fractions are small: orders 0.47 and 0.53 in the groups of `Aeq0`, 1.46 to 1.79 in the cut cells and groups of
+`A0e1e-6`, 1.67 to 1.77 in the band beside them, between the two finest levels. That error is the convective fluxes' of
+the cut (made exact by defect correction they leave 0.35 to 0.7 of it), and the second-order viscous fluxes no longer
+offset part of it (the density error of the cut cells of `A0e1e-6` is 1.72 times that with linear viscous gradients).
+Not measured: an owner coarser than the cut block (no deck: keep the owner no coarser), and the order next to a wall
+parallel to the cut (first order where the fits take the linear gradient, below).
+
 Each flux leaves one cell and enters the other, so the residuals of the cells sum to the fluxes through the boundary of
 the mesh to round-off, whatever the options. In a time-accurate run with `integration-variables = cons` (the default)
 the update keeps that sum: the totals of mass, momentum and energy change by the boundary fluxes and the sources only,
@@ -88,11 +108,15 @@ the width of the whole cell, and the largest diffusivity of its members. At the 
 round-off over the stencil of the cell. The solution files end with `cut_class`,
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
 file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
-the retired cells, which carry no flux. With viscous terms a cell beside a least-squares cell (no least-squares cell
-itself) converts its gradients of the temperature, the species and the turbulence variables with the metric of the
-velocity for the flux of their common face: under `diffusive-metric = stencil` (the default) those metrics differ only
-where the cell's central differences read the ghost cell of a wall, and the difference reaches the flux only through
-the components tangential to the line between the two cells, on a face not orthogonal to it. A cut next to the walls
+the retired cells, which carry no flux. At set-up a viscous run writes
+`Cut-overlap: quadratic fits of the viscous variables for the viscous fluxes of the cut: <n1> over one index ring,
+<n2> over two (least eigenvalue ratio <r>)` and, where two rings of a cell do not span a quadratic,
+`[WARNING] MOSE: cut-overlap: <n> cells whose neighbours within two index rings do not span a quadratic: their viscous
+fluxes take a linear least-squares gradient (first order)`: the cell's least-squares gradient of the convective
+fluxes, unlimited, whose stencil holds the retired cells with their fills. A cut layer between a wall and the owner
+takes it where two rings of a cell hold no cell across the layer that is not retired: 4 of the 156 cut cells of the
+deck `W` of `test/checks/cut-overlap/decks`, 10 to 16 of the 160 cut and grouped cells of `B`, whose viscous fluxes
+are first order. A cut next to the walls
 `300` to `302` holds the free stream at rest and conserves mass over its steps, and energy except where a wall holds a
 fixed temperature. On a wall `301` or `302` of a cut cell or of a member of a group, the differences across the wall
 (the stress, the heat flux, the temperature of the wall `301` and the wall values of the turbulence model) are taken
