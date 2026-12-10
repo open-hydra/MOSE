@@ -27,7 +27,10 @@
 #  filled after the retired cells, in their parallel loops too). The decks take
 #  the linear fill of the 105 ghosts (the default); B again with the convex
 #  fill (cut-overlap-fill = convex: the mean of the donors, the ghosts of the
-#  106 faces and the retired cells filled as in every case).
+#  106 faces and the retired cells filled as in every case); A20 again with
+#  Navier-Stokes (the transport table of test/2D/viscous/mms): the viscous
+#  fluxes of the band faces and of the pieces, from quadratic fits evaluated in
+#  parallel loops of their own.
 #===============================================================================
 set -uo pipefail
 
@@ -38,6 +41,7 @@ MASTER=../../../bin/MOSE
 LOCAL=./bin/MOSE
 SOD=../../1D/Sod79
 COMMON=../../common/Air
+TRANSPORT_NS=../../2D/viscous/mms/INPUT/transport.dat
 
 ulimit -s unlimited 2>/dev/null || true
 export KMP_STACKSIZE=100M
@@ -126,11 +130,13 @@ else
 fi
 
 # --- cut-overlap: the pairs A20 and D of test/checks/cut-overlap/decks --------
-for c in A20:bump:symmetry D:bumpw:symmetry B:bump:extrapolation B-convex:bump:extrapolation; do
+for c in A20:bump:symmetry D:bumpw:symmetry B:bump:extrapolation B-convex:bump:extrapolation A20-ns:bump:symmetry; do
   IFS=: read -r tag st faces <<< "$c"
   extra=
+  transport=
   [[ $tag == *-convex ]] && extra="cut-overlap-fill = convex"
-  ( DECKS=$HERE/../cut-overlap/decks; COMMON=$HERE/$COMMON; source "$DECKS/cases.sh"
+  [[ $tag == *-ns ]] && { extra="Y:equations = navier-stokes"; transport=$HERE/$TRANSPORT_NS; }
+  ( DECKS=$HERE/../cut-overlap/decks; COMMON=$HERE/$COMMON; TRANSPORT=$transport; source "$DECKS/cases.sh"
     mkcase "$HERE/OUTPUT/cut-$tag" ${tag%%-*} 1 $faces $st rk3:10 "$extra" ) || { status=1; continue; }
   for n in 1 4; do
     ( cd "OUTPUT/cut-$tag" && OMP_NUM_THREADS=$n "$HERE/$LOCAL" > "solve_omp$n.log" 2>&1 )

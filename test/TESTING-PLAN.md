@@ -82,7 +82,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
-| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill | 1.2 |
+| `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube, a chimera case and three cut-overlap decks, one again with the convex fill, one again with Navier-Stokes | 1.2 |
 | `Restart.Counters` | identity | a restart carries every counter: numbered outputs, histories, probes | 4.2 |
 | `TimeIntegration.TimeControl` | order | second order in time with a time-dependent inlet, time tables, stop rules | 3.2 |
 | `TimeIntegration.Quasi2DSymmetry` | invariant | symmetry faces of quasi-2-D and 1-D cases: round-off in w does not grow | 4.6 |
