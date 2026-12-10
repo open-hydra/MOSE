@@ -4,11 +4,12 @@ import matplotlib as mpl
 from numpy import linspace
 import numpy as np
 from pathlib import Path
-from exactpack.solvers.noh import Noh
 import sys
 import os
 import warnings
 warnings.filterwarnings("ignore")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common" / "python"))
+from exact_solutions import noh
 
 # Configure matplotlib for transparent SVG with theme-aware styling
 mpl.rcParams.update({
@@ -43,8 +44,8 @@ args = parser.parse_args()
 output_dir = "OUTPUT"
 folder_name = os.path.basename(os.getcwd())
 
-# Evaluate exact solution via ExactPack
-solver = Noh(gamma=1.4, geometry=1); t = 1.0
+# Evaluate exact solution (test/common/python/exact_solutions.py)
+solver = lambda x, t: noh(x, t, 1.4); t = 1.0
 nx = 50
 xe = linspace(0.5*0.5/nx, 0.5-0.5*0.5/nx, nx)
 soln1 = solver(xe, t)

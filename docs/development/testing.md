@@ -27,7 +27,7 @@ test/
 
 | Category | Location | What is checked |
 |----------|----------|-----------------|
-| **1-D shock tubes** | `test/1D/` | Density, velocity, pressure profiles against exact solutions (ExactPack) |
+| **1-D shock tubes** | `test/1D/` | Density, velocity, pressure profiles against exact solutions |
 | **2-D inviscid** | `test/2D/euler/` | Converged Euler flow fields against exact or reference data |
 | **2-D viscous** | `test/2D/viscous/` | Converged Navier–Stokes / RANS solutions against reference data, manufactured solutions |
 | **3-D** | `test/3D/` | 3-D flow cases |
@@ -209,17 +209,8 @@ Test cases symlink to these files rather than duplicating them.
 
 ## Reference Solution Generation
 
-The 1-D reference solutions are generated using
-[ExactPack](https://github.com/lanl/ExactPack), which provides exact
-Riemann-problem solvers for canonical test cases (Sod, Toro, Einfeldt,
-Noh, etc.).
-
-ExactPack is not on PyPI and is not a submodule: install
-it from LANL's GitHub, pinned to the tag CI uses:
-
-```bash
-pip install "ExactPack @ git+https://github.com/lanl/ExactPack.git@1.7.11"
-```
-
-The `verify.py` scripts use ExactPack to compute the exact solution
-on the same grid and compare point-by-point.
+The exact solutions of the 1-D tubes (Sod, Toro, Einfeldt) and of the Noh
+problem come from `test/common/python/exact_solutions.py`: the exact
+Riemann solver of an ideal gas (Toro, ch. 4) and the closed form of Noh.
+They agree with ExactPack 1.7.11 to 1e-10. The `verify.py` scripts compute
+them on the grid of the run and compare point by point.
