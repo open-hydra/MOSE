@@ -69,6 +69,10 @@ states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho =
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
   linrad (the velocity (LINRAD_U0, LINRAD_A y, LINRAD_A z) at uniform density and pressure: a radial velocity
   proportional to the distance from the x axis, axisymmetric, so a wedge about x holds it; a uniform viscous stress),
+  radx (linrad with the radial velocity r (LINRAD_A + RADX_E x), r the distance from the x axis: the hoop stress
+  varies along x, the viscous force (2/3 mu RADX_E, 0, 0) is uniform), pois (the axial velocity POIS_U0 + POIS_B r^2
+  at uniform density and pressure, Poiseuille's profile: the viscous force (4 mu POIS_B, 0, 0) uniform), axshear (the
+  axial velocity AXS_U0 + AXS_B r: a uniform shear stress mu AXS_B across r, the viscous force (mu AXS_B / r, 0, 0)),
   linvelsym (LINVS_U0 + LINVS_GRAD x at uniform density and pressure: v proportional to y, u and w linear in x and z
   only, so that a symmetry plane y = 0 mirrors it exactly, with d v / d y and the derivatives along the plane non-zero),
   mms (the field periodic3d of the manufactured-solution driver, test/unit/mms.f90), linnut (at rest, uniform density
@@ -117,6 +121,9 @@ RHO, P = 1.2, 1.0e5
 LINVEL_U0 = (30.0, 15.0, 7.5)                                                          # m/s
 LINVEL_GRAD = ((0.3, -0.2, 0.1), (0.05, 0.4, -0.3), (-0.1, 0.2, 0.25))                # du_i/dx_j, 1/s
 LINRAD_U0, LINRAD_A = 20.0, 0.4                     # linrad: u = LINRAD_U0, (v, w) = LINRAD_A (y, z); m/s, 1/s
+RADX_E = 0.4                                        # radx: (v, w) = (LINRAD_A + RADX_E x) (y, z); 1/(m s)
+POIS_U0, POIS_B = 20.0, 20.0                        # pois: u = POIS_U0 + POIS_B (y^2 + z^2); m/s, 1/(m s)
+AXS_U0, AXS_B = 20.0, 20.0                          # axshear: u = AXS_U0 + AXS_B (y^2 + z^2)^(1/2); m/s, 1/s
 LINVS_U0 = (30.0, 0.0, 7.5)                                                            # m/s
 LINVS_GRAD = ((0.3, 0.0, 0.1), (0.0, 0.4, 0.0), (-0.1, 0.0, 0.25))                     # du_i/dx_j, 1/s
 LINNUT_A, LINNUT_G = 50.0, (20.0, -15.0, 10.0)                                       # nu~ (m2/s), its gradient (m/s)
@@ -520,6 +527,13 @@ def state(name, x, r=1):
         return mms_periodic3d(x)
     if name == 'linrad':
         return [RHO, LINRAD_U0, LINRAD_A * x[1], LINRAD_A * x[2], P]
+    if name == 'radx':
+        s = LINRAD_A + RADX_E * x[0]
+        return [RHO, LINRAD_U0, s * x[1], s * x[2], P]
+    if name == 'pois':
+        return [RHO, POIS_U0 + POIS_B * (x[1] ** 2 + x[2] ** 2), 0.0, 0.0, P]
+    if name == 'axshear':
+        return [RHO, AXS_U0 + AXS_B * math.sqrt(x[1] ** 2 + x[2] ** 2), 0.0, 0.0, P]
     if name == 'linvel':
         return [RHO] + [LINVEL_U0[i] + sum(LINVEL_GRAD[i][j] * x[j] for j in range(3)) for i in range(3)] + [P]
     if name == 'linvelsym':

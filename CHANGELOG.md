@@ -57,11 +57,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   partly offset (the density error of the cut cells of `A0e1e-6` 1.72 times that with linear gradients). Set-up writes
   the fits per ring and warns where two rings do not span a quadratic in the directions of the block: that cell's
   viscous fluxes take its linear least-squares gradient, first order, as in a cut layer between a wall and the owner
-  whose cells across the layer are retired (4 of the 156 cut cells of the deck `W`). The sources of Spalart-Allmaras and
-  the symmetry planes keep the linear gradients. Not measured: an owner coarser than the cut block. Cost per iteration
-  on `A20`: 10 % to 20 %. Tests `Cut.ViscousTruncation`, `Cut.MMSViscous`, `Cut.MMSViscousPair` (the pairs against the
-  cut block alone), the viscous closure of the plane and of the wedge one cell thick in `Cut.FreeStream`, the species of
-  a viscous gas of two in `Cut.Conservation`.
+  whose cells across the layer are retired (4 of the 156 cut cells of the deck `W`), and next to the axis of a wedge.
+  The sources of Spalart-Allmaras and the symmetry planes keep the linear gradients. Not measured: an owner coarser than
+  the cut block. Cost per iteration on `A20`: 10 % to 20 %. Tests `Cut.ViscousTruncation`, `Cut.MMSViscous`,
+  `Cut.MMSViscousPair` (the pairs against the cut block alone), the viscous closure of the plane and of the wedge one
+  cell thick in `Cut.FreeStream` (on the wedge a radial velocity, a hoop stress that varies along the axis, Poiseuille's
+  profile and an axial velocity linear in the radius), the species of a viscous gas of two in `Cut.Conservation`.
 
 ### Changed
 

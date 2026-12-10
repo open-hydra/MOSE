@@ -28,15 +28,26 @@
 #  take their third direction from the face ghosts of the thin direction: T
 #  (a plane, its faces across the thickness 0) at level 1 with linvel, at
 #  most 5e-11 as above (7.1e-13 measured); D (a wedge about x, its k faces
-#  200, which turn the velocity) at levels 1 and 2 with linrad (a radial
-#  velocity proportional to the distance from the axis, axisymmetric, so the
-#  wedge holds it), at most 5e-3: the wedge's own scheme is not exact for it
-#  (6.8e-5 in H inner), measured 2.0e-3 in H layer 1 and 1.7e-3 in G's
-#  regular cells at level 2. A fit in the plane alone, no derivative across
-#  it, misses the hoop strain: 0.41 to 1.05. The fits of T
-#  at level 1 and of D at level 2 are all quadratic (the set-up's log); on D
-#  at level 1, where one row of G lies between the cut and its outer face
-#  r = 0.7, some take the linear least squares: printed, not gated.
+#  200, which turn the velocity) at levels 1 and 2 with four axisymmetric
+#  velocities at uniform density and pressure, the viscous part of each
+#  cell's momentum residual against div tau at the cell (r the distance from
+#  the axis): linrad (a radial velocity a r: a uniform stress, div tau = 0),
+#  radx (the radial velocity r (a + e x): a hoop stress that varies along x,
+#  div tau = (2/3 mu e, 0, 0)), pois (Poiseuille's axial velocity
+#  u0 + b r^2: div tau = (4 mu b, 0, 0)) and axshear (the axial velocity
+#  u0 + b r: div tau = (mu b / r, 0, 0)); max |R_v - div tau| V / (|tau| h^2)
+#  per region at most 5e-3, measured at most 2.00e-3, 2.02e-3, 2.82e-3 and
+#  2.05e-3, each in H layer 1. The wedge's own scheme is not exact for a
+#  radial velocity: the cut block alone leaves 6.8e-5 per cell, where the
+#  misses of a cell's opposite faces cancel; a cell with one face of the cut
+#  and the others of the scheme keeps more of them, 1.7e-3 at level 2 in the
+#  regular cells of G beside the band. With linear gradients in the band
+#  radx, pois and axshear miss by up to 5.8e-3, 3.7e-2 and 1.6e-2; a fit in
+#  the plane alone, no derivative across it, misses the hoop strain of linrad
+#  and radx by 0.38 to 1.05. The fits of T at level 1 and of D at level 2
+#  are all quadratic (the set-up's log); on D at level 1, where one row of G
+#  lies between the cut and its outer face r = 0.7, some take the linear
+#  least squares: printed, not gated.
 #  With Navier-Stokes, the conduction switched off (prandtl = 1e30), the
 #  energy of the same residual: the work of the stress, tau : grad u per cell
 #  (u linear), against its closed form, in units of |tau| |u| h^2 (u at the
@@ -286,10 +297,11 @@ mkcase $ns A20 1 extrapolation linvel res "Y:equations = navier-stokes;Y:prandtl
 python3 -B "$DECKS/check_cut.py" viscous 5e-11 0.25 -e 6e-11 0.4 "H layer 1,G cut=3.5e-5,G grouped=5.5e-5" \
   -l "H layer 1=5e-10,G cut=5e-10,G grouped=5e-10" "${pairs[@]}" || fail=1
 
-# the viscous closure of the blocks one cell thick: T (a plane) with linvel, D (a wedge about x) with linrad
+# the viscous closure of the blocks one cell thick: T (a plane) with linvel, D (a wedge about x) with linrad, radx,
+# pois and axshear
 thin=()
 wedge=()
-for c in T:1:linvel D:1:linrad D:2:linrad; do
+for c in T:1:linvel D:1:linrad D:2:linrad D:1:radx D:2:radx D:1:pois D:2:pois D:1:axshear D:2:axshear; do
   deck=${c%%:*}; rest=${c#*:}; r=${rest%%:*}; st=${rest#*:}
   ns=OUTPUT/$deck-r$r-$st-ns
   eu=OUTPUT/$deck-r$r-$st-euler
@@ -297,9 +309,9 @@ for c in T:1:linvel D:1:linrad D:2:linrad; do
     mkcase $eu $deck $r extrapolation $st res && runcase $eu 1 || { fail=1; continue; }
   if [[ $deck == T ]]; then thin+=($ns $eu); else wedge+=($ns $eu); fi
   fits=$(grep -a -o '[0-9]* over one index ring, [0-9]* over two' $ns/run.log)
-  if [[ $c == D:1:linrad ]]; then
-    echo "         not gated: $deck-r$r-$st-ns: fits $fits; $(grep -a -o '[0-9]* cells whose neighbours' $ns/run.log \
-      || echo 'none') take the linear least squares"
+  if [[ $deck == D && $r == 1 ]]; then
+    [[ $st == linrad ]] && echo "         not gated: $deck-r$r-$st-ns: fits $fits; $(grep -a -o \
+      '[0-9]* cells whose neighbours' $ns/run.log || echo 'none') take the linear least squares"
   elif grep -a -q 'do not span a quadratic' $ns/run.log; then
     echo "  [FAIL] $deck-r$r-$st-ns: fits $fits, and some take the linear least squares:"
     grep -a 'do not span a quadratic' $ns/run.log | sed 's/^ */        /'
