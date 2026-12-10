@@ -31,6 +31,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -86,7 +89,7 @@ fail() { echo "MPIDecompositionMap: FAIL — $*"; exit 1; }
 
 # key <value>: decomposition-map in [MOSE-IO], the last section of input.ini (no value: the key left out)
 key() {
-  sed -i '/^decomposition-map/d' input.ini
+  sed_i '/^decomposition-map/d' input.ini
   if [[ -n ${1:-} ]]; then echo "decomposition-map = $1" >> input.ini; fi
 }
 

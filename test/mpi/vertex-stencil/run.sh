@@ -106,7 +106,7 @@ done
 
 # The same box with equilibrium chemistry: the air as one species of one element
 printf '1\nAir\n\ncomposition\n1\n' > INPUT/composition.txt
-sed -i 's/^schmidt   = 1.0$/schmidt   = 1.0\nchemistry = equilibrium/' input.ini
+awk '{print} /^schmidt   = 1.0$/{print "chemistry = equilibrium"}' input.ini > input.ini.new && mv input.ini.new input.ini
 grep -q '^chemistry = equilibrium$' input.ini || fail "input.ini with chemistry"
 run 1 1 chem-1x1
 run 2 1 chem-2x1

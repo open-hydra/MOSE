@@ -1,13 +1,20 @@
-!> Unit check of the low-Mach Roe flux (riemann-solver = LMRoe, the pointer Riemann) against the flux of
-!> docs/theory/numerics/riemann/roe.md written here for one species of constant cp, the gas of test/common/Air
-!> (W = 28.970418, cp = 1004.5 J/(kg K), the real FLINT functions on tables filled from the definition):
+!> Unit check of the Riemann solvers (the pointer Riemann, riemann-solver), on the gas of test/common/Air with one
+!> species of constant cp (W = 28.970418, cp = 1004.5 J/(kg K), the real FLINT functions on tables filled from the
+!> definition), on the face of normal n = (3, 2, 1)/sqrt(14): the unit normal in part 1, as MOSE passes it; (6, 4, 2)
+!> in part 2, which the Roe solvers scale to unit length.
+!>
+!> 1. Consistency, every solver of riemann-solver: two equal states give the physical flux F(q) . n, so that a uniform
+!>    flow stays uniform. At rest and in the flow (60, -40, 20) m/s, at 65 degrees from the normal, with the shock
+!>    sensor switch 0 and 1, riemann-options-Mco = 0.1, the reference velocity of the preconditioning (HLLC-PC) the speed
+!>    of sound. The outputs are 1e300 before the call, so one the routine leaves unwritten fails. The low-Mach Roe solver
+!>    read |u|^2 of its Roe state undefined, and the exact solver took the kinetic energy of the normal velocity alone
+!>    in its energy flux: both broke this in the oblique flow.
+!>
+!> 2. The low-Mach Roe flux (LMRoe) against the flux of docs/theory/numerics/riemann/roe.md written here:
 !>   F = (F_L + F_R)/2 - 1/2 sum_k |lambda_k| alpha_k r_k on the Roe-averaged state (rho~, u~, H~, a~^2 =
 !>   (gamma - 1)(H~ - |u~|^2/2)), the jump of the normal velocity in the two acoustic strengths times
-!>   phi = max(Mco, min(1, (|u~_n| + |u~_t|)/a~)), Mco = 0.1 (riemann-options-Mco).
-!> The cases, on the face of normal (3, 2, 1)/sqrt(14) (the routine takes the normal as given and scales it to unit
-!> length; the normal passed here is (6, 4, 2)):
-!>   uniform  a uniform state moving along (60, 40, 20) m/s: F = F(q), the dissipation vanishes. The five outputs are
-!>            1e300 before the call, so one the routine leaves unwritten fails
+!>   phi = max(Mco, min(1, (|u~_n| + |u~_t|)/a~)), Mco = 0.1 (riemann-options-Mco). The cases:
+!>   uniform  a uniform state moving along (60, 40, 20) m/s: F = F(q), the dissipation vanishes
 !>   contact  density 1.2 | 0.6 kg/m3 at the same pressure and velocity, the gas crossing the face either way: the
 !>            upwind flux F(q_L) or F(q_R) (Roe's flux resolves an isolated contact exactly); only the entropy wave
 !>            is present, whose energy entry is |u~|^2/2
@@ -15,10 +22,11 @@
 !>            Mco a~: phi = 1, the plain Roe flux
 !>   low      a jump in every variable at (|u~_n| + |u~_t|)/a~ = 0.23: phi is that Mach number
 !>   floor    a jump in every variable near rest, (|u~_n| + |u~_t|)/a~ below Mco: phi = Mco
+!>
 !> Each row of the flux is compared with the reference relative to the scale of its row, rho (|u| + a), p + rho |u|^2
-!> and (E + p)(|u| + a) of the left state: within tol. The preset catches an output left unwritten in any build; a NaN
-!> output fails the comparison only in builds without fast math (-ffast-math lets the compiler assume no NaN).
-program lmroe_flux_check
+!> and (E + p)(|u| + a) of the left state: within tol. A NaN output fails the comparison only in builds without fast
+!> math (-ffast-math lets the compiler assume no NaN).
+program riemann_flux_check
   use iso_fortran_env, only: R8 => real64
   use MOSE_Global_m, only: nsc
   use MOSE_Config_Types_m, only: obj_riemann
@@ -26,13 +34,15 @@ program lmroe_flux_check
   use FLINT_Lib_Thermodynamic, only: ns, Tmin, Tmax, wm_tab, Ri_tab, cp_tab, h_tab, s_tab, Runiv, &
                                      build_transposed_tables, f_Rtot, f_ss
   implicit none
-  integer, parameter :: ncase = 6
+  integer, parameter :: ncase = 6, nsolver = 15
+  character(len=12), parameter :: solvers(nsolver) = [character(len=12) :: 'AUSM+', 'AUSM+M', 'exact', 'HLLE', &
+    'HLLC-PC', 'HLLC', 'HLLC+Chen', 'HLLC+Tramel', 'HLLE++', 'HLLC Rotated', 'LLF', 'SLAU', 'SLAU2', 'LMRoe', 'MiczekRoe']
   real(R8), parameter :: cp = 1004.5_R8, mco = 0.1_R8, tol = 1.0e-13_R8
   real(R8), parameter :: nrm(3) = [6.0_R8, 4.0_R8, 2.0_R8]
   character(len=10) :: names(ncase)
   real(R8) :: R, gam, n(3), sl(5), sr(5), fl(5), fr(5), ref(5), scale(5), err(5), worst
-  integer :: c, iT
-  logical :: ok
+  integer :: c, iT, s, st, isw
+  logical :: ok, ok1
 
   ! One species of constant cp
   ns = 1; nsc = 1
@@ -51,12 +61,37 @@ program lmroe_flux_check
   call build_transposed_tables()
 
   obj_riemann%Mco = mco
+  n = nrm / norm2(nrm)
+  ok = .true.
+
+  ! 1. Consistency of every solver
+  worst = 0.0_R8
+  do s = 1, nsolver
+    obj_riemann%description = solvers(s)
+    call Assign_Riemann_Solver()
+    ok1 = .true.
+    do st = 1, 2
+      sl = [1.2_R8, 0.0_R8, 0.0_R8, 0.0_R8, 1.0e5_R8]
+      if (st == 2) sl(2:4) = [60.0_R8, -40.0_R8, 20.0_R8]
+      call physical(sl, ref)
+      do isw = 0, 1
+        call solver_flux(sl, sl, real(isw, R8), fl)
+        err = abs(fl - ref) / row_scale(sl)
+        if (any(.not. (err <= tol))) ok1 = .false.
+        worst = max(worst, maxval(err))
+      end do
+    end do
+    write(*,'(1X,A12,A,A)') solvers(s), ': F(q, q) = F(q) at rest and in the oblique flow, switch 0 and 1', &
+      merge('  ok  ', '  FAIL', ok1)
+    ok = ok .and. ok1
+  end do
+  write(*,'(A,ES10.3,A,ES9.2,A)') ' consistency: largest |F - F(q)|/scale = ', worst, ' (tol ', tol, ')'
+
+  ! 2. The low-Mach Roe flux against the documentation
   obj_riemann%description = 'LMRoe'
   call Assign_Riemann_Solver()
-  n = nrm / norm2(nrm)
 
   names = [character(len=10) :: 'uniform', 'contact +', 'contact -', 'fast-t', 'low', 'floor']
-  ok = .true.
   worst = 0.0_R8
   do c = 1, ncase
     ! states: rho, u, v, w, p
@@ -111,10 +146,10 @@ program lmroe_flux_check
   write(*,'(A,ES10.3,A,ES9.2,A)') ' largest |F - F_ref|/scale = ', worst, ' (tol ', tol, ')'
 
   if (.not. ok) then
-    write(*,'(A)') ' FAIL: the LMRoe flux differs from the Roe flux with the low-Mach factor of the documentation'
+    write(*,'(A)') ' FAIL: a solver does not keep a uniform flow, or the LMRoe flux differs from the documentation'
     error stop 1
   end if
-  write(*,'(A)') ' PASS: the LMRoe flux is the Roe flux with the low-Mach factor of the documentation'
+  write(*,'(A)') ' PASS: every solver keeps a uniform flow; the LMRoe flux is the Roe flux with the low-Mach factor of the documentation'
 
 contains
 
@@ -130,6 +165,20 @@ contains
     call Riemann(d1, a(2), a(3), a(4), a(5), c1, a(1), d2, b(2), b(3), b(4), b(5), c2, b(1), 1.0_R8, 0.0_R8, 0.0_R8, &
                  nrm(1), nrm(2), nrm(3), f(1), f(2), f(3), f(4), f(5))
   end subroutine lmroe
+
+  !> The flux of the solver in use on the unit normal n, as MOSE passes it, the sensor switch sw, the reference velocity
+  !> of the preconditioning the speed of sound; its five outputs 1e300 before the call
+  subroutine solver_flux(a, b, sw, f)
+    real(R8), intent(in)  :: a(5), b(5), sw
+    real(R8), intent(out) :: f(5)
+    real(R8) :: d1(1), d2(1), c1, c2
+    d1 = a(1); d2 = b(1)
+    c1 = f_ss(d1, a(5), a(1), f_Rtot(d1))
+    c2 = f_ss(d2, b(5), b(1), f_Rtot(d2))
+    f = 1.0e300_R8
+    call Riemann(d1, a(2), a(3), a(4), a(5), c1, a(1), d2, b(2), b(3), b(4), b(5), c2, b(1), sw, c1, c2, &
+                 n(1), n(2), n(3), f(1), f(2), f(3), f(4), f(5))
+  end subroutine solver_flux
 
   !> F(q) . n of a state (rho, u, v, w, p)
   subroutine physical(a, f)
@@ -201,4 +250,4 @@ contains
     s(5) = (e + a(5)) * (um + c)
   end function row_scale
 
-end program lmroe_flux_check
+end program riemann_flux_check

@@ -1,4 +1,4 @@
-"""SupersonicInlet (run.sh): the supersonic inlet (405) with the flow direction normal, inputs and a reader of the outputs.
+"""InletDirection (run.sh), part 1: the supersonic inlet (405) with the flow direction normal, inputs and a reader of the outputs.
 
 The 405 imposes the velocity M a d, d = (cos alpha cos beta, sin alpha cos beta, sin beta). With alpha and beta both normal, d
 is the unit normal of the face into the domain; with one of them normal, that angle is the one of the normal into the domain,

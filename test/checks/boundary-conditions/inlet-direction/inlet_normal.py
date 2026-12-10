@@ -1,4 +1,4 @@
-"""InletNormal (run.sh): the subsonic inlets with the flow direction normal on faces whose normal has no x component.
+"""InletDirection (run.sh), part 2: the subsonic inlets with the flow direction normal on faces whose normal has no x component.
 
 With alpha and beta both normal the gas enters along the normal of the face. The angles are defined against x
 (v = u tan alpha, w = u tan beta): a direction in the y-z plane has no such angles, and the face normal is taken as it

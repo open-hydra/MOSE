@@ -75,15 +75,13 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Test | Kind | Checks | s |
 |---|---|---|--:|
 | `Sod79` | exact | Sod tube against the exact solution | 1.4 |
-| `Einfeldt91` | exact | Einfeldt 1-2-0 tube against the exact solution (ExactPack) | 2.0 |
-| `Toro99` | exact | Toro tubes against the exact solution (ExactPack) | 2.4 |
+| `Einfeldt91` | exact | Einfeldt 1-2-0 tube against the exact solution | 2.0 |
+| `Toro99` | exact | Toro tubes against the exact solution | 2.4 |
 | `ShuOsher` | reference | Shu-Osher problem, N=200 against the N=1600 reference | 0.4 |
 | `ShuOsherConvergence` | order | Shu-Osher on N=200, 400, 800: monotone convergence | 4.5 |
 | `PrandtlMeyer` | exact | Prandtl-Meyer expansion against the analytic solution | 4.9 |
 | `FlatPlateTMR.Reference` | reference | criteria of the V&V page from the stored results (CFL3D, FUN3D, TAU) | 1.3 |
 | `RiemannSmoke` | robustness | every Riemann solver stays positive, shock sensor on | 1.7 |
-| `RiemannTangential` | invariant | Sod tube with a uniform tangential velocity: density, u and p as without it, exact solver and HLLC | - |
-| `RiemannFreeStream` | invariant | the Riemann solvers but HLLC-PC keep a uniform flow next to extrapolation faces, corners included | - |
 | `NumericsSmoke` | robustness | limiter, scheme, reconstruction and variable sweep stays positive | 1.6 |
 | `Conservation` | invariant | closed slip-wall box conserves mass to round-off | 1.3 |
 | `OpenMPEquiv` | identity | 1 against 4 threads, bit for bit: Sod tube and a chimera case | 1.2 |
@@ -100,8 +98,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `BoundaryConditions.RotatingFrame` | contract | stationary faces of the rotating frame are read and listed | 0.5 |
 | `BoundaryConditions.WallHeatSign` | exact | sign of the wall heat flux and of the wall stress | 0.7 |
 | `BoundaryConditions.Extrapolation400` | exact | extrapolation faces 400: flux of the cell state, report of the gas entering | 0.9 |
-| `BoundaryConditions.SupersonicInlet` | exact | supersonic inlet 405 with the flow direction normal | 1.0 |
-| `BoundaryConditions.InletNormal` | invariant | subsonic inlets with the flow direction normal, the normal without an x component: no velocity across it | - |
+| `BoundaryConditions.InletDirection` | exact | inlets with the flow direction normal: 405 against its angles, the subsonic inlets on normals without an x component | 1.0 |
 | `Connections.ChimeraFace` | exact | viscous stencil of chimera faces on a linear field | 0.4 |
 | `Connections.ConnectionFlux` | identity | faces between blocks: one block equals two, bit for bit, and conserves | 0.7 |
 | `Connections.ConnectionOrder` | identity | sorted and reversed connection records give the same bits, also with a block one cell thick | 0.4 |
@@ -122,7 +119,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | `QCR2000Stress` | unit | QCR2000 constitutive relation | <0.1 |
 | `CellVolume` | unit | cell volume from the metric tensor | <0.1 |
 | `ReflectivePressure` | unit | face pressure of a reflective wall | <0.1 |
-| `LMRoeFlux` | unit | low-Mach Roe flux against the Roe flux with the low-Mach factor of the documentation | - |
+| `RiemannFlux` | unit | every Riemann solver keeps a uniform flow, F(q, q) = F(q); the low-Mach Roe flux against the documentation | - |
 | `VolatileOrder` | unit | rounding order of VOLATILE variables | <0.1 |
 | `BilinearDistance` | unit | wall distance to a bilinear face | <0.1 |
 | `RemoteBlocks` | unit | blocks held by an MPI rank | <0.1 |
@@ -141,7 +138,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 
 | Test | Kind | Checks | s |
 |---|---|---|--:|
-| `Noh87` | exact | Noh implosion against the exact solution (ExactPack) | 5.2 |
+| `Noh87` | exact | Noh implosion against the exact solution | 5.2 |
 | `UnityLewisDiffusion` | order | diffusion with Sc = Pr = 1 in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box | - |
 | `MulticomponentDiffusion` | order | mixture-averaged diffusion in a closed box, N=50, 100, 200 against a spectral low-Mach solution: order 2, pressure of the closed box | - |
 | `IsentropicVortex` | order | isentropic vortex on 32, 64, 128 cells: order of accuracy | 60 |
@@ -227,7 +224,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Time schemes (euler, RK2, RK3) | ◐ | order of RK2 and RK3: `TimeIntegration.TimeControl`, `.TurbulenceSources`; positivity with all three: `NumericsSmoke` | order of forward Euler |
 | Integration variables (cons, prim, prec) | ◐ | cons, prim: `NumericsSmoke`; the prim and prec update against the Weiss–Smith matrix: `PrecTransform`; prec with HLLC-PC: `Connections.ConnectionFlux`, `TimeIntegration.LocalTimeStep`, `Preconditioning`; refusals: `InputChecks.PrecScope` | accuracy of prim; prec with fluxes other than HLLC-PC |
 | Reconstruction and limiters | ◐ | MUSCL and first order; all five limiters stay positive (`NumericsSmoke`); face bounds (`MusclFaceBounds`); accuracy with van Leer (`IsentropicVortex`) and mc (`Sod79`) | accuracy with van Albada, minmod, superbee |
-| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; a uniform tangential velocity changes nothing else, exact solver and HLLC: `RiemannTangential`; a uniform flow next to extrapolation faces, every solver but HLLC-PC: `RiemannFreeStream`; the LMRoe flux against the Roe flux with its low-Mach factor: `LMRoeFlux` | LMRoe and MiczekRoe at low Mach only in the Gresho vortex (outside ctest) |
+| Riemann solvers (15) | ◐ | 11 in `RiemannSmoke`; HLLC+Chen and HLLC-PC in `Connections.ConnectionFlux`; HLLC-PC in `Preconditioning`; the exact solver against the flux of the exact face state, tangential velocities included: `ExactRiemannFlux`; F(q, q) = F(q) for all 15 and the LMRoe flux against the Roe flux with its low-Mach factor: `RiemannFlux` | LMRoe and MiczekRoe at low Mach only in the Gresho vortex (outside ctest) |
 | Low Mach | ◐ | `Preconditioning` (Mach 0.01 and 0.001) | accuracy of the low-Mach floor of the other solvers |
 | Viscous fluxes | ☑ | patch tests: `ViscousPatch.*`; order: `MMSViscous`, `MMSViscousSkewed`, `MMSViscous3D` | — |
 | Multi-block and chimera | ◐ | `Connections.*`; with MPI `MPIConnectionFlux`, `MPIConnectionOrder` | 3-D faces with permuted indices; connections with multigrid and RANS |
@@ -235,7 +232,7 @@ identities). No experiment is compared inside ctest; the experiments are among t
 | Multirate integrator | ☑ | the `Multirate.*` tests: identity, conservation, order, shocks, restart, input, MPI | — |
 | Multigrid cycle (FAS) | ◐ | `cycle = none` with the other keys set is the solver without the cycle: `TimeIntegration.MultigridNoneInert`; the cycle from `cycle-start` and the RANS equations in it from `cycle-turbulence-start`: `TimeIntegration.MultigridStart`; restart and ranks × threads with the cycle: `Restart.Counters`, `MPIBitIdentity`; a cycle that cannot work stops, at the set-up and at a reading of `input.ini`, and the grid level in the shell line: `TimeIntegration.MultigridChecks`; the same converged skin friction as the grid sequencing on the laminar flat plate, both within the tolerance of Blasius, in at most half the iterations: `FlatPlateLaminar.FAS` | the convergence of the cycle on the RANS cases (measured outside ctest: V&V page Multigrid Cycles (FAS)) |
 | Residual smoothing, grid sequencing, CFL ramp | ☐ | implicit only | a test of each |
-| Mirror symmetry, free stream (single rate) | ◐ | free stream next to extrapolation faces on a Cartesian box, one step: `RiemannFreeStream`; the multirate has both: `Multirate.Sym`, `.Free` | mirror symmetry; free stream on a curvilinear multi-block mesh for the single-rate step |
+| Mirror symmetry, free stream (single rate) | ◐ | F(q, q) = F(q) of every Riemann solver: `RiemannFlux`; the multirate has both: `Multirate.Sym`, `.Free` | mirror symmetry; free stream on a curvilinear multi-block mesh for the single-rate step |
 | 3-D inviscid | ☐ | — | an isentropic vortex or Euler manufactured case |
 
 ### Physics

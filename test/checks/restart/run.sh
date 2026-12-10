@@ -37,6 +37,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -187,7 +190,7 @@ EOF
       ( cd "$d" && write_ini_vtk 1 false )
       file=OUTPUT/field.vtm
     fi
-    if [[ $kind == steady ]]; then sed -i 's/^time-accurate = true$/time-accurate = false/' "$d/input.ini"; fi
+    if [[ $kind == steady ]]; then sed_i 's/^time-accurate = true$/time-accurate = false/' "$d/input.ini"; fi
     ( cd "$d" && "$SOLVER" > solve.log 2>&1 ); rc=$?
     if [[ $rc -ne 0 ]] && command grep -q "ERROR\] Restart from $file: the solution holds no time" "$d/solve.log" \
        && command grep -q 'STOP: restart from a solution without a time' "$d/solve.log" \

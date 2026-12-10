@@ -151,15 +151,15 @@ mose_test(Sod79
 mose_test(Einfeldt91
     DIR 1D/Ein91  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Einfeldt 1-2-0 tube against the exact solution (ExactPack)")
+    DESC "Einfeldt 1-2-0 tube against the exact solution")
 mose_test(Noh87
     DIR 1D/Noh87  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Noh implosion against the exact solution (ExactPack)")
+    DESC "Noh implosion against the exact solution")
 mose_test(Toro99
     DIR 1D/Tor99  RUN "./MOSE.sh test && python3 -B verify.py"
     KIND exact  LABELS numerics 1D
-    DESC "Toro tubes against the exact solution (ExactPack)")
+    DESC "Toro tubes against the exact solution")
 mose_test(ShuOsher
     DIR 1D/Shu-Osher  RUN "./MOSE.sh solve && python3 -B verify.py"
     KIND reference  LABELS numerics 1D
@@ -282,14 +282,6 @@ mose_test(RiemannSmoke
     DIR checks/riemann-smoke
     KIND robustness  LABELS numerics 1D
     DESC "every Riemann solver stays positive, shock sensor on")
-mose_test(RiemannTangential
-    DIR checks/riemann-tangential
-    KIND invariant  LABELS numerics 1D
-    DESC "Sod tube with a uniform tangential velocity: density, u and p as without it, exact solver and HLLC")
-mose_test(RiemannFreeStream
-    DIR checks/riemann-freestream
-    KIND invariant  LABELS numerics 3D
-    DESC "the Riemann solvers but HLLC-PC keep a uniform flow next to extrapolation faces, corners included")
 mose_test(NumericsSmoke
     DIR checks/numerics-smoke
     KIND robustness  LABELS numerics 1D
@@ -370,14 +362,10 @@ mose_test(BoundaryConditions.Extrapolation400
     DIR checks/boundary-conditions/extrapolation-400
     KIND exact  LABELS physics 1D
     DESC "extrapolation faces 400: flux of the cell state, report of the gas entering")
-mose_test(BoundaryConditions.SupersonicInlet
-    DIR checks/boundary-conditions/supersonic-inlet
+mose_test(BoundaryConditions.InletDirection
+    DIR checks/boundary-conditions/inlet-direction
     KIND exact  LABELS physics 1D
-    DESC "supersonic inlet 405 with the flow direction normal")
-mose_test(BoundaryConditions.InletNormal
-    DIR checks/boundary-conditions/inlet-normal
-    KIND invariant  LABELS physics 1D
-    DESC "subsonic inlets with the flow direction normal, the normal without an x component: no velocity across it")
+    DESC "inlets with the flow direction normal: 405 against its angles, the subsonic inlets on normals without an x component")
 mose_test(Connections.ChimeraFace
     DIR checks/connections/chimera-face
     KIND exact  LABELS numerics 2D 3D
@@ -470,7 +458,7 @@ mose_test(ViscousPatch.ViscousOpenPatch
 add_fortran_executable(qcr2000_check unit/qcr2000_check.f90)
 add_fortran_executable(cell_volume_check unit/cell_volume_check.f90)
 add_fortran_executable(reflective_pressure_check unit/reflective_pressure_check.f90)
-add_fortran_executable(lmroe_flux_check unit/lmroe_flux_check.f90)
+add_fortran_executable(riemann_flux_check unit/riemann_flux_check.f90)
 add_fortran_executable(volatile_order_check unit/volatile_order_check.f90)
 add_fortran_executable(bilinear_distance_check unit/bilinear_distance_check.f90)
 add_fortran_executable(remote_blocks_check unit/remote_blocks_check.f90)
@@ -493,10 +481,10 @@ mose_test(ReflectivePressure
     COMMAND reflective_pressure_check
     KIND unit  LABELS numerics unit
     DESC "face pressure of a reflective wall")
-mose_test(LMRoeFlux
-    COMMAND lmroe_flux_check
+mose_test(RiemannFlux
+    COMMAND riemann_flux_check
     KIND unit  LABELS numerics unit
-    DESC "low-Mach Roe flux against the Roe flux with the low-Mach factor of the documentation")
+    DESC "every Riemann solver keeps a uniform flow, F(q, q) = F(q); the low-Mach Roe flux against the documentation")
 mose_test(VolatileOrder
     COMMAND volatile_order_check 1 18014398509481984 3
     KIND unit  LABELS numerics unit

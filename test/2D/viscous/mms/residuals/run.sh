@@ -105,6 +105,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -519,7 +522,7 @@ for case in skewed skewed3d; do
 done
 
 echo "-- SA-RC: the shear column as one block, as two blocks, with permuted indices --"
-sed -i 's/^turbulence = SA$/turbulence = SA-RC/' input.ini
+sed_i 's/^turbulence = SA$/turbulence = SA-RC/' input.ini
 printf '\n[MOSE-IO]\nsol-format = vtk raw\n' >> input.ini
 # sarc <layout>: one explicit step, the field kept as OUTPUT/wall-sarc-<layout>/{field.vtm,vtk}
 sarc() {
