@@ -12,8 +12,8 @@ abstract: >-
   and pyrolysing walls, rotating frames and chimera grids. It runs in parallel
   with OpenMP and MPI.
 type: software
-version: 1.0.0
-date-released: 2026-12-10
+version: 1.1.0
+date-released: 2026-12-11
 authors:
   - family-names: Grossi
     given-names: Marco

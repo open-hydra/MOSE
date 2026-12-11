@@ -128,6 +128,10 @@ contains
     if (trim(obj_multigrid%cycle) /= 'none' .and. obj_multigrid%MGL > 1) then
       obj_multigrid%cycle_at_setup = .true.
       obj_multigrid%description = trim(obj_multigrid%cycle)//'-cycle'
+    ! hydra's coupled cycle (HYDRA_FAS): the arrays of a cycle, MOSE's own cycle off
+    else if (obj_sim_param%HYDRA_FAS .and. obj_multigrid%MGL > 1) then
+      obj_multigrid%cycle_at_setup = .true.
+      obj_multigrid%description = 'coupled cycle of hydra-MF ([HYDRA-Multigrid])'
     end if
     ! The FAS cycle accelerates steady runs: the forcing term changes the transient of a time-accurate run. The chemistry
     ! is split from the residual (Strang), so the forcing term of the coarse levels would not hold it. The checks that a
@@ -219,14 +223,14 @@ contains
   !> cycle_at_setup is set) and at every reading of input.ini during the run, on the values read (Read_Inifile_Runtime):
   !> the run never goes on with values that its set-up refuses
   subroutine Cycle_Error(out, key)
-    use MOSE_Config_Types_m, only: obj_multigrid
+    use MOSE_Config_Types_m, only: obj_multigrid, obj_sim_param
     use MOSE_Global_m,       only: model, nrans
     implicit none
     character(len=:), allocatable, intent(out) :: out, key
 
     out = ''
     key = ''
-    if (trim(obj_multigrid%cycle) == 'none') return
+    if (trim(obj_multigrid%cycle) == 'none' .and. .not. obj_sim_param%HYDRA_FAS) return
     if (obj_multigrid%MGL < 2) then
       key = 'cycle'
       out = '[ERROR] The multigrid cycle (cycle = v, w) needs the coarser grid levels: levels > 1 in the Multigrid '// &

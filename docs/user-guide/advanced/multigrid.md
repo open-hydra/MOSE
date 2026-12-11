@@ -101,6 +101,21 @@ Its arrays are allocated at set-up. `cycle = none` switches it off during the ru
 
 How the defaults and these [guidelines](../../vv/fas-cycles.md#guidelines) were chosen is in the V&V ([FAS-cycle verification](../../vv/fas-cycles.md)).
 
+## Under the hydra coupling
+
+With `[HYDRA-Multigrid] levels` above 1, MOSE takes `level<n>-iter` and `prolongated-diter` from `[HYDRA-Multigrid]`,
+and its own `cycle`, `pre-iter`, `post-iter`, `coarse-iter` and `cycle-start` are not read. The cycle is then
+hydra-MF's (`[HYDRA-Multigrid] cycle = v` or `w`, with those keys): MOSE's coarse levels are smoothed together with
+FUSS's, the coupled walls set on every level from both solvers' state, through MOSE's own transfers, forcing terms and
+coarse-level settings. Four keys stay MOSE's, in `[MOSE-Multigrid]`: `damp-restriction`, `damp-prolongation`,
+`cycle-turbulence` and `cycle-turbulence-start` (counted from hydra's `cycle-start`). MOSE's set-up stops, as for
+its own cycle ([When the run stops](#when-the-run-stops)), with a `chemistry` model other than `frozen` and with
+`cycle-turbulence = .true.` and a Reynolds-stress model; hydra stops time-accurate runs and `levels = 1`. See
+[hydra's input guide](https://open-hydra.github.io/hydra/user/input/#hydra-multigrid).
+
+With `[HYDRA-Multigrid] levels = 1` (or no section), MOSE reads its own `[MOSE-Multigrid]`, and its own cycle sees the
+coupled walls on the finest level only: on the coarse levels they are adiabatic.
+
 ## Restart and multigrid
 
 A normal completed run writes its final restart solution on the finest grid. A restart from that solution continues on the finest level; it does not repeat the coarse-grid sequence. Intermediate files such as `field-level<N>` or `field-prolongated` are diagnostic/output products, not the usual restart checkpoint. See [Restart a simulation](../restart.md) and [Restarts in detail](../restart-details.md#limits).
