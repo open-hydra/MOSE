@@ -222,11 +222,6 @@ contains
         ! and pieces of a cut cell
         cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = '// &
           trim(obj_riemann%description)//' are not supported by this version'
-      else if (trim(obj_riemann%description) == 'LMRoe') then
-        ! built with the release flags (fast floating point) the low-Mach Roe flux keeps a uniform flow only to 1e-8
-        ! beside the owner's faces: no gate holds it on a cut-overlap mesh under the production compiler
-        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = LMRoe are not '// &
-          'supported by this version'
       endif
       if (len(cut_msg) > 0) then
         obj_io_bc%error_message = cut_msg

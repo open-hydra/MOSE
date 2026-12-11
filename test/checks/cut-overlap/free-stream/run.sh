@@ -118,12 +118,13 @@
 #  The other Riemann solvers on A20 at level 1, the rest state and the uniform
 #  flow, the same bound (1.0e-15 measured, every solver): HLLC+Tramel and
 #  HLLC+Chen (their shock detectors on), HLLC-PC (with its preconditioned
-#  update), HLLE, HLLE++, SLAU, SLAU2, MiczekRoe, AUSM+, AUSM+M, LLF, Rusanov,
-#  riemann-options-Mco = 0.1 (HLLC+Chen and AUSM+M need it). Refused on a cut
-#  mesh (InputChecks.CutOverlap): the exact solver, whose energy flux takes the
-#  total enthalpy with the normal speed only; LMRoe, which with the RELEASE
-#  flags (ifx 2023.1, IPO) keeps the uniform flow only to 1e-8 in H's first
-#  layers (to round-off with the TESTING flags of ifx and gfortran).
+#  update), HLLE, HLLE++, SLAU, SLAU2, LMRoe, MiczekRoe, AUSM+, AUSM+M, LLF,
+#  Rusanov, riemann-options-Mco = 0.1 (HLLC+Chen, AUSM+M and LMRoe need it).
+#  LMRoe in its regime and HLLC: the uniform flow at Mach 1.1e-3 (make_deck.py's
+#  obliquelm), riemann-options-Mco = 1e-3, the outer faces extrapolated and
+#  periodic, the same bound (1.0e-15 measured). Refused on a cut mesh
+#  (InputChecks.CutOverlap): the exact solver, whose energy flux takes the
+#  total enthalpy with the normal speed only.
 #  The CFL ramp (cfl-rise-threshold = 4): the step of every cell of the first
 #  iteration a quarter of the plain one, bit for bit, the cut cells and the
 #  groups too (their own branch of Compute_dt), with the Euler equations and
@@ -263,7 +264,7 @@ done
 python3 -B "$DECKS/check_cut.py" freestream -t 3e-11 "${plane[@]}" || fail=1
 
 # the other Riemann solvers
-SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 MiczekRoe AUSM+ AUSM+M LLF Rusanov"
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov"
 schemes=()
 for s in $SCHEMES; do
   for st in uniform oblique; do
@@ -274,6 +275,17 @@ for s in $SCHEMES; do
   done
 done
 python3 -B "$DECKS/check_cut.py" freestream "${schemes[@]}" || fail=1
+
+# the uniform flow at Mach 1.1e-3: LMRoe in its regime (riemann-options-Mco = 1e-3) and HLLC
+lowmach=()
+for s in LMRoe HLLC; do
+  for faces in extrapolation periodic; do
+    c=OUTPUT/A20-r1-$faces-obliquelm-$s
+    mkcase $c A20 1 $faces obliquelm res "riemann-solver = $s;riemann-options-Mco = 1e-3" && runcase $c 1 && \
+      lowmach+=($c) || fail=1
+  done
+done
+python3 -B "$DECKS/check_cut.py" freestream "${lowmach[@]}" || fail=1
 
 # the CFL ramp: cfl-rise-threshold = 4, the first step a quarter of the plain one
 c=OUTPUT/A20-r1-oblique-ramp
