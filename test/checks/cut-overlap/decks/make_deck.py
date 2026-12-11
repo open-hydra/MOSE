@@ -65,7 +65,9 @@ faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20
 states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
-  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), shear0 (the steady case's start),
+  started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), vortexlm (vortexo with every
+  velocity times VLM and the temperature dip times VLM^2: Mach about 1e-2), obliquelm (a uniform flow along (3, 2, 1)
+  at Mach 1.1e-3), shear0 (the steady case's start),
   linvel (a linear velocity, LINVEL_U0 + LINVEL_GRAD x, at uniform density and pressure: a uniform viscous stress),
   linrad (the velocity (LINRAD_U0, LINRAD_A y, LINRAD_A z) at uniform density and pressure: a radial velocity
   proportional to the distance from the x axis, axisymmetric, so a wedge about x holds it; a uniform viscous stress),
@@ -517,6 +519,10 @@ def state(name, x, r=1):
         return [1.0, 0.6 * US, 0.0, 0.0, 1.0e5]
     if name == 'vortexo':
         return vortex(x, 0.0, 0.5, 0.5, True)
+    if name == 'vortexlm':
+        return vortex(x, 0.0, 0.5, 0.5, True, VLM)
+    if name == 'obliquelm':
+        return [RHO] + list(OBLIQUE_LM) + [P]
     if name == 'uniform':
         return [RHO, 0.0, 0.0, 0.0, P]
     if name == 'wallvel':
@@ -548,13 +554,16 @@ def state(name, x, r=1):
 # 1 kg/m3, p_ref = 1e5 Pa (velocity unit sqrt(p_ref / rho_ref)); GAMMA = cp / (cp - R) of test/common/Air
 VX0, VY0, VBETA, VR = 0.2, 0.45, 5.0, 0.08
 VINF = (1.0, 0.5, 0.25)
+VLM = 1.0e-2                                        # vortexlm: the velocities of vortexo times VLM
+OBLIQUE_LM = (0.3, 0.2, 0.1)                        # obliquelm: m/s, Mach 1.1e-3
 GAMMA = 1004.5 / (1004.5 - 8314.46261815324 / 28.970418)
 US = math.sqrt(1.0e5)
 
 
-def vortex(x, t, x0=VX0, y0=VY0, periodic=False):
-    """the state at x and time t (s) of the vortex started at (x0, y0); periodic: in the unit cube periodic in x, y"""
-    xc, yc = x0 + VINF[0] * US * t, y0 + VINF[1] * US * t
+def vortex(x, t, x0=VX0, y0=VY0, periodic=False, s=1.0):
+    """the state at x and time t (s) of the vortex started at (x0, y0); periodic: in the unit cube periodic in x, y;
+    s: every velocity times s, the temperature dip times s^2 (the same vortex at a Mach number s times lower)"""
+    xc, yc = x0 + s * VINF[0] * US * t, y0 + s * VINF[1] * US * t
     if periodic:
         X = ((x[0] - xc + 0.5) % 1.0 - 0.5) / VR
         Y = ((x[1] - yc + 0.5) % 1.0 - 0.5) / VR
@@ -562,11 +571,11 @@ def vortex(x, t, x0=VX0, y0=VY0, periodic=False):
         X = (x[0] - xc) / VR
         Y = (x[1] - yc) / VR
     ex = math.exp(0.5 * (1.0 - X * X - Y * Y))
-    u = VINF[0] - VBETA / (2 * PI) * Y * ex
-    v = VINF[1] + VBETA / (2 * PI) * X * ex
-    Tt = 1.0 - (GAMMA - 1.0) * VBETA ** 2 / (8.0 * GAMMA * PI ** 2) * ex * ex
+    u = s * (VINF[0] - VBETA / (2 * PI) * Y * ex)
+    v = s * (VINF[1] + VBETA / (2 * PI) * X * ex)
+    Tt = 1.0 - (GAMMA - 1.0) * (s * VBETA) ** 2 / (8.0 * GAMMA * PI ** 2) * ex * ex
     rho = Tt ** (1.0 / (GAMMA - 1.0))
-    return [rho, u * US, v * US, VINF[2] * US, rho * Tt * 1.0e5]
+    return [rho, u * US, v * US, s * VINF[2] * US, rho * Tt * 1.0e5]
 
 
 # ---------------------------------------------------------------- the MOSE case

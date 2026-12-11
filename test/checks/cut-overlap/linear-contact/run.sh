@@ -103,7 +103,7 @@ mkcase $c A20 2 extrapolation contact res "cut-overlap-fill = convex" && runcase
 python3 -B "$DECKS/check_cut.py" contact -b 0.17 "${list[@]}" || fail=1
 
 # the other Riemann solvers and limiters, A20 at level 1
-SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 MiczekRoe AUSM+ AUSM+M LLF Rusanov"
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov"
 others=()
 lims=()
 wide=()

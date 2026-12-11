@@ -217,6 +217,10 @@ usage: check_cut.py <mode> <case>... [options]
                            region of the pair and of the one block in the same cells of G (G regular) or in its cells
                            inside H (the other regions); with <bound>, the ratio pair / one block of every region at
                            most <bound>.
+  orderlm <pair> <one block> <r> [<bound>]   the same for the low-Mach vortex (make_deck.py's vortexlm), the errors
+                           of rho, of the velocity (|u - u_exact|) and of p; the velocity's also over VLM sqrt(1e5)
+                           m/s (the vortex's velocity unit); with <bound>, the velocity's ratio of every region at
+                           most <bound>.
 
 The step ratio (freestream, at rest): the smallest step of the groups and of the cut cells in no group, each against the
 smallest step of the regular cells of the same block (G regular and G band), at least 0.25. Why 0.25: at rest every face
@@ -1684,6 +1688,46 @@ def l1(items):
     return sum(e * w for e, w in items) / v if v > 0 else float('nan')
 
 
+def errors_lm(folder):
+    """per cell the errors of rho, of the velocity (|u - u_exact|) and of p against make_deck.py's low-Mach vortex at
+    the run's final time, with the open volume"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_deck as md
+    reg, geo, _ = regions(folder)
+    cv, names = read_tec(os.path.join(folder, 'OUTPUT', 'field.tec'))
+    rn = rho_name(names)
+    t = final_time(folder)
+    out = {}
+    for k, v in cv.items():
+        if reg[k].startswith('G retired'):
+            continue
+        ex = md.vortex(geo[k]['x'], t, 0.5, 0.5, True, md.VLM)
+        du = math.sqrt(sum((v[q] - ex[i + 1]) ** 2 for i, q in enumerate(('u', 'v', 'w'))))
+        out[k] = ((abs(v[rn] - ex[0]), du, abs(v['p'] - ex[4])), geo[k]['vo'])
+    return reg, geo, out, t, md.VLM * md.US
+
+
+def orderlm(pair, one, r, bound):
+    reg, geo, ep, tp, us = errors_lm(pair)
+    _, geo1, e1, t1, _ = errors_lm(one)
+    print('  r = %d: final times %.10e (pair), %.10e (one block)' % (r, tp, t1))
+    inH = [k for k in e1 if inside_H(geo1[k]['x'], r)]
+    for name, f in (('G regular', lambda q: q.startswith('G regular')), ('G band', lambda q: q.startswith('G band')),
+                    ('G cut+grouped', lambda q: q.startswith('G cut') or q.startswith('G grouped')),
+                    ('H', lambda q: q.startswith('H'))):
+        keys = [k for k in ep if f(reg[k])]
+        refk = [k for k in keys if k[0] == 1 and k in e1] if name == 'G regular' else inH
+        pe = [l1([(ep[k][0][q], ep[k][1]) for k in keys]) for q in range(3)]
+        re = [l1([(e1[k][0][q], e1[k][1]) for k in refk]) for q in range(3)]
+        text = 'r = %d, %-13s velocity L1 %.4e (%.3e of VLM sqrt(1e5)), one block %.4e, ratio %.3f; ' \
+               'rho ratio %.3f, p ratio %.3f' % (r, name, pe[1], pe[1] / us, re[1], pe[1] / re[1], pe[0] / re[0],
+                                                pe[2] / re[2])
+        if bound is None:
+            print('  ' + text)
+        else:
+            verdict(pe[1] / re[1] <= bound, text + ' (bound %g)' % bound)
+
+
 def order(pair, one, r, bound):
     reg, geo, ep, tp = errors(pair)
     _, geo1, e1, t1 = errors(one)
@@ -1793,6 +1837,8 @@ if __name__ == '__main__':
         mms_truncation(float(a[1]), list(zip(a[2::2], a[3::2])))
     elif mode == 'order':
         order(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
+    elif mode == 'orderlm':
+        orderlm(a[1], a[2], int(a[3]), float(a[4]) if len(a) > 4 else None)
     else:
         raise SystemExit(__doc__)
     sys.exit(1 if fails else 0)
