@@ -119,8 +119,7 @@ contains
 
 
   function Check_BC (n, level) result(ios)
-    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot, obj_rans, obj_space_scheme, obj_soot, &
-                                   obj_riemann
+    use MOSE_Config_Types_m, only: obj_io_bc, obj_multigrid, obj_rot, obj_rans, obj_space_scheme, obj_soot
     use MOSE_Global_m,       only: MOSE_phase_prefix, model
     use MOSE_Mod_MPI,        only: mpi_size_
     use IR_Precision,        only: str
@@ -216,12 +215,6 @@ contains
       else if (obj_soot%enabled) then
         cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with soot-generation = '//trim(obj_soot%model)// &
           ' are not supported by this version'
-      else if (trim(obj_riemann%description) == 'exact' .or. trim(obj_riemann%description) == 'Exact') then
-        ! the exact solver's energy flux takes the total enthalpy with the normal speed only: in a uniform flow the
-        ! missing tangential kinetic energy cancels between the opposite faces of a parallelepiped, not over the faces
-        ! and pieces of a cut cell
-        cut_msg = '[ERROR] MOSE: boundary codes 105/106 (cut-overlap) with riemann-solver = '// &
-          trim(obj_riemann%description)//' are not supported by this version'
       endif
       if (len(cut_msg) > 0) then
         obj_io_bc%error_message = cut_msg

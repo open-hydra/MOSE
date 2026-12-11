@@ -119,12 +119,10 @@
 #  flow, the same bound (1.0e-15 measured, every solver): HLLC+Tramel and
 #  HLLC+Chen (their shock detectors on), HLLC-PC (with its preconditioned
 #  update), HLLE, HLLE++, SLAU, SLAU2, LMRoe, MiczekRoe, AUSM+, AUSM+M, LLF,
-#  Rusanov, riemann-options-Mco = 0.1 (HLLC+Chen, AUSM+M and LMRoe need it).
-#  LMRoe in its regime and HLLC: the uniform flow at Mach 1.1e-3 (make_deck.py's
-#  obliquelm), riemann-options-Mco = 1e-3, the outer faces extrapolated and
-#  periodic, the same bound (1.0e-15 measured). Refused on a cut mesh
-#  (InputChecks.CutOverlap): the exact solver, whose energy flux takes the
-#  total enthalpy with the normal speed only.
+#  Rusanov and the exact solver, riemann-options-Mco = 0.1 (HLLC+Chen, AUSM+M
+#  and LMRoe need it). LMRoe in its regime and HLLC: the uniform flow at Mach
+#  1.1e-3 (make_deck.py's obliquelm), riemann-options-Mco = 1e-3, the outer
+#  faces extrapolated and periodic, the same bound (1.0e-15 measured).
 #  The CFL ramp (cfl-rise-threshold = 4): the step of every cell of the first
 #  iteration a quarter of the plain one, bit for bit, the cut cells and the
 #  groups too (their own branch of Compute_dt), with the Euler equations and
@@ -264,7 +262,7 @@ done
 python3 -B "$DECKS/check_cut.py" freestream -t 3e-11 "${plane[@]}" || fail=1
 
 # the other Riemann solvers
-SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov"
+SCHEMES="HLLC+Tramel HLLC+Chen HLLC-PC HLLE HLLE++ SLAU SLAU2 LMRoe MiczekRoe AUSM+ AUSM+M LLF Rusanov exact"
 schemes=()
 for s in $SCHEMES; do
   for st in uniform oblique; do
