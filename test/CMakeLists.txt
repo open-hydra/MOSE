@@ -390,7 +390,7 @@ mose_test(InputChecks.PrecScope
 mose_test(InputChecks.CutOverlap
     DIR checks/input-checks/cut-overlap
     KIND contract  LABELS implementation 3D
-    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA, a first-order reconstruction, soot, the exact Riemann solver, a connection or 3-D sector face or a coupler, inflow, outflow or injecting face on the cut region: refused at set-up, Navier-Stokes runs")
+    DESC "cut-overlap meshes (105, 106): cut file and records disagree, two levels, chimera beside, multirate, a turbulence model other than SA, a first-order reconstruction, soot, a connection or 3-D sector face or a coupler, inflow, outflow or injecting face on the cut region: refused at set-up, Navier-Stokes runs")
 mose_test(InputChecks.DecompositionMap
     DIR checks/input-checks/decomposition-map
     KIND contract  LABELS implementation 2D
@@ -528,11 +528,11 @@ mose_test(Cut.KnownAnswer
 mose_test(Cut.FreeStream
     DIR checks/cut-overlap/free-stream
     KIND invariant  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress, also on the plane and on the wedge one cell thick, the wedge with a radial velocity), on the wedge of three axisymmetric velocities against the divergence of their stress (a hoop stress that varies along the axis, Poiseuille's profile, an axial velocity linear in the radius), and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall (the model's distance of the cut cells and groups at the point where their state stands), the thin plane, every Riemann solver but the exact one, LMRoe and HLLC also at Mach 1.1e-3, the CFL ramp, the mean diffusive metric, the walls at rest, the wall stress and heat flux of the cut cells and groups to round-off, the wall temperature of a wall that heats the gas, the closure of the walls and of a symmetry plane through the open areas of their faces")
+    DESC "cut-overlap decks of ATLAS at rest and in a uniform flow: closure of every cell through its fluxes, step of the cut against the regular one, viscous closure of a uniform stress (momentum and the work of the stress, also on the plane and on the wedge one cell thick, the wedge with a radial velocity), on the wedge of three axisymmetric velocities against the divergence of their stress (a hoop stress that varies along the axis, Poiseuille's profile, an axial velocity linear in the radius), and of a linear temperature with mu and k proportional to it, Spalart-Allmaras closure of a linear nu~ and its point-implicit factor next to a wall (the model's distance of the cut cells and groups at the point where their state stands), the thin plane, every Riemann solver, LMRoe and HLLC also at Mach 1.1e-3, the CFL ramp, the mean diffusive metric, the walls at rest, the wall stress and heat flux of the cut cells and groups to round-off, the wall temperature of a wall that heats the gas, the closure of the walls and of a symmetry plane through the open areas of their faces")
 mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
-    DESC "cut-overlap decks of ATLAS: a linear contact exact with the linear fill of the 105 ghosts away from the outer faces of the cut block, with every Riemann solver but the exact one and every limiter, and with two species whose fractions vary, and with the convex fill within 0.17 next to the cut in units of the speed times the density gradient (3 times the largest measured)")
+    DESC "cut-overlap decks of ATLAS: a linear contact exact with the linear fill of the 105 ghosts away from the outer faces of the cut block, with every Riemann solver and every limiter, and with two species whose fractions vary, and with the convex fill within 0.17 next to the cut in units of the speed times the density gradient (3 times the largest measured)")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
