@@ -54,7 +54,14 @@ flux-limiter = vanleer
 riemann-solver = HLLC
 EOI
 
-timeout -k 10 60 "$MPIEXEC" "$NPFLAG" 2 "$LOCAL" > OUTPUT/ranks.log 2>&1
+# limit <s> <command>: timeout(1) of GNU coreutils; macOS has it as gtimeout (Homebrew) or not at all, then perl's
+# alarm (no second signal)
+limit() {
+  if command -v timeout > /dev/null 2>&1; then timeout -k 10 "$@"
+  elif command -v gtimeout > /dev/null 2>&1; then gtimeout -k 10 "$@"
+  else perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' "$@"; fi
+}
+limit 60 "$MPIEXEC" "$NPFLAG" 2 "$LOCAL" > OUTPUT/ranks.log 2>&1
 rc=$?
 if [[ $rc -eq 1 && ! -f OUTPUT/field.tec ]] && grep -a -q -F -- "$TEXT" OUTPUT/ranks.log; then
   echo "  [ok  ] the pair on 2 ranks: exit code 1, the message, no solution"

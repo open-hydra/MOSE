@@ -346,7 +346,7 @@ cut_leg() {  # <tag> <deck> <state> <faces> [extra lines] [a command run on each
   source "$DECKS/cases.sh"
   mkcase "$full" $2 1 $4 $3 rk3:10 "${5:-}" && ${6:-true} "$full" && runcase "$full" 1 || return 1
   mkcase "$split" $2 1 $4 $3 rk3:5 "${5:-}" && ${6:-true} "$split" && runcase "$split" 1 || return 1
-  sed -i 's/^newrun = true$/newrun = false/' "$split/input.ini"
+  sed_i 's/^newrun = true$/newrun = false/' "$split/input.ini"
   runcase "$split" 1 || return 1
   cmp "$full/OUTPUT/field.tec" "$split/OUTPUT/field.tec"
 }
