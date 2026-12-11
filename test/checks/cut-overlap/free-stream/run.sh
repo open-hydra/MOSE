@@ -352,12 +352,12 @@ for deck in B W; do
   c=OUTPUT/$deck-r1-walltemp-302
   mkcase $c $deck 1 symmetry walltemp res "Y:equations = navier-stokes;cfl = 1e-13" && \
     python3 -B "$DECKS/make_deck.py" walls $c 302 y0 T0 > /dev/null && runcase $c 1 && \
-    python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 heat $c || fail=1
+    python3 -B "$DECKS/check_cut.py" wall ${shown[@]+"${shown[@]}"} 2e-13 heat $c || fail=1
   for w in 301 302; do
     c=OUTPUT/$deck-r1-wallvel-$w
     mkcase $c $deck 1 symmetry wallvel res "Y:equations = navier-stokes;cfl = 1e-13" && \
       python3 -B "$DECKS/make_deck.py" walls $c $w y0 T0 > /dev/null && runcase $c 1 && \
-      python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 stress $c || fail=1
+      python3 -B "$DECKS/check_cut.py" wall ${shown[@]+"${shown[@]}"} 2e-13 stress $c || fail=1
   done
 done
 
@@ -383,14 +383,14 @@ for deck in B W; do
       TRANSPORT=$TABLE
     done
     if [[ $w == 301 ]]; then
-      python3 -B "$DECKS/check_cut.py" wall "${shown[@]}" 2e-13 tw $c || fail=1
+      python3 -B "$DECKS/check_cut.py" wall ${shown[@]+"${shown[@]}"} 2e-13 tw $c || fail=1
     fi
-    python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" 2e-13 heat $c $c-twin || fail=1
+    python3 -B "$DECKS/check_cut.py" closure ${shown[@]+"${shown[@]}"} 2e-13 heat $c $c-twin || fail=1
     c=OUTPUT/$deck-r1-wallvel-$w
     TRANSPORT=$TWIN
     mkcase $c-twin $deck 1 symmetry wallvel res "Y:equations = navier-stokes;cfl = 1e-13" && \
       python3 -B "$DECKS/make_deck.py" walls $c-twin $w y0 T0 > /dev/null && runcase $c-twin 1 && \
-      python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" 5e-14 stress $c $c-twin || fail=1
+      python3 -B "$DECKS/check_cut.py" closure ${shown[@]+"${shown[@]}"} 5e-14 stress $c $c-twin || fail=1
     TRANSPORT=$TABLE
   done
   c=OUTPUT/$deck-r1-linvelsym
@@ -407,8 +407,8 @@ for deck in B W; do
       TRANSPORT=$TABLE
     done
   done
-  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 1.2e-10 3e-11 sym $c $c-twin || fail=1
-  python3 -B "$DECKS/check_cut.py" closure "${shown[@]}" -e 4e-5 3e-11 sym $c-convex $c-convex-twin || fail=1
+  python3 -B "$DECKS/check_cut.py" closure ${shown[@]+"${shown[@]}"} -e 1.2e-10 3e-11 sym $c $c-twin || fail=1
+  python3 -B "$DECKS/check_cut.py" closure ${shown[@]+"${shown[@]}"} -e 4e-5 3e-11 sym $c-convex $c-convex-twin || fail=1
 done
 
 

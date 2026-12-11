@@ -86,14 +86,14 @@ stops() {
 }
 
 # the same pair with the primitive update and with implicit residual smoothing: the same threshold, the same field
-declare -A SAME=([prim]=1.5e-13 [irs]=5e-11)
 if [[ $fail -eq 0 ]]; then
-  for v in prim irs; do
+  for vb in prim:1.5e-13 irs:5e-11; do   # <variant>:<bound of check_cut.py same>
+    v=${vb%%:*}
     extra="integration-variables = prim"
     [[ $v == irs ]] && extra="irs-beta = 0.5"
     mkcase OUTPUT/pair-$v B 1 steady shear0 loc:30200 "$KEYS;$extra;P:res-threshold = $thr" && \
       runcase OUTPUT/pair-$v 1 && stops OUTPUT/pair-$v $thr && \
-      python3 -B "$DECKS/check_cut.py" same ${SAME[$v]} OUTPUT/pair-$v OUTPUT/pair || fail=1
+      python3 -B "$DECKS/check_cut.py" same ${vb#*:} OUTPUT/pair-$v OUTPUT/pair || fail=1
   done
 fi
 

@@ -148,6 +148,9 @@
 #===============================================================================
 set -uo pipefail
 
+# sed -i with GNU and BSD (macOS) sed alike: the last argument is the file
+sed_i() { sed -i.bak "$@" && rm -f "${@: -1}.bak"; }
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
@@ -286,10 +289,11 @@ tube code105 105
 tube code106 106
 tube present 400;   : > legs/present/INPUT/cut.txt
 tube levels 105;    ini legs/levels/input.ini RK3 euler $'\n[MOSE-Multigrid]\nlevels = 2'
-                    sed -i 's/^time-accurate = true/time-accurate = false/' legs/levels/input.ini
+                    sed_i 's/^time-accurate = true/time-accurate = false/' legs/levels/input.ini
 tube sod 400
 tube rotating 105;  ini legs/rotating/input.ini RK3 euler $'\n[MOSE-Rotating-Frame]\nomega = 100.0'
-                    sed -i 's/^equations = euler/&\nrotational-frame = rigid-body/' legs/rotating/input.ini
+                    awk '{print} /^equations = euler/{print "rotational-frame = rigid-body"}' legs/rotating/input.ini \
+                      > legs/rotating/input.ini.new && mv legs/rotating/input.ini.new legs/rotating/input.ini
 
 # ---- the pair
 pair pair
@@ -297,7 +301,7 @@ pair viscous;       ini legs/viscous/input.ini RK3 navier-stokes
                     for f in phase.txt thermo.dat transport.dat; do ln -sf "$VISCOUS_GAS/$f" "legs/viscous/INPUT/$f"; done
 pair half --box 0.3125 0.6875
 pair below --box 0.3125 0.6875 --scale-open 3 4 4 0.9
-pair version;       sed -i '1s/^CUT 1/CUT 2/' legs/version/INPUT/cut.txt
+pair version;       sed_i '1s/^CUT 1/CUT 2/' legs/version/INPUT/cut.txt
 pair index;         awk 'f == 1 { printf "%8d%s\n", 3, substr($0, 9); f = 2; next }
                          /^CELLS/ && f == 0 { f = 1 } { print }' legs/index/INPUT/cut.txt > legs/index/cut.tmp
                     mv legs/index/cut.tmp legs/index/INPUT/cut.txt
@@ -611,10 +615,12 @@ lines = open(p).read().split('\n')
 lines[1] = '# ' + ', '.join('word %03d = %d' % (n, n) for n in range(300))[:3998]
 open(p, 'w').write('\n'.join(lines))
 EOP
-pair firstorder;    sed -i 's/^space-reconstruction = MUSCL/space-reconstruction = first-order/' legs/firstorder/input.ini
-pair exact;         sed -i 's/^riemann-solver = HLLC/riemann-solver = exact/' legs/exact/input.ini
-pair lmroe;         sed -i 's/^riemann-solver = HLLC/riemann-solver = LMRoe\nriemann-options-Mco = 0.1/' legs/lmroe/input.ini
-pair soot;          sed -i 's/^equations = euler/&\nsoot-generation = LIN/' legs/soot/input.ini
+pair firstorder;    sed_i 's/^space-reconstruction = MUSCL/space-reconstruction = first-order/' legs/firstorder/input.ini
+pair exact;         sed_i 's/^riemann-solver = HLLC/riemann-solver = exact/' legs/exact/input.ini
+pair lmroe;         awk '/^riemann-solver = HLLC/{print "riemann-solver = LMRoe"; print "riemann-options-Mco = 0.1"; next} {print}' \
+                      legs/lmroe/input.ini > legs/lmroe/input.ini.new && mv legs/lmroe/input.ini.new legs/lmroe/input.ini
+pair soot;          awk '{print} /^equations = euler/{print "soot-generation = LIN"}' legs/soot/input.ini \
+                      > legs/soot/input.ini.new && mv legs/soot/input.ini.new legs/soot/input.ini
                     rm -f legs/soot/INPUT/phase.txt legs/soot/INPUT/thermo.dat
                     python3 -B - legs/soot "$COMMON" <<'EOP'
 import sys

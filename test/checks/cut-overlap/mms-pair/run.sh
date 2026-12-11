@@ -51,22 +51,28 @@ rm -rf OUTPUT
 mkdir OUTPUT
 
 fail=0
-declare -A list
+ran=()   # "<deck> <case folder>" of every case that ran (bash 3.2, macOS: no associative arrays)
+# cases_of <deck>: the folders of the deck's cases that ran, comma-separated
+cases_of() {
+  local e s=
+  for e in ${ran[@]+"${ran[@]}"}; do [[ ${e%% *} == "$1" ]] && s+="${e#* },"; done
+  printf '%s' "${s%,}"
+}
 keys="P:res-threshold = 5.0e-4;cfl = 0.2;vnn = 0.1;Y:equations = navier-stokes;Y:prandtl = 0.72;Y:schmidt = 1.0"
 decks="${MMS_DECKS:-A20 Aeq0 A0e1e-6 G1}"
 for deck in $decks; do
   for r in ${MMS_LEVELS:-1 2 3}; do
     c=OUTPUT/$deck-r$r
     mkcase $c $deck $r periodic mms loc:400000 "$keys" \
-      && runcase $c ${OMP_NUM_THREADS:-1} && list[$deck]+="$c " || fail=1
+      && runcase $c ${OMP_NUM_THREADS:-1} && ran+=("$deck $c") || fail=1
   done
 done
-if [[ -n "${list[G1]:-}" ]]; then
+if [[ -n "$(cases_of G1)" ]]; then
   pairs=()
   for deck in A20 Aeq0 A0e1e-6; do
-    [[ -n "${list[$deck]:-}" ]] && pairs+=("$(echo ${list[$deck]} | tr ' ' ',')")
+    [[ -n "$(cases_of $deck)" ]] && pairs+=("$(cases_of $deck)")
   done
-  python3 -B "$DECKS/check_cut.py" mms-ratio 2.0 -0.3 "$(echo ${list[G1]} | tr ' ' ',')" "${pairs[@]}" || fail=1
+  python3 -B "$DECKS/check_cut.py" mms-ratio 2.0 -0.3 "$(cases_of G1)" ${pairs[@]+"${pairs[@]}"} || fail=1
 else
   echo "  [FAIL] no run of the one block G1"
   fail=1
