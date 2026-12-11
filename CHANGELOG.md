@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- hydra-MF's coupled FAS cycle (`[HYDRA-Multigrid] cycle`, flag `HYDRA_FAS`) smooths MOSE's levels together with
+  FUSS's: the parts of the cycle (`FAS_Cycle_Begin`, `FAS_Smooth`, `FAS_Restrict`, `FAS_Forcing`, `FAS_Correct`,
+  `FAS_Cycle_End`) are public and `FAS_Level` is made of them, its results unchanged. Under it MOSE keeps
+  `damp-restriction`, `damp-prolongation`, `cycle-turbulence` and `cycle-turbulence-start` in `[MOSE-Multigrid]`. See
+  [Multigrid](docs/user-guide/advanced/multigrid.md#under-the-hydra-coupling).
+
 ## [1.0.0] - 2026-12-10
 
 The first stable release: from now on, a change that requires editing an input or a build raises the major version.
