@@ -236,6 +236,14 @@ module MOSE_Advanced_Types_m
                                              ! member before its source
     real(R8), allocatable :: qb(:,:)         ! a donor of the linear fill: the least and the largest value of the
                                              ! cell, of its stencil and of gb, (nprim, 2), of the current stage
+    integer  :: nmiss = 0                    ! the neighbours of its members (of the 26 of each) that its stencil
+    integer  :: kmiss = 0                    ! leaves out (a ghost cell across a face or an edge that is not in
+                                             ! it), and their kinds, a sum of the bits CUT_MISS_* (Setup_Cut_Band)
+    ! a cell of the band or a donor of the fill with nmiss > 0: lw(:, n) the weights of the gradient of its quadratic
+    ! fit over the cells nb (MOSE_Lib_Cut: Cut_Lopsided_Weights), lop the number of terms of the fit (0: none, the
+    ! linear least squares)
+    integer  :: lop = 0
+    real(R8), allocatable :: lw(:,:)
     ! viscous runs: the quadratic least-squares fit of the viscous variables that the viscous fluxes of the band faces
     ! and of the pieces take (MOSE_Lib_Cut: Cut_Quadratic_Fit): the nq cells of its stencil at qnb(:,1:nq) (a face
     ! ghost by its index outside the block), within index distance qring of a member (0: the fit is linear), with the
@@ -245,6 +253,11 @@ module MOSE_Advanced_Types_m
     integer,  allocatable :: qnb(:,:)
     real(R8), allocatable :: qw(:,:), qg(:,:), qh(:,:)
   end type MOSE_cut_band_type
+
+  !> The kinds of the neighbours a least-squares stencil leaves out (MOSE_cut_band_type % kmiss): a face ghost behind an
+  !> extrapolated face (400), behind a 105 or a 106 face, behind a wall (301 to 399, 500 to 599), behind any other face
+  !> (inflow, outflow, ...); an edge or a corner ghost across any face but 300 and 0
+  integer, parameter :: CUT_MISS_400 = 1, CUT_MISS_CUT = 2, CUT_MISS_WALL = 4, CUT_MISS_FACE = 8, CUT_MISS_EDGE = 16
 
   type :: MOSE_cut_map_type
     integer, allocatable :: at(:,:,:)

@@ -628,11 +628,12 @@ contains
 
   !> The linear fill of the ghost cells of the 105 faces of a cut-overlap mesh (cut-overlap-fill = linear), inside the
   !> parallel region of Fill_Ghost_Cell, after the retired cells: for every donor (MOSE_Lib_Cut: the cells the records
-  !> name, a group by its holder) its least-squares gradient, limited at the points of its own fluxes (Cut_Limit_Gradient;
+  !> name, a group by its holder) its least-squares gradient (of its quadratic fit where its stencil leaves out
+  !> neighbours, MOSE_Lib_Cut: Cut_Lopsided_Weights), limited at the points of its own fluxes (Cut_Limit_Gradient;
   !> the shock detector, computed with the fluxes after the fills, is not part of it), and the least and the largest
   !> value of the donor and of its stencil (Cut_Stencil_Bounds); then every 105 record (Ghost_Cut_Linear)
   subroutine Fill_Cut_Linear ( domain )
-    use MOSE_Lib_Cut, only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Stencil_Bounds
+    use MOSE_Lib_Cut, only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Stencil_Bounds, Cut_Lopsided_Gradient
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
@@ -644,7 +645,11 @@ contains
       lo = [ lbound(domain % blk(b) % P, 2), lbound(domain % blk(b) % P, 3), lbound(domain % blk(b) % P, 4) ]
       !$omp do schedule(static) private ( n, gl, qb, nact )
       do n = 1, size(domain % cut % blk(b) % fill)
-        call Cut_LS_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, gl )
+        if ( domain % cut % blk(b) % fill(n) % lop > 0 ) then
+          call Cut_Lopsided_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, gl )
+        else
+          call Cut_LS_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, gl )
+        end if
         nact = 0
         call Cut_Limit_Gradient ( domain % cut % blk(b) % fill(n), domain % blk(b) % P, lo, 1.0_R8, gl, nact )
         domain % cut % blk(b) % fill(n) % g = gl

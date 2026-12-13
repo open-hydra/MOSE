@@ -72,6 +72,7 @@ contains
         call Open_Wall_Distance ( domain )
         call Mark_Late_Records ( domain )
         call Setup_Cut_Quadratic ( domain )
+        call Count_Lopsided ( domain )
         call Cut_Edge_List ( domain, nedge )
         if ( mpi_is_root .and. nedge > 0 ) write(*,'(4X,A,I0,A)') 'Cut-overlap: ', nedge, ' ghost cells across &
           &the edges and corners of the blocks in the least-squares stencils (mirror images through their symmetry &
@@ -1129,8 +1130,70 @@ contains
   end subroutine Setup_Cut_Quadratic
 
 
+  !> The log line of the least-squares stencils of the band and of the donors of the linear fill (MOSE_Lib_Cut:
+  !> Setup_Cut_Band): those complete (the linear least squares), those that leave out neighbours, by the kinds of the
+  !> neighbours (one stencil can leave out several kinds) and by the terms of their quadratic fits (9: every
+  !> second-order term; fewer: the points lie on one side of the cell along an axis), and those of them whose points
+  !> do not support the fit (the linear least squares, a warning)
+  subroutine Count_Lopsided ( domain )
+    use MOSE_Advanced_Types_m
+    use MOSE_Mod_MPI, only: mpi_is_root
+    implicit none
+    type(MOSE_domain_type), intent(in) :: domain
+    ! Local
+    integer :: b, n, k, nall, nmiss, nlin, kc(5), nt(3:9)
+
+    nall = 0
+    nmiss = 0
+    nlin = 0
+    kc = 0
+    nt = 0
+    do b = 1, domain % nb
+      if ( allocated ( domain % cut % blk(b) % band ) ) then
+        do n = 1, size(domain % cut % blk(b) % band)
+          call Count_One ( domain % cut % blk(b) % band(n) )
+        end do
+      end if
+      if ( allocated ( domain % cut % blk(b) % fill ) ) then
+        do n = 1, size(domain % cut % blk(b) % fill)
+          call Count_One ( domain % cut % blk(b) % fill(n) )
+        end do
+      end if
+    end do
+    if ( mpi_is_root .and. nall > 0 ) then
+      write(*,'(4X,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A)') 'Cut-overlap: least-squares cells of the &
+        &band and donors of the linear fill: ', nall - nmiss, ' complete stencils (linear), ', nmiss, ' leaving out &
+        &neighbours (across 400: ', kc(1), ', 105/106: ', kc(2), ', walls: ', kc(3), ', other faces: ', kc(4), &
+        ', edges or corners: ', kc(5), '), whose quadratic fits take 9 terms: ', nt(9), ', 8: ', nt(8), ', 7: ', &
+        nt(7), ', fewer: ', sum ( nt(3:6) ), ''
+      if ( nlin > 0 ) write(*,'(4X,A,I0,A)') '[WARNING] MOSE: cut-overlap: ', nlin, ' least-squares cells leave out &
+        &neighbours and their points do not support a quadratic fit: their gradients take a slope from the curvature &
+        &of the field (the linear least squares)'
+    end if
+
+  contains
+
+    subroutine Count_One ( e )
+      type(MOSE_cut_band_type), intent(in) :: e
+      nall = nall + 1
+      if ( e % nmiss == 0 ) return
+      nmiss = nmiss + 1
+      do k = 1, 5
+        if ( btest ( e % kmiss, k - 1 ) ) kc(k) = kc(k) + 1
+      end do
+      if ( e % lop > 0 ) then
+        nt(e % lop) = nt(e % lop) + 1
+      else
+        nlin = nlin + 1
+      end if
+    end subroutine Count_One
+
+  end subroutine Count_Lopsided
+
+
   !> The fluxes of the band faces of every cut block, after Internal_Fluxes (whose face loops leave them out), inside the
-  !> parallel region of the stage: the limited least-squares gradient of every least-squares cell (and in a viscous run
+  !> parallel region of the stage: the limited least-squares gradient of every least-squares cell (of its quadratic fit
+  !> where its stencil leaves out neighbours, MOSE_Lib_Cut: Cut_Lopsided_Weights; and in a viscous run
   !> the unlimited one of its viscous variables), then the flux of every band face (a least-squares side takes its state
   !> at the centroid of the face, P_c + g . (x_f - x_c); a regular side the state of the regular reconstruction,
   !> Reconstruction on its four cells along the index line; the viscous flux, Cut_Viscous_Flux, from the states of the two
@@ -1157,7 +1220,7 @@ contains
     use MOSE_Global_m,            only: nprim, model, nsc
     use MOSE_Config_Types_m,      only: obj_rans, obj_soot, obj_sim_param
     use MOSE_Lib_Cut,             only: Cut_LS_Gradient, Cut_Limit_Gradient, Cut_Reconstruct, Cut_Interface_Flux, &
-                                        Cut_Viscous_Flux, Cut_Quadratic_Eval
+                                        Cut_Viscous_Flux, Cut_Quadratic_Eval, Cut_Lopsided_Gradient
     use MOSE_Lib_Reconstruction,  only: Reconstruction
     implicit none
     integer, intent(in)                          :: b
@@ -1177,7 +1240,11 @@ contains
     !$omp do schedule(static) private ( n, m, gl, nact ) reduction ( + : limiter_count )
     do n = 1, size(cb % band)
       m = cb % band(n) % m(:,1)
-      call Cut_LS_Gradient ( cb % band(n), blk % P, lo, gl )
+      if ( cb % band(n) % lop > 0 ) then
+        call Cut_Lopsided_Gradient ( cb % band(n), blk % P, lo, gl )
+      else
+        call Cut_LS_Gradient ( cb % band(n), blk % P, lo, gl )
+      end if
       if ( model == 2 ) cb % band(n) % gr = sum ( gl(1:nsc,:), dim = 1 )   ! the density's, unlimited, for the sources
       nact = 0
       call Cut_Limit_Gradient ( cb % band(n), blk % P, lo, blk % beta(m(1), m(2), m(3)), gl, nact )

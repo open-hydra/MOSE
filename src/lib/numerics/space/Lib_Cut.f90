@@ -20,10 +20,17 @@
 !> edge list of each block, Cut_Edge_List, filled at every stage by Fill_Cut_Edges of MOSE_Lib_Ghost): next to two
 !> symmetry planes the stencil keeps the symmetry of the 26 neighbours, and a field that varies along the planes only
 !> takes no slope across them. Other ghost cells (walls, inflow and outflow, 102, 105, 106, an edge or a corner across
-!> any other face) are not in it, nor a point at the position of the cell. The cells of an owner that hold pieces take
-!> theirs, for the sources of Spalart-Allmaras, from least squares over the cells of the owner around them and the same
-!> face and edge ghosts (on a wedge one cell thick the turned cells give the third direction); never a ghost cell behind a
-!> 105 face, which holds a convex blend of the cut block, not exact for a linear field.
+!> any other face) are not in it, nor a point at the position of the cell. A stencil that leaves out a ghost cell is
+!> not symmetric about the cell: its linear least squares take a slope from the curvature of the field (next to an
+!> extrapolated face, a slope across the face from the curvature along it). A cell of the band or a donor of the linear
+!> fill whose stencil leaves one out (nmiss, with its kinds kmiss) takes its gradient from a weighted quadratic fit
+!> over the same points instead (Cut_Lopsided_Weights): the second-order terms that the points support, exact for a
+!> field that varies along one axis only where its points lie on three planes normal to it. Only that gradient is
+!> taken, limited as the linear one; a cell whose points do not support the fit keeps the linear least squares. The
+!> cells of an owner that hold pieces take theirs, for the sources of Spalart-Allmaras, from least squares over the
+!> cells of the owner around them and the same face and edge ghosts (on a wedge one cell thick the turned cells give
+!> the third direction); never a ghost cell behind a 105 face, which holds a convex blend of the cut block, not exact
+!> for a linear field.
 !>
 !> Viscous fits (Setup_Cut_Quadratic in MOSE_Mod_Cut, Cut_Quadratic_Fit). The viscous fluxes of the band faces and of the
 !> pieces take each side's gradient at the centroid of the face or piece from a weighted quadratic least-squares fit of
@@ -51,7 +58,11 @@ module MOSE_Lib_Cut
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
   public :: Cut_Holder, Cut_Group_Volume
   public :: Ghost_Centroid24, Cut_Stencil_Bounds
-  public :: Cut_Quadratic_Fit, Cut_Quadratic_Eval, Cut_Boundary_Records, Cut_Edge_List
+  public :: Cut_Quadratic_Fit, Cut_Quadratic_Eval, Cut_Boundary_Records, Cut_Edge_List, Cut_Lopsided_Gradient
+
+  ! least over largest eigenvalue of the normal matrix of the quadratic fit of a stencil that leaves out neighbours
+  ! (Cut_Lopsided_Weights): the test of the viscous fits (MOSE_Mod_Cut: Setup_Cut_Quadratic)
+  real(R8), parameter :: lop_tol = 1.0e-3_R8
 
   ! The corners of the six faces of a cell, each in a cyclic order that turns the same way about the outward normal, as
   ! node numbers of Compute_Metric_Tensor, 1 + 4 a + 2 b + c at the corner (a, b, c) along (i, j, k): i-, i+, j-, j+, k-, k+
@@ -247,7 +258,7 @@ contains
       ! a group takes one entry for its two cells
       domain % cut % blk(b) % band = domain % cut % blk(b) % band(1:ne)
       do n = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % band(n) )
+        call Stencil ( b, domain % cut % blk(b) % band(n), .true. )
         if ( len(msg) > 0 ) return
         call Targets ( b, domain % cut % blk(b) % band(n) )
       end do
@@ -287,7 +298,7 @@ contains
         end do
       end do
       do c = 1, ne
-        call Stencil ( b, domain % cut % blk(b) % own(c) )
+        call Stencil ( b, domain % cut % blk(b) % own(c), .false. )
         if ( len(msg) > 0 ) return
       end do
       ! the centroids of the pieces of each cell
@@ -314,17 +325,22 @@ contains
 
   contains
 
-    !> Position, stencil and weights of the entry e of block b
-    subroutine Stencil ( bb, e )
+    !> Position, stencil and weights of the entry e of block b; lop: the quadratic fit of a stencil that leaves out
+    !> neighbours (a cell of the band, a donor of the fill)
+    subroutine Stencil ( bb, e, lop )
       integer, intent(in) :: bb
       type(MOSE_cut_band_type), intent(inout) :: e
+      logical, intent(in) :: lop
       integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3), nout, keep, qe(3), nme
       integer  :: cells(3, 26*2)
-      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max, nte(3,3)
+      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max, nte(3,3), lw(3, 26*2)
+      integer  :: nt
       logical  :: seen, ok
 
       dmb = domain % blk(bb) % dim
       e % xc = Cut_Cell_Position ( domain, bb, e % m(1,1), e % m(2,1), e % m(3,1) )
+      e % nmiss = 0
+      e % kmiss = 0
       cnt = 0
       do mm = 1, e % nm
         do a3 = -1, 1
@@ -335,11 +351,19 @@ contains
               if ( nout > 1 ) then
                 ! an edge or a corner ghost
                 call Cut_Edge_Ghost ( domain, rec_at, bb, q, xg, ok, qe, nme, nte )
-                if ( .not. ok ) cycle
+                if ( .not. ok ) then
+                  e % nmiss = e % nmiss + 1
+                  e % kmiss = ior ( e % kmiss, CUT_MISS_EDGE )
+                  cycle
+                end if
               else if ( nout == 1 ) then
                 ! a face ghost
                 call Cut_Face_Ghost ( domain, rec_at, bb, q, xg, ok )
-                if ( .not. ok ) cycle
+                if ( .not. ok ) then
+                  e % nmiss = e % nmiss + 1
+                  e % kmiss = ior ( e % kmiss, Miss_Kind ( bb, q ) )
+                  cycle
+                end if
               else
                 ! not a member of the cell itself
                 if ( any ( [( all(q == e % m(:,nn)), nn = 1, e % nm )] ) ) cycle
@@ -403,7 +427,40 @@ contains
         e % nb(:,nn) = cells(:,nn)
         e % w(:,nn) = matmul ( Ai, w * dx )
       end do
+      ! a stencil that leaves out neighbours: the gradient of its quadratic fit, where the points support one
+      e % lop = 0
+      if ( lop .and. e % nmiss > 0 ) then
+        call Cut_Lopsided_Weights ( cnt, pos(:, 1:cnt), e % xc, lop_tol, lw(:, 1:cnt), nt, ok )
+        if ( ok ) then
+          e % lop = nt
+          e % lw = lw(:, 1:cnt)
+        end if
+      end if
     end subroutine Stencil
+
+    !> The kind (CUT_MISS_*) of the face ghost q of block bb that a stencil leaves out, by the record of its face
+    integer function Miss_Kind ( bb, q )
+      integer, intent(in) :: bb, q(3)
+      integer :: d, f, qc(3), dmb(3), rr, t
+      dmb = domain % blk(bb) % dim
+      d = maxloc ( merge ( 1, 0, q < 1 .or. q > dmb ), 1 )
+      qc = min ( max ( q, 1 ), dmb )
+      f = merge ( 2 * d - 1, 2 * d, q(d) < 1 )
+      rr = 0
+      if ( allocated(rec_at(bb, f) % at) ) rr = rec_at(bb, f) % at(qc(1), qc(2), qc(3))
+      t = -1
+      if ( rr > 0 ) t = domain % bc(rr) % type
+      select case ( t )
+      case ( 400 )
+        Miss_Kind = CUT_MISS_400
+      case ( 105, 106 )
+        Miss_Kind = CUT_MISS_CUT
+      case ( 301:399, 500:599 )
+        Miss_Kind = CUT_MISS_WALL
+      case default
+        Miss_Kind = CUT_MISS_FACE
+      end select
+    end function Miss_Kind
 
     !> The points of a cell of the cut block where the fluxes take its state: the centroids of the open faces of its
     !> members (area not zero) and of their pieces
@@ -506,7 +563,7 @@ contains
         end do
         do ee = 1, nfill(bs)
           associate ( e => domain % cut % blk(bs) % fill(ee) )
-            call Stencil ( bs, e )
+            call Stencil ( bs, e, .true. )
             if ( len(msg) > 0 ) return
             call Targets ( bs, e )
             ntot = ntot + 1
@@ -849,6 +906,100 @@ contains
   end subroutine Cut_LS_Gradient
 
 
+  !> Gradient g(:,1:3) of the quantities Q(:, i, j, k) in the cell e from the quadratic fit of its stencil (e % lop > 0,
+  !> Cut_Lopsided_Weights), unlimited; the sums of Cut_LS_Gradient with the weights lw
+  pure subroutine Cut_Lopsided_Gradient ( e, Q, lo, g )
+    use MOSE_Advanced_Types_m, only: MOSE_cut_band_type
+    implicit none
+    type(MOSE_cut_band_type), intent(in) :: e
+    integer, intent(in)                  :: lo(3)
+    real(R8), intent(in)                 :: Q(:, lo(1):, lo(2):, lo(3):)
+    real(R8), intent(out)                :: g(:,:)
+    ! Local
+    real(R8) :: dq(size(Q,1))
+    integer  :: n
+
+    g = 0.0_R8
+    do n = 1, size(e % nb, 2)
+      dq = Q(:, e % nb(1,n), e % nb(2,n), e % nb(3,n)) - Q(:, e % m(1,1), e % m(2,1), e % m(3,1))
+      g(:,1) = g(:,1) + e % lw(1,n) * dq
+      g(:,2) = g(:,2) + e % lw(2,n) * dq
+      g(:,3) = g(:,3) + e % lw(3,n) * dq
+    end do
+
+  end subroutine Cut_Lopsided_Gradient
+
+
+  !> The gradient weights lw(:,1:n) of the weighted quadratic least-squares fit of a cell whose stencil leaves out
+  !> neighbours, over the points x(:,1:n) of its stencil about its position xc, its value there held, the weights
+  !> 1/|x - xc|^2: g = sum_m lw(:,m) (q_m - q_c), exact for a field quadratic in the terms of the fit. The second-order
+  !> terms: (x_a - xc_a)^2 only where the points lie on both sides of xc along the axis a, farther than a quarter of the
+  !> nearest point's distance (points on one side cannot tell the slope from the curvature along a); (x_a - xc_a)
+  !> (x_b - xc_b) where some point's product is above a tenth of the square of that distance. On points that lie on
+  !> three planes normal to an axis the fit is exact for any field that varies along that axis alone (a function of
+  !> three values is a quadratic), so it takes no slope across the axis. Coordinates scaled by the largest distance.
+  !> nt the number of terms; ok false (lw not to be used) when the least over the largest eigenvalue of the normal
+  !> matrix is not above tol.
+  pure subroutine Cut_Lopsided_Weights ( n, x, xc, tol, lw, nt, ok )
+    implicit none
+    integer, intent(in)   :: n
+    real(R8), intent(in)  :: x(3,n), xc(3), tol
+    real(R8), intent(out) :: lw(3,n)
+    integer, intent(out)  :: nt
+    logical, intent(out)  :: ok
+    ! Local
+    integer, parameter :: pa(6) = [1, 2, 3, 1, 1, 2], pb(6) = [1, 2, 3, 2, 3, 3]   ! the terms 4 to 9 of Quadratic_Row
+    real(R8) :: xi(3,n), wn(n), sc, dmin, r2, bas(9), Nm(9,9), V(9,9), lam(9), Ninv(9,9)
+    integer  :: m, k, idx(9)
+
+    ok = .false.
+    lw = 0.0_R8
+    nt = 0
+    if ( n < 1 ) return
+    sc = 0.0_R8
+    dmin = huge ( 1.0_R8 )
+    do m = 1, n
+      r2 = sum ( ( x(:,m) - xc )**2 )
+      sc = max ( sc, r2 )
+      dmin = min ( dmin, r2 )
+    end do
+    sc = sqrt ( sc )
+    dmin = sqrt ( dmin ) / sc
+    do m = 1, n
+      xi(:,m) = ( x(:,m) - xc ) / sc
+      wn(m) = 1.0_R8 / dot_product ( xi(:,m), xi(:,m) )
+    end do
+    nt = 3
+    idx(1:3) = [1, 2, 3]
+    do k = 1, 6
+      if ( pa(k) == pb(k) ) then
+        if ( .not. ( any ( xi(pa(k),:) > 0.25_R8 * dmin ) .and. any ( xi(pa(k),:) < -0.25_R8 * dmin ) ) ) cycle
+      else
+        if ( .not. any ( abs ( xi(pa(k),:) * xi(pb(k),:) ) > 0.1_R8 * dmin**2 ) ) cycle
+      end if
+      nt = nt + 1
+      idx(nt) = 3 + k
+    end do
+    Nm = 0.0_R8
+    do m = 1, n
+      bas = Quadratic_Row ( xi(:,m) )
+      Nm(1:nt,1:nt) = Nm(1:nt,1:nt) + wn(m) * Outer_N ( bas(idx(1:nt)), bas(idx(1:nt)) )
+    end do
+    call Jacobi_Sym ( Nm(1:nt,1:nt), lam(1:nt), V(1:nt,1:nt) )
+    if ( .not. ( minval ( lam(1:nt) ) > tol * maxval ( lam(1:nt) ) ) ) return
+    Ninv = 0.0_R8
+    do k = 1, nt
+      Ninv(1:nt,1:nt) = Ninv(1:nt,1:nt) + Outer_N ( V(1:nt,k), V(1:nt,k) ) / lam(k)
+    end do
+    do m = 1, n
+      bas = Quadratic_Row ( xi(:,m) )
+      lw(:,m) = matmul ( Ninv(1:3,1:nt), wn(m) * bas(idx(1:nt)) ) / sc
+    end do
+    ok = .true.
+
+  end subroutine Cut_Lopsided_Weights
+
+
   !> The quadratic least-squares fit of the cell e of block b for the viscous fluxes of the cut (viscous runs):
   !> q(x) = q_c + g . (x - x_c) + (x - x_c)^T H (x - x_c) / 2 over the cells within index distance ring of a member of e
   !> and the face and edge ghosts that the linear least squares takes, within one index of a member (Cut_Face_Ghost:
@@ -1098,17 +1249,17 @@ contains
   pure function Quadratic_Row ( x ) result ( a )
     real(R8), intent(in) :: x(:)
     real(R8) :: a(size(x) + size(x) * (size(x) + 1) / 2)
-    integer  :: i, j, k, n
-    n = size(x)
-    a(1:n) = x
-    a(n+1:2*n) = 0.5_R8 * x**2
-    k = 2 * n
-    do i = 1, n
-      do j = i + 1, n
-        k = k + 1
-        a(k) = x(i) * x(j)
-      end do
-    end do
+    ! the terms written out: ifx 2023.1 at -O3 miscompiles the loop over the products with a running index (wrong
+    ! products, the last one zero)
+    select case ( size(x) )
+    case ( 1 )
+      a = [ x(1), 0.5_R8 * x(1)**2 ]
+    case ( 2 )
+      a = [ x(1), x(2), 0.5_R8 * x(1)**2, 0.5_R8 * x(2)**2, x(1) * x(2) ]
+    case default
+      a = [ x(1), x(2), x(3), 0.5_R8 * x(1)**2, 0.5_R8 * x(2)**2, 0.5_R8 * x(3)**2, x(1) * x(2), x(1) * x(3), &
+            x(2) * x(3) ]
+    end select
   end function Quadratic_Row
 
   pure function Outer_N ( a, b ) result ( c )
