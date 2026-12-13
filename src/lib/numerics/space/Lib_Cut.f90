@@ -11,20 +11,25 @@
 !> cell, of a retired cell or of a group, retired cells left out, take their gradient from weighted least squares over
 !> their 26 neighbours (a group over the neighbours of its two members, as one cell), each at its position, a group once,
 !> by its holder, with the weight 1/|x_n - x_c|^2: exact for a linear field. A neighbour across one boundary face of the
-!> block (a face ghost; not across an edge or a corner) is in the stencil where its value is that of a point: across a
-!> connection (101, 201) the cell it copies, at that cell's position moved by the offset between the two faces; behind a
-!> symmetry face (300) and in a direction of one cell without boundary (0), the mirror image of the boundary cell's
-!> position through the plane of the face; on the k faces of a wedge one cell thick (200), the cell turned by the wedge
-!> angle. Other ghost cells (walls, inflow and outflow, 102, 105, 106) are not in it, nor a point at the position of the
-!> cell. The cells of an owner that hold pieces take theirs, for the sources of Spalart-Allmaras, from least squares over
-!> the cells of the owner around them and the same face ghosts (on a wedge one cell thick the turned cells give the third
-!> direction); never a ghost cell behind a 105 face, which holds a convex blend of the cut block, not exact for a linear
-!> field.
+!> block (a face ghost) is in the stencil where its value is that of a point: across a connection (101, 201) the cell it
+!> copies, at that cell's position moved by the offset between the two faces; behind a symmetry face (300) and in a
+!> direction of one cell without boundary (0), the mirror image of the boundary cell's position through the plane of the
+!> face; on the k faces of a wedge one cell thick (200), the cell turned by the wedge angle. A neighbour across an edge or
+!> a corner of the block (an edge ghost) is in it where every face it crosses is 300 or 0: the cell of the block it
+!> images, mirrored through the plane of each face crossed in turn, its velocity reflected through each 300 face (the
+!> edge list of each block, Cut_Edge_List, filled at every stage by Fill_Cut_Edges of MOSE_Lib_Ghost): next to two
+!> symmetry planes the stencil keeps the symmetry of the 26 neighbours, and a field that varies along the planes only
+!> takes no slope across them. Other ghost cells (walls, inflow and outflow, 102, 105, 106, an edge or a corner across
+!> any other face) are not in it, nor a point at the position of the cell. The cells of an owner that hold pieces take
+!> theirs, for the sources of Spalart-Allmaras, from least squares over the cells of the owner around them and the same
+!> face and edge ghosts (on a wedge one cell thick the turned cells give the third direction); never a ghost cell behind a
+!> 105 face, which holds a convex blend of the cut block, not exact for a linear field.
 !>
 !> Viscous fits (Setup_Cut_Quadratic in MOSE_Mod_Cut, Cut_Quadratic_Fit). The viscous fluxes of the band faces and of the
 !> pieces take each side's gradient at the centroid of the face or piece from a weighted quadratic least-squares fit of
 !> the viscous variables of its cell: the least-squares cells, the cells beside an open band face that are none, the
-!> owner's cells that hold pieces, over the same kinds of points (one or two index rings, the same face ghosts, never one
+!> owner's cells that hold pieces, over the same kinds of points (one or two index rings, the same face and edge ghosts
+!> within one index, never one
 !> behind a 105 face): second order in the flux. The linear gradients above stay those of the sources of
 !> Spalart-Allmaras and of the symmetry faces.
 !>
@@ -46,7 +51,7 @@ module MOSE_Lib_Cut
   public :: Cut_Interface_Flux, Cut_Viscous_Flux
   public :: Cut_Holder, Cut_Group_Volume
   public :: Ghost_Centroid24, Cut_Stencil_Bounds
-  public :: Cut_Quadratic_Fit, Cut_Quadratic_Eval, Cut_Boundary_Records
+  public :: Cut_Quadratic_Fit, Cut_Quadratic_Eval, Cut_Boundary_Records, Cut_Edge_List
 
   ! The corners of the six faces of a cell, each in a cyclic order that turns the same way about the outward normal, as
   ! node numbers of Compute_Metric_Tensor, 1 + 4 a + 2 b + c at the corner (a, b, c) along (i, j, k): i-, i+, j-, j+, k-, k+
@@ -313,9 +318,9 @@ contains
     subroutine Stencil ( bb, e )
       integer, intent(in) :: bb
       type(MOSE_cut_band_type), intent(inout) :: e
-      integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3), nout, keep
+      integer  :: mm, a1, a2, a3, q(3), nn, gq, cnt, dmb(3), nout, keep, qe(3), nme
       integer  :: cells(3, 26*2)
-      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max
+      real(R8) :: pos(3, 26*2), dx(3), w, A(3,3), Ai(3,3), det, tr, xg(3), d2max, nte(3,3)
       logical  :: seen, ok
 
       dmb = domain % blk(bb) % dim
@@ -327,8 +332,11 @@ contains
             do a1 = -1, 1
               q = e % m(:,mm) + [a1, a2, a3]
               nout = count ( q < 1 .or. q > dmb )
-              if ( nout > 1 ) cycle
-              if ( nout == 1 ) then
+              if ( nout > 1 ) then
+                ! an edge or a corner ghost
+                call Cut_Edge_Ghost ( domain, rec_at, bb, q, xg, ok, qe, nme, nte )
+                if ( .not. ok ) cycle
+              else if ( nout == 1 ) then
                 ! a face ghost
                 call Cut_Face_Ghost ( domain, rec_at, bb, q, xg, ok )
                 if ( .not. ok ) cycle
@@ -349,7 +357,7 @@ contains
               if ( seen ) cycle
               cnt = cnt + 1
               cells(:,cnt) = q
-              if ( nout == 1 ) then
+              if ( nout >= 1 ) then
                 pos(:,cnt) = xg
               else
                 pos(:,cnt) = Cut_Cell_Position ( domain, bb, q(1), q(2), q(3) )
@@ -642,6 +650,128 @@ contains
     end select
   end subroutine Cut_Face_Ghost
 
+  !> Position xg of the edge or corner ghost q of block bb (two or three indices outside the block, one beyond each face
+  !> it crosses): the cell qc of the block it images (each index outside brought back to the face) mirrored through the
+  !> plane of each face crossed, in the order of the directions, where each is a symmetry face (300) or a direction of
+  !> one cell without boundary (0) with an area; ok false otherwise. nm and nt(:,1:nm): the unit normals of the 300 faces
+  !> crossed, through which the fill (Fill_Cut_Edges of MOSE_Lib_Ghost) reflects the velocity of qc (a 0 face copies it)
+  subroutine Cut_Edge_Ghost ( domain, rec_at, bb, q, xg, ok, qc, nm, nt )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(in)  :: domain
+    type(MOSE_cut_map_type), intent(in) :: rec_at(:,:)
+    integer, intent(in)   :: bb, q(3)
+    real(R8), intent(out) :: xg(3), nt(3,3)
+    logical, intent(out)  :: ok
+    integer, intent(out)  :: qc(3), nm
+    ! Local
+    integer  :: d, f, fi(3), rr, dmb(3)
+    real(R8) :: xf(3), nrm(3)
+
+    ok = .false.
+    nm = 0
+    nt = 0.0_R8
+    dmb = domain % blk(bb) % dim
+    qc = min ( max ( q, 1 ), dmb )
+    xg = Cut_Cell_Position ( domain, bb, qc(1), qc(2), qc(3) )
+    do d = 1, 3
+      if ( q(d) >= 1 .and. q(d) <= dmb(d) ) cycle
+      fi = qc
+      if ( q(d) < 1 ) then
+        f = 2 * d - 1
+        fi(d) = 0
+      else
+        f = 2 * d
+        fi(d) = dmb(d)
+      end if
+      if ( .not. allocated(rec_at(bb, f) % at) ) return
+      rr = rec_at(bb, f) % at(qc(1), qc(2), qc(3))
+      if ( rr == 0 ) return
+      if ( domain % bc(rr) % type /= 0 .and. domain % bc(rr) % type /= 300 ) return
+      if ( domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % A <= 0.0_R8 ) return
+      xf = Cut_Face_Centre ( domain, bb, d, fi )
+      nrm = domain % blk(bb) % dir(d) % f(fi(1), fi(2), fi(3)) % N
+      xg = xg - 2.0_R8 * dot_product ( xg - xf, nrm ) * nrm
+      if ( domain % bc(rr) % type == 300 ) then
+        nm = nm + 1
+        nt(:,nm) = nrm
+      end if
+    end do
+    ok = .true.
+  end subroutine Cut_Edge_Ghost
+
+  !> The edge list of every block (MOSE_cut_block_type % eg, egM, egN): the edge and corner ghosts that the stencils of
+  !> its least-squares cells take (band, fill, own, vreg: nb of the linear least squares, qnb of the quadratic fits),
+  !> each once, in the order of its indices, with the cell it images and the normals of its fill (Cut_Edge_Ghost);
+  !> nedge: their number over the blocks. After every stencil is built.
+  subroutine Cut_Edge_List ( domain, nedge )
+    use MOSE_Advanced_Types_m
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    integer, intent(out)                  :: nedge
+    ! Local
+    type(MOSE_cut_map_type), allocatable :: rec_at(:,:)
+    logical, allocatable :: seen(:,:,:)
+    integer  :: b, i, j, k, n, ne, dm(3), qc(3), nm
+    real(R8) :: xg(3), nt(3,3)
+    logical  :: ok
+
+    nedge = 0
+    if ( .not. allocated ( domain % cut % blk ) ) return
+    call Cut_Boundary_Records ( domain, rec_at )
+    do b = 1, domain % nb
+      dm = domain % blk(b) % dim
+      allocate ( seen(0:dm(1)+1, 0:dm(2)+1, 0:dm(3)+1), source = .false. )
+      associate ( cb => domain % cut % blk(b) )
+        if ( allocated ( cb % band ) ) call Mark ( cb % band )
+        if ( allocated ( cb % fill ) ) call Mark ( cb % fill )
+        if ( allocated ( cb % own ) )  call Mark ( cb % own )
+        if ( allocated ( cb % vreg ) ) call Mark ( cb % vreg )
+        ne = count ( seen )
+        if ( ne > 0 ) then
+          allocate ( cb % eg(6, ne), cb % egM(ne), cb % egN(3, 3, ne) )
+          n = 0
+          do k = 0, dm(3) + 1
+            do j = 0, dm(2) + 1
+              do i = 0, dm(1) + 1
+                if ( .not. seen(i,j,k) ) cycle
+                n = n + 1
+                call Cut_Edge_Ghost ( domain, rec_at, b, [i, j, k], xg, ok, qc, nm, nt )
+                cb % eg(:,n) = [i, j, k, qc(1), qc(2), qc(3)]
+                cb % egM(n) = nm
+                cb % egN(:,:,n) = nt
+              end do
+            end do
+          end do
+          nedge = nedge + ne
+        end if
+      end associate
+      deallocate ( seen )
+    end do
+
+  contains
+
+    subroutine Mark ( ent )
+      type(MOSE_cut_band_type), intent(in) :: ent(:)
+      integer :: e, p, q(3)
+      do e = 1, size(ent)
+        if ( allocated ( ent(e) % nb ) ) then
+          do p = 1, size(ent(e) % nb, 2)
+            q = ent(e) % nb(:,p)
+            if ( count ( q < 1 .or. q > dm ) > 1 ) seen(q(1), q(2), q(3)) = .true.
+          end do
+        end if
+        if ( allocated ( ent(e) % qnb ) ) then
+          do p = 1, ent(e) % nq
+            q = ent(e) % qnb(:,p)
+            if ( count ( q < 1 .or. q > dm ) > 1 ) seen(q(1), q(2), q(3)) = .true.
+          end do
+        end if
+      end do
+    end subroutine Mark
+
+  end subroutine Cut_Edge_List
+
   !> The mean of the four nodes of the face of direction d at face index fi of block bb
   function Cut_Face_Centre ( domain, bb, d, fi ) result ( xf )
     use MOSE_Advanced_Types_m
@@ -721,9 +851,10 @@ contains
 
   !> The quadratic least-squares fit of the cell e of block b for the viscous fluxes of the cut (viscous runs):
   !> q(x) = q_c + g . (x - x_c) + (x - x_c)^T H (x - x_c) / 2 over the cells within index distance ring of a member of e
-  !> and the face ghosts that the linear least squares takes, within one index of a member (Cut_Face_Ghost: across a
-  !> connection, a symmetry face, a direction of one cell without boundary, the k faces of a wedge one cell thick; a
-  !> block one cell thick gets its third direction from them), retired cells, the members and a point at the cell's
+  !> and the face and edge ghosts that the linear least squares takes, within one index of a member (Cut_Face_Ghost:
+  !> across a connection, a symmetry face, a direction of one cell without boundary, the k faces of a wedge one cell
+  !> thick, a block one cell thick getting its third direction from them; Cut_Edge_Ghost: across an edge or a corner of
+  !> symmetry faces and directions of one cell), retired cells, the members and a point at the cell's
   !> position left out, a group by its holder at the group's position (Cut_Cell_Position). The coordinates are scaled by
   !> the largest distance, each axis by its own largest offset where the stencil's extent along an axis is below a tenth
   !> of the largest (the face ghosts of a block one cell thick and thin); weights 1 / |x - x_c|^2 in the scaled
@@ -746,9 +877,9 @@ contains
     real(R8), intent(out)                   :: ratio
     ! Local
     integer, parameter :: nmax = 250
-    integer  :: ring, mm, a1, a2, a3, q(3), gq, nn, cnt, keep, dm(3), nout, nd, nu, i, j, ij, nbd
+    integer  :: ring, mm, a1, a2, a3, q(3), gq, nn, cnt, keep, dm(3), nout, nd, nu, i, j, ij, nbd, qe(3), nme
     integer  :: cells(3, nmax)
-    real(R8) :: pos(3, nmax), xi(3), xg(3), sc, sx(3), wn, d2max, Nm(9,9), V(9,9), lam(9), Ninv(9,9), cf(9)
+    real(R8) :: pos(3, nmax), xi(3), xg(3), sc, sx(3), wn, d2max, Nm(9,9), V(9,9), lam(9), Ninv(9,9), cf(9), nte(3,3)
     real(R8) :: M3(3,3), mu(3), B3(3,3), Bk(3,3), eta(3), Hl(3,3), Hc(3,3)
     logical  :: skip, ok
 
@@ -765,8 +896,12 @@ contains
             do a1 = -ring, ring
               q = e % m(:,mm) + [a1, a2, a3]
               nout = count ( q < 1 .or. q > dm )
-              if ( nout > 1 ) cycle
-              if ( nout == 1 ) then
+              if ( nout > 1 ) then
+                ! an edge or a corner ghost of the first layer, within one index of the member
+                if ( any ( abs ( [a1, a2, a3] ) > 1 ) ) cycle
+                call Cut_Edge_Ghost ( domain, rec_at, b, q, xg, ok, qe, nme, nte )
+                if ( .not. ok ) cycle
+              else if ( nout == 1 ) then
                 ! a face ghost of the first layer, within one index of the member (the reach of the linear least squares)
                 if ( any ( abs ( [a1, a2, a3] ) > 1 ) ) cycle
                 call Cut_Face_Ghost ( domain, rec_at, b, q, xg, ok )
@@ -791,7 +926,7 @@ contains
               if ( skip ) cycle
               cnt = cnt + 1
               cells(:,cnt) = q
-              if ( nout == 1 ) then
+              if ( nout >= 1 ) then
                 pos(:,cnt) = xg
               else
                 pos(:,cnt) = Cut_Cell_Position ( domain, b, q(1), q(2), q(3) )

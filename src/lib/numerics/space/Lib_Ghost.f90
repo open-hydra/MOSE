@@ -174,8 +174,10 @@ contains
         i  = domain % local_bc_idx(ii)
         if ( domain % cut % late(i) ) call Ghost_Local_Record ( domain, i )
       enddo
+      ! The edge and corner ghosts of the least-squares stencils, from the cells of their blocks
+      call Fill_Cut_Edges ( domain )
       ! The linear fill: the 105 ghost cells again, each donor's value taken at the ghost cell (its gradient reads the
-      ! cells of the cut block, its face ghosts and its retired cells, all filled above, from the current state)
+      ! cells of the cut block, its face and edge ghosts and its retired cells, all filled above, from the current state)
       if ( domain % cut % linear_fill ) call Fill_Cut_Linear ( domain )
       ! Pg(:,3:6) of the connections: a tangential neighbour of a source cell can be a retired cell (beside the edge of
       ! a connection's patch) or a ghost cell filled just above
@@ -586,6 +588,42 @@ contains
     enddo
 
   end function Donor_Mean
+
+
+  !> The ghost cells across an edge or a corner of a block that the least-squares stencils of a cut-overlap mesh take
+  !> (the edge list, MOSE_Lib_Cut: Cut_Edge_List), inside the parallel region of Fill_Ghost_Cell, after the retired cells:
+  !> the state of the cell of the block each entry images, its velocity reflected through the symmetry faces crossed one
+  !> after the other as Ghost_Symmetry reflects it, the other rows copied (the partial densities, the pressure, rho nu~
+  !> of Spalart-Allmaras, the only turbulence model of a cut mesh). Each entry writes its own ghost cell, by scalar
+  !> indices.
+  subroutine Fill_Cut_Edges ( domain )
+    implicit none
+    type(MOSE_domain_type), intent(inout) :: domain
+    ! Local
+    integer  :: b, n, m, gi, gj, gk, si, sj, sk
+    real(R8) :: vel(3), udotn
+
+    do b = 1, domain % nb
+      if ( .not. allocated ( domain % cut % blk(b) % eg ) ) cycle
+      !$omp do schedule(static) private ( n, m, gi, gj, gk, si, sj, sk, vel, udotn )
+      do n = 1, size(domain % cut % blk(b) % eg, 2)
+        gi = domain % cut % blk(b) % eg(1,n)
+        gj = domain % cut % blk(b) % eg(2,n)
+        gk = domain % cut % blk(b) % eg(3,n)
+        si = domain % cut % blk(b) % eg(4,n)
+        sj = domain % cut % blk(b) % eg(5,n)
+        sk = domain % cut % blk(b) % eg(6,n)
+        domain % blk(b) % P(:, gi, gj, gk) = domain % blk(b) % P(:, si, sj, sk)
+        vel = domain % blk(b) % P(nu:nw, si, sj, sk)
+        do m = 1, domain % cut % blk(b) % egM(n)
+          udotn = dot_product ( vel, domain % cut % blk(b) % egN(:,m,n) )
+          vel = vel - 2d0 * udotn * domain % cut % blk(b) % egN(:,m,n)
+        end do
+        domain % blk(b) % P(nu:nw, gi, gj, gk) = vel
+      end do
+    end do
+
+  end subroutine Fill_Cut_Edges
 
 
   !> The linear fill of the ghost cells of the 105 faces of a cut-overlap mesh (cut-overlap-fill = linear), inside the

@@ -29,7 +29,7 @@ contains
     use MOSE_Advanced_Types_m
     use MOSE_Global_m,    only: MOSE_phase_prefix
     use MOSE_IO_Cut,      only: Read_Cut_File
-    use MOSE_Lib_Cut,     only: Setup_Cut_Band
+    use MOSE_Lib_Cut,     only: Setup_Cut_Band, Cut_Edge_List
     use MOSE_Mod_MPI,     only: mpi_is_root
     use MOSE_Config_Types_m, only: obj_space_scheme
     implicit none
@@ -38,7 +38,7 @@ contains
     ! Local
     character(len=:), allocatable :: msg, path, bcname, cutname
     logical :: exists
-    integer :: r, nrec
+    integer :: r, nrec, nedge
 
     path = 'INPUT/'//trim(MOSE_phase_prefix)//'cut.txt'
     bcname = trim(MOSE_phase_prefix)//'bc.txt'
@@ -72,6 +72,10 @@ contains
         call Open_Wall_Distance ( domain )
         call Mark_Late_Records ( domain )
         call Setup_Cut_Quadratic ( domain )
+        call Cut_Edge_List ( domain, nedge )
+        if ( mpi_is_root .and. nedge > 0 ) write(*,'(4X,A,I0,A)') 'Cut-overlap: ', nedge, ' ghost cells across &
+          &the edges and corners of the blocks in the least-squares stencils (mirror images through their symmetry &
+          &faces)'
         domain % cut % active = .true.
         if ( mpi_is_root .and. domain % cut % linear_fill ) then
           write(*,'(4X,A,I0,A,I0,A)') 'Cut-overlap: the ghost cells of the 105 faces filled linearly from ', &

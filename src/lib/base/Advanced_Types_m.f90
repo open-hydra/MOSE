@@ -258,7 +258,12 @@ module MOSE_Advanced_Types_m
   !> convective flux MOSE_Mod_Cut computes; bface(:,n) = direction, face index (i, j, k) (between the cells of index n and
   !> n + 1 along the direction), bS and bxf its area vector and centroid (Cut_Face), bflux its flux of the stage along
   !> increasing index, bface_at the line of bface of each face (0: none); bcell(:,n) the cells, not retired, with a band
-  !> face; dtc the least-squares cells whose time step is that of the cut (groups, cut cells), by their entry in band
+  !> face; dtc the least-squares cells whose time step is that of the cut (groups, cut cells), by their entry in band.
+  !> Edge list: the ghost cells across an edge or a corner of the block that the least-squares stencils take
+  !> (MOSE_Lib_Cut: Cut_Edge_Ghost, Cut_Edge_List): eg(:,n) = i, j, k of the ghost cell, then i, j, k of the cell of the
+  !> block whose state it takes; egM(n) the number of symmetry faces crossed and egN(:,1:egM(n),n) their unit normals,
+  !> through which that state's velocity is reflected one face after the other (Ghost_Symmetry's rule; a face of a
+  !> direction of one cell without boundary (0) reflects nothing)
   type :: MOSE_cut_block_type
     integer, allocatable                  :: cell(:,:,:)
     type(MOSE_cut_map_type)               :: face(3)
@@ -269,6 +274,8 @@ module MOSE_Advanced_Types_m
     real(R8), allocatable                 :: bxo(:,:)   ! viscous runs: the position of the side of a band face that is
                                                         ! no least-squares cell (its 24-tetrahedron centroid)
     type(MOSE_cut_map_type)               :: bface_at(3)
+    integer,  allocatable                 :: eg(:,:), egM(:)
+    real(R8), allocatable                 :: egN(:,:,:)
     ! viscous runs: the cells, no least-squares cell, beside an open band face, with their quadratic fits (vreg, only
     ! m, xc and the fit set), and the entry of each cell in vreg (vreg_at, 0: none)
     type(MOSE_cut_band_type), allocatable :: vreg(:)

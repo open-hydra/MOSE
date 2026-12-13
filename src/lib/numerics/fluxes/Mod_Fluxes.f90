@@ -193,7 +193,8 @@ contains
 
 
   !> Viscous variables (Visc_State) of every cell of the blocks of this rank and of the first layer of ghost cells
-  !> across the faces of each block (not the edges and corners, which no viscous flux reads), into blk%Visc: once per
+  !> across the faces of each block (not the edges and corners, which no viscous flux reads; on a cut-overlap mesh those
+  !> that the least-squares stencils take, the edge list of MOSE_Lib_Cut: Cut_Edge_List), into blk%Visc: once per
   !> stage, after the ghost cells are filled, so that a viscous flux reads them instead of computing them again for each
   !> face that the cell touches.
   subroutine Viscous_Variables ( domain )
@@ -203,7 +204,7 @@ contains
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
-    integer :: b, i, j, k, n(3)
+    integer :: b, i, j, k, n(3), e
 
     do b = 1, domain % nb
       if (.not. is_local_block(b)) cycle
@@ -217,6 +218,16 @@ contains
            + merge(1,0, k < 1 .or. k > n(3)) > 1 ) cycle
         call Visc_State ( domain % blk(b) % P(:,i,j,k), domain % blk(b) % Visc(:,i,j,k) )
       enddo; enddo; enddo
+      ! the edge and corner ghosts of the least-squares stencils of a cut-overlap mesh
+      if ( .not. allocated ( domain % cut % blk ) ) cycle
+      if ( .not. allocated ( domain % cut % blk(b) % eg ) ) cycle
+      !$omp do schedule(static) private ( e, i, j, k )
+      do e = 1, size(domain % cut % blk(b) % eg, 2)
+        i = domain % cut % blk(b) % eg(1,e)
+        j = domain % cut % blk(b) % eg(2,e)
+        k = domain % cut % blk(b) % eg(3,e)
+        call Visc_State ( domain % blk(b) % P(:,i,j,k), domain % blk(b) % Visc(:,i,j,k) )
+      enddo
     enddo
 
   end subroutine Viscous_Variables
