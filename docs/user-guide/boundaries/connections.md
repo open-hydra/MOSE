@@ -51,7 +51,8 @@ MOSE then advances:
   an owner's cell, and for a cell whose ring does not span a quadratic: the least eigenvalue of the scaled normal
   matrix at most 1e-3 of the largest), a group once by its holder, no retired cell, and the ghost cells that the
   least-squares gradients take, within one index of the cell (across a connection, behind a symmetry face, on the
-  wedge faces of a mesh one cell thick, turned by the wedge angle; never behind a `105` face): on a mesh one cell thick
+  wedge faces of a mesh one cell thick, turned by the wedge angle, across an edge or a corner of symmetry faces; never
+  behind a `105` face): on a mesh one cell thick
   the third direction, and on a wedge the hoop strain, come from them. The sources of Spalart-Allmaras take the
   velocity, `nu~` and density gradients of these cells and of the owner's cells that hold pieces from their linear
   least-squares gradients over the same kinds of stencil;
@@ -82,6 +83,43 @@ cells of a `105` face. `cut-overlap-fill = convex` keeps the mean of the donors'
 donor cells; a retired cell or a `106` ghost cell whose donor is a ghost cell of a `105` face (H locally coarser than G)
 reads that ghost cell before its linear fill, and the set-up prints a warning with their number.
 
+The least-squares gradients of the cut block are those of the cells of its band (the cut and grouped cells and every
+cell within one cell of a cut, grouped or retired cell) and of the donors of the linear fill: each over its 26
+neighbours (a group over those of its two members, as one cell; the retired cells with their fills), at the points
+their values stand for, weighted by the inverse square of the distance. A neighbour outside the block is a point of
+the stencil where its value is that of a point: across a connection the cell it copies, behind a symmetry face
+(`300`) or a face of a direction of one cell (`0`) the mirror image of the boundary cell, on the wedge faces of a mesh
+one cell thick (`200`) the cell turned by the wedge angle, and across an edge or a corner whose faces are all `300`
+or `0` the cell of the block mirrored through each face in turn, its velocity reflected through each symmetry plane
+(these edge and corner ghosts are filled at every stage after the retired cells). Next to two symmetry planes the
+stencil is then symmetric, and a field that varies along the planes takes no slope across them. The other
+neighbours outside the block (behind an extrapolated face `400`, a wall, an inflow or outflow, a `105` or `106`
+face, and across an edge or a corner of any of them) are left out: the stencil is lopsided, and a linear
+least-squares gradient on it takes a slope from the curvature of the field (next to an extrapolated face, a slope
+across the face from the curvature along it: a transverse velocity in a flow along the face). A cell of the band or
+a donor whose stencil leaves out a neighbour takes its gradient from a weighted quadratic least-squares fit over the
+same points instead, its value at the cell held: the second-order term along an axis only where the points lie on
+both sides of the cell along it, the products where they have both components, the coordinates scaled by the
+largest distance (on a plane one cell thick, each axis by its own largest offset). The fit is exact for a field
+quadratic in its terms, and on points that lie on three planes normal to an axis for any field that varies along
+that axis alone. Only its gradient at the cell is used: the second derivatives are dropped, and the state at a face
+or piece is the linear reconstruction with that gradient, limited by Barth and Jespersen within the bounds of the
+stencil as any other. A cell with a complete stencil keeps the linear least squares; so do the owner's cells, whose
+convective states take the slopes along their index lines.
+
+The fit does not touch conservation: it changes the states from which each face and piece computes its one flux,
+which still leaves one cell and enters the other. `Cut.Conservation` with every cell of the band and every donor
+fitted (a scratch build) drifts the total mass and energy by at most 1.6e-14 over ten steps, as with the selective
+rule (1.7e-14), and its residual sums stay at 3.1e-15 or less. A flow along a channel whose band lies on its outer
+faces keeps its transverse velocity at most 2.2e-13 of the axial one, with symmetry or extrapolated lateral faces and
+on a plane one cell thick (`Cut.OneDimensional`; 6e-4 and 1.3e-2 with the linear gradients alone). Limits: a
+neighbour across an edge of a wedge face (`200`) or of any face but `300` and `0` is left out (the cell takes the
+fit); the sides are judged along x, y and z, so a missing side oblique to them, or a plane one cell thick oblique to
+them, can leave a fit whose points do not support it (the least eigenvalue of its normal matrix at most 1e-3 of the
+largest): that cell keeps the linear gradient, and the set-up counts it and warns. An x-only flow past an owner
+turned to the cut block (the decks `A20`, `T`, `D`) keeps a transverse velocity of the order of the truncation
+error: the cut cells' centroids and the owner's faces are not symmetric about the flow.
+
 With viscous terms the fluxes of the cut are second order in their viscous part. On the decks of
 `test/checks/cut-overlap/decks` in the periodic cube (`A20`, the owner rotated; `Aeq0`, coincident faces; `A0e1e-6`, a
 layer of cut cells open by 1e-6) the error of the viscous fluxes of the cut layer falls at orders 1.91 to 2.02 between
@@ -109,7 +147,14 @@ the width of the whole cell, and the largest diffusivity of its members. At the 
 round-off over the stencil of the cell. The solution files end with `cut_class`,
 the class of each cell (1 cut, 2 retired, 0 any other: [Output](../configure/output.md#variables)); in the diagnostic
 file of a steady run both members of a group show the residual of the group; the wall file holds zeros on the walls of
-the retired cells, which carry no flux. At set-up a viscous run writes
+the retired cells, which carry no flux. At set-up a mesh with edge or corner ghosts in its stencils writes
+`Cut-overlap: <n> ghost cells across the edges and corners of the blocks in the least-squares stencils (mirror
+images through their symmetry faces)`, and every cut mesh `Cut-overlap: least-squares cells of the band and donors
+of the linear fill: <n> complete stencils (linear), <m> leaving out neighbours (across 400: <a>, 105/106: <b>, walls:
+<c>, other faces: <d>, edges or corners: <e>), whose quadratic fits take 9 terms: <n9>, 8: <n8>, 7: <n7>, fewer:
+<nf>` (a stencil can leave out several kinds), and where a fit's points do not support it `[WARNING] MOSE:
+cut-overlap: <n> least-squares cells leave out neighbours and their points do not support a quadratic fit: their
+gradients take a slope from the curvature of the field (the linear least squares)`. A viscous run also writes
 `Cut-overlap: quadratic fits of the viscous variables for the viscous fluxes of the cut: <n1> over one index ring,
 <n2> over two (least eigenvalue ratio <r>)` and, where two rings of a cell do not span a quadratic,
 `[WARNING] MOSE: cut-overlap: <n> cells whose neighbours within two index rings do not span a quadratic: their viscous

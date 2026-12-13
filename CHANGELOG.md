@@ -63,6 +63,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Cut.MMSViscousPair` (the pairs against the cut block alone), the viscous closure of the plane and of the wedge one
   cell thick in `Cut.FreeStream` (on the wedge a radial velocity, a hoop stress that varies along the axis, Poiseuille's
   profile and an axial velocity linear in the radius), the species of a viscous gas of two in `Cut.Conservation`.
+- Cut-overlap least-squares stencils next to the outer faces of the cut block: a neighbour across an edge or a corner
+  of symmetry faces (`300`) and faces of a direction of one cell (`0`) is in the stencil as the mirror image of the
+  cell of the block (filled at every stage, its velocity reflected through each symmetry plane; the viscous variables
+  there too), so that next to two symmetry planes the stencil is symmetric. A cell of the band or a donor of the linear
+  fill whose stencil still leaves out a neighbour (behind an extrapolated face, a wall, an inflow or outflow, a `105`
+  or `106` face, across an edge or a corner of them) takes its gradient from a weighted quadratic fit over the same
+  points (the second-order terms its points support; on a plane one cell thick each axis scaled by its own extent):
+  its gradient at the cell only, limited as before, the reconstruction linear; a cell whose points do not support the
+  fit keeps the linear gradient (counted, a warning). The linear least squares took a slope across those faces from
+  the curvature of the field along them: a flow along x on a channel whose band lies on its outer faces made a
+  transverse velocity of 6e-4 (symmetry planes) and 1.3e-2 (extrapolated faces) of the axial one, now 2.2e-13 or less,
+  also on a plane one cell thick (`Cut.OneDimensional`, decks `C`, `CT`). Each face and piece still carries one flux:
+  `Cut.Conservation` unchanged (also with every band cell fitted). Set-up lines with the edge ghosts and the classes of
+  the stencils. Cost per iteration within the run-to-run spread (1 %) on `A20` at level 4, on `B` and on a channel of
+  245760 cells. The quadratic row of the fits has its terms written out (ifx 2023.1 at -O3 miscompiled its loop where
+  the new fit inlines it).
 
 ### Changed
 
