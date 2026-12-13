@@ -17,6 +17,9 @@ usage:
         B's periodic variant, in a case of the deck B: the k faces of its cut block (block 2) joined by 201 (face 5 of
         (i, j, 1) to face 6 of (i, j, nk)) on the columns where neither end is retired and the cut file lists neither k
         face (the set-up refuses a connection on a listed face), 400 elsewhere; INPUT/bc.txt rewritten
+  make_deck.py extrapolation <case dir> lateral
+        the symmetry planes (300) of INPUT/bc.txt on the faces 3 to 6 of the blocks (y and z) rewritten as extrapolated
+        faces (400): C with extrapolated lateral faces, its ends x = 0, 4 symmetry planes
   make_deck.py symmetry <case dir> <faces>
         the extrapolated faces (400) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks) rewritten as
         symmetry planes (300); W's are symmetry planes already
@@ -58,11 +61,17 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
   W        G the unit cube, its face y = 0 a wall; H the box [0.3, 0.7] x [0.6 h, 0.55] x [0.3, 0.7] of cells about
            h / 4 (its two ghost layers below the face y = 0.6 h inside G): that face cuts the first layer of G parallel
            to the wall, open by 0.6
+  C        a channel along x: G [0, 4] x [0, 1]^2 of 16 r x 4 r x 4 r cells, H [2, 4] x [0, 1]^2 of 16 r x 4 r x 4 r cells
+           flush with G's end x = 4 (G's y and z node lines, cells half G's along x): the cut is H's face x = 2, on a
+           node plane of G; 12 of the 16 columns of G's band (r = 1) lie on its outer faces y, z = 0, 1, four on two
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
-faces: the outer faces of G: extrapolation, symmetry (slip walls), periodic (A20, Aeq0, A0e1e-6, G1: the cube periodic
+faces: the outer faces of G: extrapolation, symmetry (slip walls; C: of both blocks, make_deck.py extrapolation for its
+  lateral faces extrapolated), periodic (A20, Aeq0, A0e1e-6, G1: the cube periodic
   in x, y and z), steady (B, G1: the shear inflow (410, inflow.dat) through x = 0, the back pressure (406) at x = 1,
   slip walls); B's walls and its faces x = 0, 1: symmetry or extrapolation (400)
-states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
+states: uniform (rest), oblique (a uniform flow along (3, 2, 1)), pulse1d (C: a pulse of density and pressure at
+  rest along x, 0.2 exp(-((x - 0.5) / 0.5)^2) of rho and 1.4 times that of p: an exactly one-dimensional flow), quadx
+  (C: at rest, uniform density, p = P (1 + 0.2 ((x - 2) / 2)^2), quadratic in x about the cut), contact (rho = 1.3 + 1.1 x - 0.7 y + 0.5 z, uniform
   flow and pressure), contact-x (rho = 0.3 + 1.1 x, flow along x), bump (a bump of density and pressure at rest about the
   centre of the cube), bumpw (the same about (0.55, 0.45, 0), for the wedge), vortex (an isentropic vortex tube along z
   started at (0.2, 0.45)), vortexo (the same from (0.5, 0.5), in the periodic cube), vortexlm (vortexo with every
@@ -268,6 +277,12 @@ def geometry(name, r, faces):
         f1 = {f: faces for f in range(1, 5)}
         f2 = {f: 'chimera-cut' for f in range(1, 5)}
         return [G, H], {1: f1, 2: f2}, {}
+    if name == 'C':
+        G = box_block([16 * r, 4 * r, 4 * r], [0.0, 0.0, 0.0], [4.0, 1.0, 1.0])
+        H = box_block([16 * r, 4 * r, 4 * r], [2.0, 0.0, 0.0], [2.0, 1.0, 1.0])
+        f2 = dict(ext)
+        f2[1] = 'chimera-cut'
+        return [G, H], {1: ext, 2: f2}, {}
     if name == 'W':
         G = box_block([N, N, N], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], (0.0, 0.0, 0.0))
         yc = 0.6 * h
@@ -309,6 +324,9 @@ def atlas(name, r, faces, d):
     write_mesh(os.path.join(d, 'mesh.tec'), blocks)
     with open(os.path.join(d, 'input.ini'), 'w') as f:
         f.write('[ATLAS-Parameters]\nBC-chimera = %s\n' % ('true' if len(blocks) > 1 else 'false'))
+        if name == 'C':
+            # H's face x = 4 a symmetry plane as declared, not connected to G's face there
+            f.write('BC-force-connect = false\n')
         for b in range(1, len(blocks) + 1):
             f.write('\n[BCB-Block%d]\n' % b)
             for face, kind in sorted(kinds[b].items()):
@@ -523,6 +541,11 @@ def state(name, x, r=1):
         return vortex(x, 0.0, 0.5, 0.5, True, VLM)
     if name == 'obliquelm':
         return [RHO] + list(OBLIQUE_LM) + [P]
+    if name == 'pulse1d':
+        f = 0.2 * math.exp(-((x[0] - 0.5) / 0.5) ** 2)
+        return [RHO * (1.0 + f), 0.0, 0.0, 0.0, P * (1.0 + 1.4 * f)]
+    if name == 'quadx':
+        return [RHO, 0.0, 0.0, 0.0, P * (1.0 + 0.2 * ((x[0] - 2.0) / 2.0) ** 2)]
     if name == 'uniform':
         return [RHO, 0.0, 0.0, 0.0, P]
     if name == 'wallvel':
@@ -677,6 +700,22 @@ def symmetry(d, faces):
     if n + m == 0:
         sys.exit('symmetry: no record of 400 or 300 on the faces ' + faces)
     print('symmetry: %d records rewritten, %d symmetry already' % (n, m))
+
+
+def extrapolation(d, faces):
+    if faces != 'lateral':
+        sys.exit('extrapolation: faces lateral only')
+    out, n = [], 0
+    for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+        t = l.split()
+        if len(t) == 6 and t[5] == '300' and t[4] in ('3', '4', '5', '6'):
+            n += 1
+            l = l[:-3] + '400'
+        out.append(l)
+    open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+    if n == 0:
+        sys.exit('extrapolation: no record of 300 on the faces ' + faces)
+    print('extrapolation: %d records rewritten' % n)
 
 
 def walls(d, code, faces, value=None):
@@ -893,6 +932,8 @@ if __name__ == '__main__':
         periodic_k(a[1])
     elif len(a) == 3 and a[0] == 'symmetry':
         symmetry(a[1], a[2])
+    elif len(a) == 3 and a[0] == 'extrapolation':
+        extrapolation(a[1], a[2])
     elif len(a) in (4, 5) and a[0] == 'walls':
         v = None
         if len(a) == 5:

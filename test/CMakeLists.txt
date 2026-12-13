@@ -533,6 +533,10 @@ mose_test(Cut.LinearContact
     DIR checks/cut-overlap/linear-contact
     KIND exact  LABELS numerics 3D
     DESC "cut-overlap decks of ATLAS: a linear contact exact with the linear fill of the 105 ghosts away from the outer faces of the cut block, with every Riemann solver and every limiter, and with two species whose fractions vary, and with the convex fill within 0.17 next to the cut in units of the speed times the density gradient (3 times the largest measured)")
+mose_test(Cut.OneDimensional
+    DIR checks/cut-overlap/one-dimensional
+    KIND invariant  LABELS numerics 3D
+    DESC "a flow along x only on a channel whose band lies on the outer faces, four of its columns on two of them: v and w at most 1e-12 of u after one step and through the cut, with symmetry and with extrapolated lateral faces")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D

@@ -73,6 +73,7 @@ Cut.Conservation             medium  -
 Cut.Positivity               medium  -
 Cut.FreeStream               medium  -
 Cut.LinearContact            medium  -
+Cut.OneDimensional           medium  -
 Cut.SmallCells               medium  -
 Cut.ViscousStep              medium  -
 FlatPlateTMR.SA              medium  19

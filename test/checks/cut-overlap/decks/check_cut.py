@@ -43,6 +43,8 @@ usage: check_cut.py <mode> <case>... [options]
   drift-vs <factor> <one block> <case>   as drift, the bound <factor> times the one block's own drift (the larger of
                            mass and energy), the one block finite too.
   finite <case>...         the solution finite.
+  onedim <bound> <case>...   a flow along x only (C: pulse1d, quadx): max over the cells (retired cells left out) of
+                           |v| and |w| over max |u|, bound <bound>; per region the largest of |v|, |w|.
   implicit <tol> <case> <explicit case>   one residual of Spalart-Allmaras at rest, uniform density, pressure and
                            nu~ (make_deck.py's uniform+nut) on B with the wall y = 0 (301): the run with the point-
                            implicit factor of a steady step (the default) and the run without it (point-implicit =
@@ -1105,6 +1107,27 @@ def finite(folders):
         verdict(finite_field(folder)[2], '%s: the solution is finite' % os.path.basename(os.path.normpath(folder)))
 
 
+def onedim(bound, folders):
+    for folder in folders:
+        name = os.path.basename(os.path.normpath(folder))
+        reg, _, _ = regions(folder)
+        fi, names, fin = finite_field(folder)
+        verdict(fin, '%s: the solution is finite' % name)
+        if not fin:
+            continue
+        cells = [(k, v) for k, v in fi.items() if not reg[k].startswith('G retired')]
+        umax = max(abs(v['u']) for _, v in cells)
+        vmax = max(abs(v['v']) for _, v in cells)
+        wmax = max(abs(v['w']) for _, v in cells)
+        per = {}
+        for k, v in cells:
+            per[reg[k]] = max(per.get(reg[k], 0.0), abs(v['v']), abs(v['w']))
+        print('  %s: max |u| %.4e, max |v| %.4e, max |w| %.4e; per region max(|v|, |w|): %s'
+              % (name, umax, vmax, wmax, ', '.join('%s %.2e' % (r, per[r]) for r in sorted(per))))
+        ratio = max(vmax, wmax) / umax if umax > 0.0 else float('inf')
+        verdict(ratio <= bound, '%s: max(|v|, |w|) / max |u| = %.4e (bound %g)' % (name, ratio, bound))
+
+
 def positive(folders):
     for folder in folders:
         name = os.path.basename(os.path.normpath(folder))
@@ -1804,6 +1827,8 @@ if __name__ == '__main__':
         same(float(a[1]), a[2], a[3])
     elif mode == 'chemistry':
         chemistry(float(a[1]), float(a[2]), a[3], a[4])
+    elif mode == 'onedim':
+        onedim(float(a[1]), a[2:])
     elif mode == 'positive':
         positive(a[1:])
     elif mode == 'fronts':
