@@ -20,7 +20,8 @@ averages (numpy); `cases.sh` holds the helpers of the gates' `run.sh`.
 | `T` | 1 | extrapolation | a plane one cell thick (t = 1e-3 h) 1e4 from the origin along x |
 | `W` | 1 | symmetry | the unit cube, its first layer cut parallel to the wall y = 0 by the face y = 0.6 h of a box of cells h / 4 |
 | `G1` | 1 to 4 | periodic (symmetry at 2, steady at 1) | the cube alone: the one block of the references |
-| `C` | 1 | symmetry | a channel along x, the owner flush with its end: every band cell on the outer faces (`Cut.OneDimensional`) |
+| `C` | 1 | symmetry | a channel along x, the owner flush with its end: the band on the outer faces (`Cut.OneDimensional`) |
+| `CT` | 1 | symmetry | `C` one cell thick, 1e-3 h thick: a plane (`Cut.OneDimensional`) |
 
 Provenance: ATLAS `50dcb4d` (its BCB is byte-identical to that of `a7f2124`), built with gfortran 12.3.0, `RELEASE`
 (`-O3 -march=native -funroll-loops -finline-functions`, OpenMP, no TecIO) on an Intel Xeon W-1370P; `bin/BCB` md5
@@ -36,8 +37,9 @@ builds BCB from the same files as `50dcb4d`: `src/BCB`, `src/common` and the CMa
 same, the submodules FiNeR, PiNeR and CEA at the same commits, ORION required by the same range (between the two
 only GPB's Python, the GUI, the docs and the tests change).
 
-`C` was written by another build: the BCB of ATLAS `d471644` (ifx 2023.1, `-xHost`, `bin/BCB` md5
+`C` and `CT` were written by another build: the BCB of ATLAS `d471644` (ifx 2023.1, `-xHost`, `bin/BCB` md5
 `36fc845ab2ba9509b2385abfbf43cb45`) on an Intel Xeon of pcprop3 with one thread, from the mesh and the faces of
-`make_deck.py atlas C 1 symmetry`. Its extrapolated lateral faces are not a deck of their own: `make_deck.py
+`make_deck.py atlas C 1 symmetry` and `make_deck.py atlas CT 1 symmetry`. The faces across the thickness of `CT` as
+300 are not a deck of their own either: `make_deck.py kfaces` writes 300 for the 0 that BCB writes there. Its extrapolated lateral faces are not a deck of their own: `make_deck.py
 extrapolation` writes 400 for 300 on them, as BCB writes the files of one deck for the two kinds (`A20-r1`: its
 `bc-symmetry.txt` and `bc-extrapolation.txt` differ in those codes alone).

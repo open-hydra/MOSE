@@ -15,6 +15,10 @@
 #  (300, the deck's) and extrapolated (400, make_deck.py extrapolation), the
 #  ends x = 0, 4 symmetry planes. Per run max(|v|, |w|) / max |u| over the
 #  cells, retired cells left out: at most 1e-12 (check_cut.py onedim).
+#  The same legs on CT, C one cell thick (a plane, 1e-3 h thick): its faces
+#  across the thickness as BCB writes them (0) with extrapolated lateral
+#  faces, as symmetry planes (300, make_deck.py kfaces: a planar case) with
+#  extrapolated lateral faces, and 0 with symmetry lateral faces.
 #===============================================================================
 set -uo pipefail
 
@@ -38,17 +42,22 @@ mkdir OUTPUT
 
 fail=0
 list=()
-for lat in symmetry extrapolation; do
+for var in C:symmetry C:extrapolation CT:extrapolation CT:extrapolation-k300 CT:symmetry; do
+  deck=${var%%:*}
+  lat=${var#*:}
   for leg in step end quadx; do
-    c=OUTPUT/C-r1-$lat-$leg
+    c=OUTPUT/$deck-r1-$lat-$leg
     case $leg in
       step)  st=pulse1d; kind=rk3s:1;      extra="P:time-threshold = 1.0e-5" ;;
       end)   st=pulse1d; kind=rk3s:100000; extra="P:time-threshold = 8.0e-3" ;;
       quadx) st=quadx;   kind=rk3s:1;      extra="P:time-threshold = 1.0;time-scheme = euler" ;;
     esac
-    mkcase $c C 1 symmetry $st $kind "$extra" || { fail=1; continue; }
-    if [[ $lat == extrapolation ]]; then
+    mkcase $c $deck 1 symmetry $st $kind "$extra" || { fail=1; continue; }
+    if [[ $lat == extrapolation* ]]; then
       python3 -B "$DECKS/make_deck.py" extrapolation $c lateral > $c/lateral.log 2>&1 || { cat $c/lateral.log; fail=1; continue; }
+    fi
+    if [[ $lat == *-k300 ]]; then
+      python3 -B "$DECKS/make_deck.py" kfaces $c 300 > $c/kfaces.log 2>&1 || { cat $c/kfaces.log; fail=1; continue; }
     fi
     runcase $c 1 && list+=($c) || fail=1
   done

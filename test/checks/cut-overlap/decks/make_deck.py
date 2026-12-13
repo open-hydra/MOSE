@@ -20,6 +20,9 @@ usage:
   make_deck.py extrapolation <case dir> lateral
         the symmetry planes (300) of INPUT/bc.txt on the faces 3 to 6 of the blocks (y and z) rewritten as extrapolated
         faces (400): C with extrapolated lateral faces, its ends x = 0, 4 symmetry planes
+  make_deck.py kfaces <case dir> 300
+        the faces across the thickness of a plane one cell thick (k faces, 0 as BCB writes them) rewritten as
+        symmetry planes (300): CT as a planar case
   make_deck.py symmetry <case dir> <faces>
         the extrapolated faces (400) of INPUT/bc.txt on <faces> (all, or y0: the faces 3 of the blocks) rewritten as
         symmetry planes (300); W's are symmetry planes already
@@ -64,6 +67,8 @@ decks (G the cut block, H the owner; r the level, 12 r cells of G per unit lengt
   C        a channel along x: G [0, 4] x [0, 1]^2 of 16 r x 4 r x 4 r cells, H [2, 4] x [0, 1]^2 of 16 r x 4 r x 4 r cells
            flush with G's end x = 4 (G's y and z node lines, cells half G's along x): the cut is H's face x = 2, on a
            node plane of G; 12 of the 16 columns of G's band (r = 1) lie on its outer faces y, z = 0, 1, four on two
+  CT       C one cell thick, a plane: the blocks of C at level r in x and y, of thickness 1e-3 h_G along z; BCB
+           writes the faces across the thickness as 0 (make_deck.py kfaces for 300)
   G1, D1   the cut block alone of A20 and of D (the one block of the references)
 faces: the outer faces of G: extrapolation, symmetry (slip walls; C: of both blocks, make_deck.py extrapolation for its
   lateral faces extrapolated), periodic (A20, Aeq0, A0e1e-6, G1: the cube periodic
@@ -277,6 +282,14 @@ def geometry(name, r, faces):
         f1 = {f: faces for f in range(1, 5)}
         f2 = {f: 'chimera-cut' for f in range(1, 5)}
         return [G, H], {1: f1, 2: f2}, {}
+    if name == 'CT':
+        t = 1.0e-3 * 0.25 / r
+        G = box_block([16 * r, 4 * r, 1], [0.0, 0.0, 0.0], [4.0, 1.0, t])
+        H = box_block([16 * r, 4 * r, 1], [2.0, 0.0, 0.0], [2.0, 1.0, t])
+        f1 = {f: faces for f in range(1, 5)}
+        f2 = dict(f1)
+        f2[1] = 'chimera-cut'
+        return [G, H], {1: f1, 2: f2}, {}
     if name == 'C':
         G = box_block([16 * r, 4 * r, 4 * r], [0.0, 0.0, 0.0], [4.0, 1.0, 1.0])
         H = box_block([16 * r, 4 * r, 4 * r], [2.0, 0.0, 0.0], [2.0, 1.0, 1.0])
@@ -324,7 +337,7 @@ def atlas(name, r, faces, d):
     write_mesh(os.path.join(d, 'mesh.tec'), blocks)
     with open(os.path.join(d, 'input.ini'), 'w') as f:
         f.write('[ATLAS-Parameters]\nBC-chimera = %s\n' % ('true' if len(blocks) > 1 else 'false'))
-        if name == 'C':
+        if name in ('C', 'CT'):
             # H's face x = 4 a symmetry plane as declared, not connected to G's face there
             f.write('BC-force-connect = false\n')
         for b in range(1, len(blocks) + 1):
@@ -718,6 +731,22 @@ def extrapolation(d, faces):
     print('extrapolation: %d records rewritten' % n)
 
 
+def kfaces(d, code):
+    if code != '300':
+        sys.exit('kfaces: 300 only')
+    out, n = [], 0
+    for l in open(d + '/INPUT/bc.txt').read().split('\n'):
+        t = l.split()
+        if len(t) == 6 and t[5] == '0' and t[4] in ('5', '6'):
+            n += 1
+            l = l[:-3] + '300'
+        out.append(l)
+    open(d + '/INPUT/bc.txt', 'w').write('\n'.join(out))
+    if n == 0:
+        sys.exit('kfaces: no record of 0 on the k faces')
+    print('kfaces: %d records rewritten' % n)
+
+
 def walls(d, code, faces, value=None):
     """value: of 302 the wall temperature, of 301 the heat flux into the gas (0: adiabatic)"""
     out, n = [], 0
@@ -934,6 +963,8 @@ if __name__ == '__main__':
         symmetry(a[1], a[2])
     elif len(a) == 3 and a[0] == 'extrapolation':
         extrapolation(a[1], a[2])
+    elif len(a) == 3 and a[0] == 'kfaces':
+        kfaces(a[1], a[2])
     elif len(a) in (4, 5) and a[0] == 'walls':
         v = None
         if len(a) == 5:

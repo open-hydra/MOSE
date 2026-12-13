@@ -536,7 +536,7 @@ mose_test(Cut.LinearContact
 mose_test(Cut.OneDimensional
     DIR checks/cut-overlap/one-dimensional
     KIND invariant  LABELS numerics 3D
-    DESC "a flow along x only on a channel whose band lies on the outer faces, four of its columns on two of them: v and w at most 1e-12 of u after one step and through the cut, with symmetry and with extrapolated lateral faces")
+    DESC "a flow along x only on a channel whose band lies on the outer faces, four of its columns on two of them: v and w at most 1e-12 of u after one step and through the cut, with symmetry and with extrapolated lateral faces; the same on the channel one cell thick, its faces across the thickness 0 and 300")
 mose_test(Cut.Conservation
     DIR checks/cut-overlap/conservation
     KIND invariant  LABELS numerics 3D
