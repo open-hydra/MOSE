@@ -937,9 +937,11 @@ contains
   !> nearest point's distance (points on one side cannot tell the slope from the curvature along a); (x_a - xc_a)
   !> (x_b - xc_b) where some point's product is above a tenth of the square of that distance. On points that lie on
   !> three planes normal to an axis the fit is exact for any field that varies along that axis alone (a function of
-  !> three values is a quadratic), so it takes no slope across the axis. Coordinates scaled by the largest distance.
-  !> nt the number of terms; ok false (lw not to be used) when the least over the largest eigenvalue of the normal
-  !> matrix is not above tol.
+  !> three values is a quadratic), so it takes no slope across the axis. Coordinates scaled by the largest distance;
+  !> where the extent of the points along an axis is below a tenth of the largest (a plane one cell thick, whose only
+  !> points across the thickness are its ghost cells there), each axis by its own largest offset, as the viscous fits
+  !> (Cut_Quadratic_Fit), the sides and the products then judged in those coordinates. nt the number of terms; ok
+  !> false (lw not to be used) when the least over the largest eigenvalue of the normal matrix is not above tol.
   pure subroutine Cut_Lopsided_Weights ( n, x, xc, tol, lw, nt, ok )
     implicit none
     integer, intent(in)   :: n
@@ -949,8 +951,9 @@ contains
     logical, intent(out)  :: ok
     ! Local
     integer, parameter :: pa(6) = [1, 2, 3, 1, 1, 2], pb(6) = [1, 2, 3, 2, 3, 3]   ! the terms 4 to 9 of Quadratic_Row
-    real(R8) :: xi(3,n), wn(n), sc, dmin, r2, bas(9), Nm(9,9), V(9,9), lam(9), Ninv(9,9)
+    real(R8) :: xi(3,n), wn(n), sc, sx(3), dmin, r2, bas(9), Nm(9,9), V(9,9), lam(9), Ninv(9,9)
     integer  :: m, k, idx(9)
+    logical  :: iso
 
     ok = .false.
     lw = 0.0_R8
@@ -964,11 +967,25 @@ contains
       dmin = min ( dmin, r2 )
     end do
     sc = sqrt ( sc )
-    dmin = sqrt ( dmin ) / sc
-    do m = 1, n
-      xi(:,m) = ( x(:,m) - xc ) / sc
-      wn(m) = 1.0_R8 / dot_product ( xi(:,m), xi(:,m) )
+    do k = 1, 3
+      sx(k) = maxval ( abs ( x(k,:) - xc(k) ) )
     end do
+    iso = minval ( sx ) >= 0.1_R8 * maxval ( sx )
+    if ( iso ) then
+      dmin = sqrt ( dmin ) / sc
+      do m = 1, n
+        xi(:,m) = ( x(:,m) - xc ) / sc
+        wn(m) = 1.0_R8 / dot_product ( xi(:,m), xi(:,m) )
+      end do
+    else
+      if ( minval ( sx ) <= 0.0_R8 ) return
+      dmin = huge ( 1.0_R8 )
+      do m = 1, n
+        xi(:,m) = ( x(:,m) - xc ) / sx
+        wn(m) = 1.0_R8 / dot_product ( xi(:,m), xi(:,m) )
+        dmin = min ( dmin, sqrt ( dot_product ( xi(:,m), xi(:,m) ) ) )
+      end do
+    end if
     nt = 3
     idx(1:3) = [1, 2, 3]
     do k = 1, 6
@@ -993,7 +1010,11 @@ contains
     end do
     do m = 1, n
       bas = Quadratic_Row ( xi(:,m) )
-      lw(:,m) = matmul ( Ninv(1:3,1:nt), wn(m) * bas(idx(1:nt)) ) / sc
+      if ( iso ) then
+        lw(:,m) = matmul ( Ninv(1:3,1:nt), wn(m) * bas(idx(1:nt)) ) / sc
+      else
+        lw(:,m) = matmul ( Ninv(1:3,1:nt), wn(m) * bas(idx(1:nt)) ) / sx
+      end if
     end do
     ok = .true.
 
