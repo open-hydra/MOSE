@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`bc % g_gsi`, `bc % u_face`) for hydra-MI2, which injects the condensed phase in proportion. See
   [Pyrolysis](docs/theory/physics/gsi/pyrolysis.md#fuels-loaded-with-a-condensed-phase).
 
+### Fixed
+
+- Halo exchange with several ranks and several threads per rank: the sends could start before every thread had packed
+  its faces with binaries of ifx 2023.0 and 2023.1, so that runs were not repeatable. Tests `MPIBitIdentity`,
+  `MPIThreadFunnel`, `MPIVertexStencil`.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
