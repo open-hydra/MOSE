@@ -23,6 +23,18 @@ The wall temperature is therefore an unknown of the coupled problem. The bracket
 
 All three models share the same interface — given $T_w$ they return $\dot m$, the species source terms $\omega_s = \dot m Y_s$, and $q_{\mathrm{surf}}$ — and differ only in the kinetic law. The product composition $Y_s$ is **prescribed per boundary**, not derived from a decomposition mechanism: the user supplies the mass fractions of the pyrolysis gas, which then reacts in the gas phase through the ordinary finite-rate [kinetics](../chemistry/finite-rate.md).
 
+## Fuels loaded with a condensed phase
+
+A fuel loaded with a condensed phase (a metal powder in the binder) exposes the binder over a share of its surface equal to the binder volume fraction $\phi_b$. The binder alone pyrolyses, at the regression rate of its law, so the gas mass flux, the species sources and the heat absorbed are those of the law times $\phi_b$:
+
+$$
+\dot m = \phi_b\,\dot m_{\mathrm{law}}(T_w),
+\qquad
+q_{\mathrm{surf}} = \phi_b\,\dot m_{\mathrm{law}}(T_w)\left[\Delta h_p+c_s(T_w-T_i)\right].
+$$
+
+$\phi_b$ is the optional last value of the `504` record (`binder_vf`, 1 when absent: an unloaded fuel). The condensed phase leaves with the receding surface and is not part of the gas flux; the heat that brings it to $T_w$ is **not** in the balance. For a coupler that injects the condensed phase (hydra-MI2) the wall keeps, at every flux evaluation, the gas mass flux it blows and its blowing velocity $\dot m/\rho_w$ along the normal; both are zero while the surface is inert.
+
 ## HTPB
 
 HTPB is the workhorse hybrid fuel and the binder of AP/Al composite solid propellants. Its decomposition proceeds by two distinct chemical routes — depolymerisation of the butadiene backbone at lower temperature, and scission of the resulting fragments above it — so the regression rate is fitted by a **two-branch Arrhenius law** in the surface regression velocity $\dot r$, converted to a mass flux through the solid density:

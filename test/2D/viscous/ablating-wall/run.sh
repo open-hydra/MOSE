@@ -14,7 +14,7 @@ cd "$HERE"
 # The walls of surface reactions (505) and the pyrolysing ablator (506) run on the gas CHO-N2-viscous, each in gsi/<cfg>/
 GSI_CONFIGS="carbon carbon-top carbon-o2 ablator ablator-top ablator-phi0 ablator-hv0"
 GSI_REFUSED="ablator-nofile ablator-pyro2 ablator-cond"
-CONFIGS=${CONFIGS:-"melting htpb hdpe pp melting-top hdpe-top melting-inert srm srm-top srm-inflow srm-inflow-top default-schmidt $GSI_CONFIGS $GSI_REFUSED"}
+CONFIGS=${CONFIGS:-"melting htpb htpb-loaded hdpe pp melting-top hdpe-top melting-inert srm srm-top srm-inflow srm-inflow-top default-schmidt $GSI_CONFIGS $GSI_REFUSED"}
 status=0
 
 for cfg in $CONFIGS; do

@@ -330,10 +330,15 @@ contains
             case (504) ! GSI - pyrolysis
               ablating = .false.
               Tw_surface = 0d0
+              ! g_gsi and u_face: the gas mass flux and the velocity the wall blows in, for the couplers (hydra-MI2)
+              domain % bc(i) % g_gsi = 0d0 ; domain % bc(i) % u_face = 0d0
               if (model>0) &
                 call BC_Wall_Pyrolysis( Im, Jm, Km, Fm, domain % blk(Bm), domain % bc(i) % GSI_pyro_model_id, &
                                                                           domain % bc(i) % qrad, domain % bc(i) % ci, &
-                                                                          ablating = ablating, T_surface = Tw_surface )
+                                                                          ablating = ablating, T_surface = Tw_surface, &
+                                                                          binder_vf = domain % bc(i) % binder_vf, &
+                                                                          g_blown = domain % bc(i) % g_gsi, &
+                                                                          u_blown = domain % bc(i) % u_face )
               if (.not. ablating) then
                 call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
                 if (model>0) &

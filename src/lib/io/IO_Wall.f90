@@ -328,7 +328,8 @@ contains
             case (504) ! GSI - pyrolysis
               call BC_Wall_Pyrolysis ( Im, Jm, Km, Fm, domain % blk(Bm), domain % bc(i) % GSI_pyro_model_id, &
                                        domain % bc(i) % qrad, domain % bc(i) % ci, Ovar, &
-                                       ablating = ablating, T_surface = Tw_surface )
+                                       ablating = ablating, T_surface = Tw_surface, &
+                                       binder_vf = domain % bc(i) % binder_vf )
               if (.not. ablating) &
                 call BC_Wall_Temperature ( Im, Jm, Km, Fm, domain % blk(Bm), Tw_surface, Ovar, rec = domain % bc(i) )
 

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Pyrolysing wall `504`: an optional last value of its record, `binder_vf`, the binder volume fraction of a fuel loaded
+  with a condensed phase, in (0, 1]; the mass flux of the pyrolysis law, its species and the heat it absorbs are times
+  it. A record without it is unchanged (1). The wall keeps the gas mass flux it blows and its blowing velocity
+  (`bc % g_gsi`, `bc % u_face`) for hydra-MI2, which injects the condensed phase in proportion. See
+  [Pyrolysis](docs/theory/physics/gsi/pyrolysis.md#fuels-loaded-with-a-condensed-phase).
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

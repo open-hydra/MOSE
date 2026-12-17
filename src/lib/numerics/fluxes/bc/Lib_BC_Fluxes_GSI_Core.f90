@@ -223,7 +223,8 @@ contains
   end subroutine Wall_Gas_State
 
 
-  subroutine GSI_Source ( gsi_kind, gsi_id, face, roi_wall, T_wall, omega, q_pyro, mdot, y_wall, pyro, p_wall )
+  subroutine GSI_Source ( gsi_kind, gsi_id, face, roi_wall, T_wall, omega, q_pyro, mdot, y_wall, pyro, p_wall, &
+                          binder_vf )
     !< Evaluate the selected gas-surface interaction model.
     !<
     !< The mass flux and the species source term are returned already signed with
@@ -241,6 +242,7 @@ contains
     real(R8), intent(in), optional :: y_wall(nsc)  !< pyrolysis product mass fractions
     type(gsi_pyrolysis_t), intent(in), optional :: pyro  !< the pyrolysing ablator (GSI_KIND_CHAR_PYROLYSIS)
     real(R8), intent(in), optional :: p_wall       !< wall pressure, of the table lookup of the pyrolysing ablator
+    real(R8), intent(in), optional :: binder_vf    !< binder volume fraction of a loaded fuel (GSI_KIND_PYROLYSIS)
 
     ! Defined even if a model leaves one of them untouched.
     omega  = 0d0
@@ -259,6 +261,17 @@ contains
           case default
             error stop 'GSI_Source: unknown pyrolysis model id'
         end select
+        ! A fuel loaded with a condensed phase: the binder alone pyrolyses, over its share of the surface (its volume
+        ! fraction), so the gas blown, its species and the heat the pyrolysis absorbs are the law's times it. The
+        ! condensed phase leaves with the receding surface and is no part of the gas flux (a coupler injects it).
+        ! An unloaded fuel (1, or no value) takes the law as it is, with no operation added.
+        if ( present(binder_vf) ) then
+          if ( binder_vf /= 1d0 ) then
+            mdot   = mdot   * binder_vf
+            omega  = omega  * binder_vf
+            q_pyro = q_pyro * binder_vf
+          end if
+        end if
 
       case ( GSI_KIND_REACTIONS )
         select case ( gsi_id )
@@ -305,7 +318,7 @@ contains
 
   subroutine Solve_Wall_Temperature ( face, gsi_kind, gsi_id, Prim, rho, Rgas, T_cell, q_rad, &
                                       T_wall, rho_wall, roi_wall, mu_wall, k_wall, grad_T, &
-                                      q_conv, omega, q_pyro, mdot, y_wall, pyro )
+                                      q_conv, omega, q_pyro, mdot, y_wall, pyro, binder_vf )
     !< Find the wall temperature that closes the surface energy balance
     !< `q_conv - q_pyro - q_rad = 0`, by a secant iteration.
     !<
@@ -323,6 +336,7 @@ contains
     real(R8), intent(out) :: omega(nsc), q_pyro, mdot
     real(R8), intent(in), optional :: y_wall(nsc)
     type(gsi_pyrolysis_t), intent(in), optional :: pyro
+    real(R8), intent(in), optional :: binder_vf   !< binder volume fraction of a loaded fuel (GSI_KIND_PYROLYSIS)
     ! Local
     integer  :: iter
     real(R8) :: balance, balance_old, T_wall_old
@@ -374,7 +388,8 @@ contains
                             rho_wall, roi_wall, mu_wall, k_wall, grad_T, q_conv )
 
       ! p(wall) = p(cell): the pressure of the table lookup of the pyrolysing ablator
-      call GSI_Source ( gsi_kind, gsi_id, face, roi_wall, T_try, omega, q_pyro, mdot, y_wall, pyro, Prim(np) )
+      call GSI_Source ( gsi_kind, gsi_id, face, roi_wall, T_try, omega, q_pyro, mdot, y_wall, pyro, Prim(np), &
+                        binder_vf )
 
       balance = q_conv - q_pyro - q_rad
 
@@ -495,7 +510,7 @@ contains
 
 
   subroutine BC_Wall_Ablation ( Im, Jm, Km, Fm, Blk, gsi_kind, gsi_id, qrad, Ovar, y_wall, &
-                               ablating, T_surface, pyro )
+                               ablating, T_surface, pyro, binder_vf, g_blown, u_blown )
     !< Blowing wall whose temperature is set by the surface energy balance.
     !<
     !< Backs `BC_Wall_Pyrolysis`, `BC_Wall_Reactions` and `BC_Wall_Char_Pyrolysis`, which differ only in
@@ -511,6 +526,9 @@ contains
     logical,  intent(out), optional :: ablating    !< .false. if the surface is inert
     real(R8), intent(out), optional :: T_surface   !< wall temperature, usable either way
     type(gsi_pyrolysis_t), intent(in), optional :: pyro  !< the pyrolysing ablator (GSI_KIND_CHAR_PYROLYSIS)
+    real(R8), intent(in), optional :: binder_vf    !< binder volume fraction of a loaded fuel (GSI_KIND_PYROLYSIS)
+    real(R8), intent(out), optional :: g_blown     !< gas mass flux blown in [kg/(m2 s)], >= 0; 0 if the surface is inert
+    real(R8), intent(out), optional :: u_blown(3)  !< blowing velocity, into the gas [m/s]; 0 if the surface is inert
     ! Local
     logical :: ablates
     type(wall_face_t) :: face
@@ -530,7 +548,7 @@ contains
 
     call Solve_Wall_Temperature ( face, gsi_kind, gsi_id, Prim, rho, Rgas, T_cell, q_rad, &
                                   T_wall, rho_wall, Prim_wall(1:nsc), mu_wall, k_wall, grad_T, &
-                                  q_conv, omega, q_pyro, mdot, y_wall, pyro )
+                                  q_conv, omega, q_pyro, mdot, y_wall, pyro, binder_vf )
 
     ! An inert surface gets no ablation flux at all: leave the residual untouched and
     ! report back, so the caller can close the face with an impermeable wall instead.
@@ -545,7 +563,12 @@ contains
         T_surface = T_cell
       end if
     end if
+    ! What the wall blows in, for the couplers: the flux and the velocity Ablation_Wall_Fluxes applies
+    if ( present(g_blown) ) g_blown = 0d0
+    if ( present(u_blown) ) u_blown = 0d0
     if ( .not. ablates ) return
+    if ( present(g_blown) ) g_blown = abs ( mdot )
+    if ( present(u_blown) ) u_blown = mdot / rho_wall * face % normal
 
     if ( present(Ovar) ) then
       if ( .not. allocated(gsi_wall_y) ) allocate ( gsi_wall_y(nsc), gsi_wall_omega(nsc) )

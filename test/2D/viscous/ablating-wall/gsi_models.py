@@ -23,32 +23,33 @@ PP   = dict(cp=1700.0, dh=2.4823e6, Ti=298.15, A=2.12e15, Ea=2.12e8)
 PYRO_ID = {1: 'HTPB', 2: 'HDPE', 3: 'PP'}
 
 
-def mdot_pyrolysis(model, Tw):
-    """Blown mass flux [kg/(m2 s)] from the Arrhenius law of the given model."""
+def mdot_pyrolysis(model, Tw, binder_vf=1.0):
+    """Blown mass flux [kg/(m2 s)] from the Arrhenius law of the given model, times the binder volume fraction of the
+    fuel (1: unloaded; below 1 a fuel loaded with a condensed phase, of which the binder alone pyrolyses)."""
     if model == 'HTPB':
         c = HTPB
         A, Ea = (c['A1'], c['Ea1']) if Tw <= c['Ts'] else (c['A2'], c['Ea2'])
-        return c['rho'] * A * exp(-Ea / (RUNIV * Tw))
+        return binder_vf * c['rho'] * A * exp(-Ea / (RUNIV * Tw))
     if model == 'HDPE':
         c = HDPE
         # note the factor 2 in the exponent denominator, as in GSI_HDPE
-        return c['A'] * exp(-c['Ea'] / (2.0 * RUNIV * Tw))
+        return binder_vf * c['A'] * exp(-c['Ea'] / (2.0 * RUNIV * Tw))
     if model == 'PP':
         c = PP
         arrh = c['Ea'] / (RUNIV * Tw)
         rr = sqrt(4.60517 * (1.0 - c['Ti'] / Tw + c['dh'] / (c['cp'] * Tw))
                   - c['dh'] / (c['cp'] * Tw))
-        return 910.0 * sqrt(c['A'] * exp(-arrh) / arrh * 0.2 / (910.0 * c['cp']) / rr)
+        return binder_vf * 910.0 * sqrt(c['A'] * exp(-arrh) / arrh * 0.2 / (910.0 * c['cp']) / rr)
     raise ValueError(model)
 
 
-def q_pyrolysis(model, Tw):
+def q_pyrolysis(model, Tw, binder_vf=1.0):
     """Heat absorbed by the pyrolysing surface [W/m2]."""
     c = {'HTPB': HTPB, 'HDPE': HDPE, 'PP': PP}[model]
-    return mdot_pyrolysis(model, Tw) * (c['dh'] + c['cp'] * (Tw - c['Ti']))
+    return mdot_pyrolysis(model, Tw, binder_vf) * (c['dh'] + c['cp'] * (Tw - c['Ti']))
 
 
-def wall_temperature_radiative_equilibrium(model, qrad, lo=300.0, hi=2500.0):
+def wall_temperature_radiative_equilibrium(model, qrad, lo=300.0, hi=2500.0, binder_vf=1.0):
     """Wall temperature of a pyrolysing surface heated only by radiation.
 
     With the gas column isothermal at the wall temperature the conductive flux
@@ -59,7 +60,7 @@ def wall_temperature_radiative_equilibrium(model, qrad, lo=300.0, hi=2500.0):
     which is solved here by bisection. q_pyro is monotonically increasing in Tw,
     so the root is unique.
     """
-    f = lambda T: q_pyrolysis(model, T) - qrad
+    f = lambda T: q_pyrolysis(model, T, binder_vf) - qrad
     if f(lo) > 0.0 or f(hi) < 0.0:
         raise ValueError(f'{model}: qrad={qrad:g} outside the bracketed range')
     for _ in range(200):
