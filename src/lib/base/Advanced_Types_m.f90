@@ -83,6 +83,12 @@ module MOSE_Advanced_Types_m
     real(R8)                            :: dh_wall  = 0.0_R8                 ! Material heat of fusion           (GSI melting wall 503)
     integer                             :: GSI_surf_reac_id = 0              ! GSI reactions ID                  (GSI 505/506)
     integer                             :: GSI_pyro_model_id = 0             ! GSI pyrolysis model ID            (GSI 504)
+    real(R8)                            :: binder_vf = 1.0_R8                ! Binder volume fraction of the fuel (GSI 504): 1 an unloaded
+                                                                             ! fuel; below 1 a fuel loaded with a condensed phase, of which
+                                                                             ! the binder alone pyrolyses (the pyrolysis law is times it)
+    real(R8)                            :: g_gsi = 0.0_R8                    ! GSI 504: gas mass flux the wall blows in [kg/(m2 s)], >= 0, for
+                                                                             ! the couplers (hydra-MI2), set at every flux evaluation
+                                                                             ! (BC_Fluxes); 0 while the surface is inert and before the first one
     integer                             :: pyro_table = 0                    ! pyro_id: table of pyrolysis.dat   (GSI 506)
     real(R8)                            :: phi      = 0.0_R8                 ! mdot_pg/mdot_ch                   (GSI 506)
     real(R8)                            :: h_v0     = 0.0_R8                 ! Virgin-material enthalpy [J/kg]   (GSI 506)
@@ -95,7 +101,9 @@ module MOSE_Advanced_Types_m
     real(R8)                            :: u_face(3) = 0.0_R8                ! Inflow records 401-404 (a grain of mode 2 too) and 408: the gas
                                                                              ! velocity of the face state the flux takes [m/s], for the couplers
                                                                              ! (hydra-MI2), set at every flux evaluation (BC_Fluxes, BC_Flux_Record);
-                                                                             ! 0 while the face is closed (a slip wall) and before the first one
+                                                                             ! 0 while the face is closed (a slip wall) and before the first one.
+                                                                             ! A pyrolysing wall (504): its blowing velocity g_gsi/rho_wall along
+                                                                             ! the normal, into the gas (BC_Fluxes); 0 while the surface is inert
     real(R8)                            :: psub     = 0.0_R8                 ! Nozzle subsonic  pressure     (nozzle BC 420)
     real(R8)                            :: psup     = 0.0_R8                 ! Nozzle supersonic pressure    (nozzle BC 420)
     real(R8)                            :: p_design   = 0.0_R8               ! Nozzle supersonic design exit pressure, set at set-up (nozzle BC 420)

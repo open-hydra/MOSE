@@ -418,7 +418,7 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     | :---: | ------------------ | -------------------------------------------------------------------------- |
     | `502` | SRM grain boundary | `mdot_ref, n, p_ref, T_af, mode, [massf_1 … massf_ns]`, in mode 2 then `[turb_1 … turb_nrans]` |
     | `503` | Melting            | `cp_wall, T_wall, Ti_wall, dh_wall, q_rad, eps_wall, [massf_1 … massf_ns]` |
-    | `504` | Pyrolysis          | `pyro_id, q_rad, eps_wall, [massf_1 … massf_ns]`                           |
+    | `504` | Pyrolysis          | `pyro_id, q_rad, eps_wall, [massf_1 … massf_ns], [binder_vf]`              |
     | `505` | Surface reactions  | `reac_id, q_rad`                                                           |
     | `506` | Pyrolysing ablator | `pyro_id, reac_id, phi, h_v0, q_rad, eps_wall`                             |
 
@@ -456,6 +456,7 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     | `phi`       | `506`: the ratio of the pyrolysis-gas to the char mass flux, `mdot_pg/mdot_ch` = ρ_virgin/ρ_char − 1, 0 or positive |
     | `h_v0`      | `506`: the enthalpy of the virgin material at its undisturbed temperature [J/kg], on the datum of the tables of the gas (that of `thermo.dat`) |
     | `massf_s`   | Composition of the material leaving the surface (one value per species)                           |
+    | `binder_vf` | `504`, optional, after the mass fractions: the binder volume fraction of a fuel loaded with a condensed phase (metal powder), in (0, 1]. The binder alone pyrolyses: the mass flux of the law, its species and the heat it absorbs are times `binder_vf`. A line without it is an unloaded fuel, 1; a value outside (0, 1] stops the run at set-up. The condensed phase is no part of the gas flux: a coupler (hydra-MI2) injects it in proportion to the gas the wall blows |
 
     !!! note
         The SRM grain `502` runs under either `equations`: under `euler` its flux carries

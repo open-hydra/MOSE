@@ -55,6 +55,9 @@ SRM = dict(Taf=1500.0, a=0.2, n=0.35)
 CONFIGS = {
     'melting':     dict(bc=BC_MELTING,   Tw=800.0, qrad=2.0e5, wall_face=3),
     'htpb':        dict(bc=BC_PYROLYSIS, gsi_id=1, qrad=1.0e6, wall_face=3),
+    # A fuel loaded with a condensed phase: the binder, 0.9 of its volume, alone pyrolyses (the value after the mass
+    # fractions of the 504 line, which the other configurations leave out: an unloaded fuel)
+    'htpb-loaded': dict(bc=BC_PYROLYSIS, gsi_id=1, qrad=1.0e6, wall_face=3, binder_vf=0.9),
     'hdpe':        dict(bc=BC_PYROLYSIS, gsi_id=2, qrad=1.0e6, wall_face=3),
     'pp':          dict(bc=BC_PYROLYSIS, gsi_id=3, qrad=1.0e6, wall_face=3),
     'melting-top': dict(bc=BC_MELTING,   Tw=800.0, qrad=2.0e5, wall_face=4),
@@ -116,8 +119,8 @@ def expected_wall_state(cfg):
         mdot = 0.0 if cfg.get('inert') else mdot_melting(cfg['qrad'], Tw=Tw)
     else:
         model = PYRO_ID[cfg['gsi_id']]
-        Tw = wall_temperature_radiative_equilibrium(model, cfg['qrad'])
-        mdot = mdot_pyrolysis(model, Tw)
+        Tw = wall_temperature_radiative_equilibrium(model, cfg['qrad'], binder_vf=cfg.get('binder_vf', 1.0))
+        mdot = mdot_pyrolysis(model, Tw, cfg.get('binder_vf', 1.0))
     return Tw, mdot
 
 
@@ -237,9 +240,11 @@ def write_bc(path, cfg):
             p = (f"    {cfg.get('pyro_id', 0):d},    {1:d},    {cfg.get('phi', 0.0):.17E},"
                  f"    {cfg.get('h_v0', 0.0):.17E},    {cfg['qrad']:.17E},    {0.0:.17E},")
         else:
-            # pyrolysis model id, qrad, eps_wall, mass fractions(1:nsc)
+            # pyrolysis model id, qrad, eps_wall, mass fractions(1:nsc), [binder volume fraction]
             p = (f"    {cfg['gsi_id']:d},    {cfg['qrad']:.17E},    {0.0:.17E},"
                  f"    {1.0:.17E},")
+            if 'binder_vf' in cfg:
+                p += f"    {cfg['binder_vf']:.17E},"
         rec(wall_face, i, wall_j, 1, cfg['bc'], p)
 
     for i in range(1, NX + 1):
@@ -292,6 +297,7 @@ def main():
         f.write(f'srm_n {SRM["n"]!r}\n')
         f.write(f'srm_mode {cfg.get("srm_mode", 1)}\n')
         f.write(f'gsi_id {cfg.get("gsi_id", 0)}\n')
+        f.write(f'binder_vf {cfg.get("binder_vf", 1.0)!r}\n')
         f.write(f'Tw_prescribed {cfg.get("Tw", 0.0)!r}\n')
         f.write(f'wall_face {cfg["wall_face"]}\n')
         f.write(f'T_init {T_init!r}\n')

@@ -635,7 +635,10 @@ contains
 
         ! ─────────────────────────────────────────────────────────────────────
         ! GSI - Pyrolysis
-        ! Second line: pyrolysis model id, radiative_flux, emissivity_eps, mass fraction(1:nsc)
+        ! Second line: pyrolysis model id, radiative_flux, emissivity_eps, mass fraction(1:nsc), [binder volume fraction]
+        !   binder volume fraction: of a fuel loaded with a condensed phase, in (0, 1]; the pyrolysis law, the binder's, is
+        !   times it (mass flux, species and heat absorbed). After the mass fractions and optional: a line without it
+        !   (an ATLAS before the key binder-volume-fraction) is an unloaded fuel, 1.
         case(504)
           if (level == 1) nwall  = nwall  + 1
           if (level == 1) ngsi   = ngsi   + 1
@@ -643,11 +646,19 @@ contains
           obj_io_bc%viscous_flag( bc(i)%b , bc(i)%f ) = .true.
           bc(i)%qrad = EMPTY ; bc(i)%ci = EMPTY
           call Next_Line ( unitfile, pline, ios, nline )
-          if ( ios == 0 ) read( pline,*,iostat=ios ) bc(i)%GSI_pyro_model_id, bc(i)%qrad, bc(i)%eps_wall, (bc(i)%ci(s), s = 1, nsc)
-          if ( ios == 0 ) call Need_Finite ( i, bc(i)%type, nline, [ bc(i)%qrad, bc(i)%eps_wall, bc(i)%ci ], &
-                                             'q_rad eps_wall massf' )
+          if ( ios == 0 ) then
+            read( pline,*,iostat=ios ) bc(i)%GSI_pyro_model_id, bc(i)%qrad, bc(i)%eps_wall, (bc(i)%ci(s), s = 1, nsc), &
+                                       bc(i)%binder_vf
+            if ( ios /= 0 ) then   ! no value after the mass fractions: the line of an unloaded fuel
+              bc(i)%qrad = EMPTY ; bc(i)%ci = EMPTY ; bc(i)%binder_vf = 1.0_R8
+              read( pline,*,iostat=ios ) bc(i)%GSI_pyro_model_id, bc(i)%qrad, bc(i)%eps_wall, (bc(i)%ci(s), s = 1, nsc)
+            end if
+          end if
+          if ( ios == 0 ) call Need_Finite ( i, bc(i)%type, nline, [ bc(i)%qrad, bc(i)%eps_wall, bc(i)%ci, bc(i)%binder_vf ], &
+                                             'q_rad eps_wall massf binder_vf' )
           if ( ios == 0 ) call Need_R ( i, bc(i)%type, nline, [ bc(i)%qrad ], 'q_rad' )
           if ( ios == 0 ) call Need_R ( i, bc(i)%type, nline, bc(i)%ci, 'massf' )
+          if ( ios == 0 ) call Check_Binder_Fraction ( i, nline, bc(i)%binder_vf )
 
         ! ─────────────────────────────────────────────────────────────────────
         ! GSI - Surface reactions
@@ -1232,6 +1243,28 @@ contains
   !   interpolation ends: above it f_tabT holds the values of Tmax - 1, and the gas would enter with the enthalpy of
   !   Tmax - 1 while the wall stays at T_af. T_af = 0 is what the boundary-condition builder of ATLAS writes for a grain
   !   without eq-CEA-file.
+  !─────────────────────────────────────────────────────────────────────────────
+  ! Check_Binder_Fraction: the binder volume fraction of the pyrolysing wall of record n (type 504, line nline of the
+  !   file) is in (0, 1]: 1 an unloaded fuel, below 1 the share of the surface that pyrolyses in a fuel loaded with a
+  !   condensed phase. The run stops on any other value.
+  subroutine Check_Binder_Fraction ( n, nline, binder_vf )
+    use MOSE_Mod_MPI, only: mpi_stop_all
+    implicit none
+    integer, intent(in)  :: n, nline
+    real(R8), intent(in) :: binder_vf
+    ! Local
+    character(len=120) :: head
+    character(len=24)  :: txt
+
+    if ( binder_vf > 0d0 .and. binder_vf <= 1d0 ) return
+    write(head,'(3A,I0,A,I0,A)') '[ERROR] ', trim(bc_name), ' line ', nline, ' (record ', n, ', type 504)'
+    write(txt,'(ES23.16)') binder_vf
+    call mpi_stop_all ( trim(head)//': binder volume fraction = '//trim(adjustl(txt))//' is not in (0, 1]: the value '// &
+                        'after the mass fractions, the share of the fuel volume that pyrolyses (1 an unloaded fuel)' )
+
+  end subroutine Check_Binder_Fraction
+
+
   subroutine Check_SRM_Head ( n, nline, head5 )
     use MOSE_Mod_MPI,            only: mpi_stop_all
     use FLINT_Lib_Thermodynamic, only: Tmin, Tmax

@@ -238,6 +238,7 @@ def main():
     bc = int(cfg['bc'])
     qrad = float(cfg['qrad'])
     gsi_id = int(cfg['gsi_id'])
+    binder_vf = float(cfg.get('binder_vf', 1.0))   # of a 504 fuel: the pyrolysis law is times it
     p_ref = float(cfg['p'])
     R_gas = float(cfg['R_gas'])
     wall_face = int(cfg['wall_face'])
@@ -292,8 +293,8 @@ def main():
         close('wall temperature = prescribed value', Tw, Tw_ref, 1e-12, ' K')
     else:
         model = PYRO_ID[gsi_id]
-        Tw_ref = wall_temperature_radiative_equilibrium(model, qrad)
-        mdot_ref = mdot_pyrolysis(model, Tw_ref)
+        Tw_ref = wall_temperature_radiative_equilibrium(model, qrad, binder_vf=binder_vf)
+        mdot_ref = mdot_pyrolysis(model, Tw_ref, binder_vf)
         close('wall temperature = radiative-equilibrium root',
               Tw, Tw_ref, 1e-3, ' K')
 
@@ -309,11 +310,11 @@ def main():
     else:
         model = PYRO_ID[gsi_id]
         close('mdot = Arrhenius law at the reported Tw',
-              mdot, mdot_pyrolysis(model, Tw), 1e-9, ' kg/m2/s')
+              mdot, mdot_pyrolysis(model, Tw, binder_vf), 1e-9, ' kg/m2/s')
         # Surface energy balance: with the column isothermal the conductive
         # flux the BC reports is what has to balance the radiative input.
         close('q_pyro(Tw) = qrad + q_conv  (surface energy balance)',
-              q_pyrolysis(model, Tw), qrad + qw, 2e-3, ' W/m2')
+              q_pyrolysis(model, Tw, binder_vf), qrad + qw, 2e-3, ' W/m2')
 
     # ---- 4. the isothermal column is preserved ---------------------------
     shape = (max(K - 1, 1), max(J - 1, 1), max(I - 1, 1))

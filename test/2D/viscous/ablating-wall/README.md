@@ -60,6 +60,7 @@ python3 verify.py
 |---|---|---|
 | `melting` | 503 | prescribed wall temperature, radiatively driven |
 | `htpb`, `hdpe`, `pp` | 504 | the three pyrolysis models |
+| `htpb-loaded` | 504 | HTPB loaded with a condensed phase: the binder volume fraction 0.9 after the mass fractions of the record, the pyrolysis law times it (the other 504 columns leave the value out, an unloaded fuel) |
 | `melting-top`, `hdpe-top` | 503 / 504 | the same walls on the opposite face, which exercises the other branch of the face-orientation bookkeeping |
 | `melting-inert` | 503 | a surface that *cannot* ablate: no radiation and a gas colder than the wall, so the melting energy balance returns a non-positive mass flux and the boundary condition has to fall back to an impermeable isothermal wall |
 | `srm`, `srm-top` | 502, mode 1 | a burning propellant grain, a wall that blows its products in at the flame temperature with the mass flux of Saint-Robert's law, on both faces |
