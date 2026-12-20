@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-20
+
 ### Added
 
 - Pyrolysing wall `504`: an optional last value of its record, `binder_vf`, the binder volume fraction of a fuel loaded
