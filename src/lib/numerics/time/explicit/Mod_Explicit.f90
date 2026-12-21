@@ -102,7 +102,8 @@ contains
         do b = 1, domain(level) % nb
           if (.not. is_local_block(b)) cycle
           if (domain(level)%blk(b)%no_chem) cycle
-          call Chemistry_Newstate ( domain(level) % blk(b) % P, domain(level) % blk(b) % dtlocal, domain(level) % blk(b) % dim, b )
+          call Chemistry_Newstate ( domain(level) % blk(b) % P, domain(level) % blk(b) % dtlocal, domain(level) % blk(b) % dim, b, &
+                                    domain(level) % blk(b) % Ur )
         enddo
         ! A failed integration in a cell of any rank ends the step here, on every thread and rank, before the fluxes of the
         ! second half step read the state of the cell: once every thread has integrated its cells, the primary thread takes

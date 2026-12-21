@@ -140,8 +140,10 @@ contains
   end subroutine Setup_Chemistry
 
 
-  subroutine Chemistry_Newstate ( P, dt, n, block_id )
+  subroutine Chemistry_Newstate ( P, dt, n, block_id, Ur )
     use MOSE_Global_m
+    use MOSE_Config_Types_m,     only: obj_prec
+    use MOSE_Lib_Newstate,       only: Compute_Prim_Residual
     use MOSE_Parameters_m
     use FLINT_Lib_Chemistry_rhs
     use FLINT_Lib_Thermodynamic, only: f_Rtot, f_tabT, h_tab, &
@@ -154,7 +156,10 @@ contains
     real(R8), dimension(n(1),n(2),n(3)), intent(in) :: dt
     real(R8), dimension( nprim, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc ) :: P
     integer, intent(in) :: block_id   ! the number of the block, for the record of a failed integration
+    ! The reference velocity of the preconditioner, read with integration-variables = prec
+    real(R8), dimension( 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc ), intent(in) :: Ur
     ! Local
+    real(R8) :: dP(nprim)
     integer :: lz
     real(R8) :: Z(nsc+1), Z_in(nsc+1), yeq(nsc)
     real(R8) :: dtchem, t0, rho, temp, teq
@@ -164,7 +169,7 @@ contains
 
     lz = nsc + 1 ! Z vector length: number of species + temperature.
 
-    !$omp do collapse (3) schedule (dynamic, 64) private(i,j,k,s,Z,Z_in,dtchem,t0,err,rho,temp,reason)
+    !$omp do collapse (3) schedule (dynamic, 64) private(i,j,k,s,Z,Z_in,dtchem,t0,err,rho,temp,reason,dP)
     do k = 1, n(3); do j = 1, n(2); do i = 1, n(1)
 
       rho = sum( P(1:nsc,i,j,k) )
@@ -194,6 +199,21 @@ contains
       reason = Nonphysical_Reason ( Z, rho )
       if ( len_trim(reason) > 0 ) then
         call Record_Failure ( block_id, i, j, k, err, temp, P(np,i,j,k), rho, dt(i,j,k), Z_in(1:nsc), reason )
+        cycle
+      end if
+
+      ! With the preconditioning the half steps of the fluxes advance Gamma dQ/dt = -R. The chemistry must take the same
+      ! Gamma, or the two increments balance at R = Gamma dQ_chem/dt instead of R = S: the pressure change of the reaction
+      ! at constant density, through dp/drho replaced by Theta = 1/Ur^2 + 1/(cp T), is then a source of mass and energy of
+      ! the converged field, (Theta - rho_p) dp_chem/dt. So the conservative increment of the reaction, the partial
+      ! densities alone (mass, momentum and total energy with the heats of formation do not change), goes through the
+      ! transform of the fluxes (Compute_Prim_Residual, which takes minus the increment)
+      if ( obj_prec%enabled ) then
+        dP = 0.0_R8
+        dP(1:nsc) = Z_in(1:nsc) - Z(1:nsc)
+        call Compute_Prim_Residual ( P(:,i,j,k), dP, 1.0_R8, 1.0_R8, Ur(i,j,k), 1.0_R8 )
+        P(1:np,i,j,k) = P(1:np,i,j,k) + dP(1:np)
+        P(1:nsc,i,j,k) = max( P(1:nsc,i,j,k), 1.0e-20_R8 )
         cycle
       end if
 
