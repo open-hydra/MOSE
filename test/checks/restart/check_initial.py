@@ -6,7 +6,8 @@ and make the same steps (constant CFL number, no time-dependent boundary values)
 bit for bit; only the time and the counters stored with the files differ.
 
 - vtk (ascii, base64 or raw appended): every CellData array of every block file listed by OUTPUT/field.vtm, decoded to its
-  bytes (raw, base64) or to its tokens (ascii);
+  bytes (raw, base64) or to its tokens (ascii); a block file of the second set of names, vtk/<block>.b.vts (ORION writes
+  the two sets in turn), is the block vtk/<block>.vts;
 - Tecplot ASCII: the numbers of OUTPUT/field.tec after the header of each zone (VARIABLES, ZONE and auxiliary data lines are
   not compared: they hold the solution time).
 
@@ -21,7 +22,8 @@ from pathlib import Path
 
 
 def vtk_cells(vtm):
-    """{(block entry, array name): bytes or tokens} of the CellData arrays of the block files of a .vtm."""
+    """{(block entry, array name): bytes or tokens} of the CellData arrays of the block files of a .vtm; the entry of
+    either set of names of the block files."""
     out = {}
     for entry in re.findall(r'file="([^"]+)"', vtm.read_text()):
         data = (vtm.parent / entry).read_bytes()
@@ -40,7 +42,7 @@ def vtk_cells(vtm):
             else:
                 body = cells[tag.end():cells.index(b"</DataArray>", tag.end())]
                 value = base64.b64decode(b"".join(body.split())) if fmt == "binary" else tuple(body.split())
-            out[(entry, name)] = value
+            out[(re.sub(r"\.b\.vts$", ".vts", entry), name)] = value
     return out
 
 
