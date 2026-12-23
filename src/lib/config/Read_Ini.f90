@@ -6,6 +6,7 @@ contains
 
   subroutine Read_Inifile()
     use MOSE_Global_m,       only: nsc
+    use MOSE_Parameters_m,   only: codename
     use Finer,               only: file_ini
     use MOSE_Read_Sim_Param, only: Register_Sim_Param
     use MOSE_Read_IO,        only: Register_IO_Fields, Register_Probes
@@ -37,6 +38,9 @@ contains
 
     ! Registry is built, now load the values from the ini file
     call Load_Ini(fini)
+
+    ! atomic-output not in input.ini: the value of the program that runs MOSE, 'true' when MOSE runs alone
+    if (.not. Key_Is_Set(trim(codename)//'-IO', 'atomic-output')) obj_io%atomic_output = MOSE_atomic_default
 
     ! The values of this reading, before the set-up makes its choices: those that a reading during the run checks the keys
     ! fixed for the run against
