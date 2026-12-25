@@ -25,6 +25,7 @@ MOSE reads `input.ini` again every `ini-diter` iterations. The column *During th
 | sol-diter | 1000000000 | > 0 |  no | taken | Solution output iter frequency |
 | sol-dtime | 1e30 | > 0 |  no | taken | Solution output time frequency |
 | sol-overwrite | true | true, false |  no | taken | Overwrite solution files |
+| atomic-output | true | true, nosync, false |  no | start only | Output files replaced only by complete ones: true (written under a temporary name, forced to the disk, renamed), nosync (the same without forcing them to the disk), false (written in place) |
 | sol-variables | thermo |  |  no | fixed | Solution variables to write |
 | wall-variables | mech thermal |  |  no | fixed | Wall variables to write |
 | res-diter | 1 | > 0 |  no | taken | Residual history iter frequency |
@@ -86,9 +87,9 @@ MOSE reads `input.ini` again every `ini-diter` iterations. The column *During th
 | pre-iter | 2 | >= 0 |  no | taken | FAS: smoothing iterations on a level before its coarse-grid visit |
 | post-iter | 0 | >= 0 |  no | taken | FAS: smoothing iterations on a level after the coarse-grid correction |
 | coarse-iter | 1 | > 0 |  no | taken | FAS: smoothing iterations on the coarsest level of a cycle |
+| cycle-start | 0 | >= 0 |  no | taken | FAS: iteration of the running level from which the cycle acts; before it the level iterates as in grid sequencing (0: from the first iteration) |
 | damp-restriction | 1.0 | in (0, 1] |  no | taken | FAS: factor of the restricted residual in the forcing term of a cycle |
 | damp-prolongation | 0.5 | in (0, 1] |  no | taken | FAS: factor of the prolongated coarse-grid correction of a cycle |
-| cycle-start | 0 | >= 0 |  no | taken | FAS: iteration of the running level from which the cycle acts; before it the level iterates as in grid sequencing (0: from the first iteration) |
 | cycle-turbulence | .false. | logical |  no | taken | FAS: the equations of a one- or two-equation RANS model also on the coarse levels of a cycle, with forcing term and correction (.false.: frozen at the restricted state) |
 | cycle-turbulence-start | 0 | >= 0 |  no | taken | FAS: iterations of the running level after cycle-start from which cycle-turbulence acts; before it the RANS equations stay frozen on the coarse levels (0: from the start of the cycle) |
 

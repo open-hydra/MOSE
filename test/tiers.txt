@@ -42,6 +42,7 @@ MusclFaceBounds              light   0.3
 NumericsSmoke                light   1.6
 OpenMPEquiv                  light   1.2
 OutputFiles.ProbePosition    light   0.1
+OutputFiles.AtomicOutput     light   -
 OutputFiles.VtkNames         light   0.4
 OutputFiles.VtkRawFormat     light   0.2
 OutputFiles.WallOutput       light   0.1

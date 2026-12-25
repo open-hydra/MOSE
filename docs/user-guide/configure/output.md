@@ -13,6 +13,7 @@
 | `sol-diter` | 1000000000 | Write the solution every this many iterations | taken |
 | `sol-dtime` | 1e30 | Write the solution every this much time | taken |
 | `sol-overwrite` | `true` | `true` overwrites the solution; `false` keeps numbered snapshots `field<N>.*` | taken |
+| `atomic-output` | `true` | How an output replaces the previous one ([files written whole](#files-written-whole)): `true`, `nosync` or `false` | start only |
 | `sol-variables` | `thermo` | Solution variables to write | fixed |
 | `wall-variables` | `mech thermal` | Wall variables to write | fixed |
 | `res-diter` | 1 | Residual-history frequency (iterations) | taken |
@@ -45,6 +46,16 @@ the step, before its coarse-grid correction, which the cycle computes for its fo
 diagnostic output needs `sol-variables` to name `thermo` (the default) or `transport`; otherwise the run stops at its
 first solution output.
 
+## Files written whole
+
+With `atomic-output = true`, the default, every field, wall and diagnostic output is written under a temporary name, `field.part.tec` for `field.tec`, forced to the disk and renamed over the previous file. A reader, a copy taken during the write, a run stopped during it (a time limit, `kill -9`), a full disk or a crash of the machine leave the previous complete file or the new complete one, never a file written in part. `nosync` writes and renames the file without forcing it to the disk first: a crash of the machine before the system has written the data may leave the new name on an empty or short file; it saves the sync, a wait for the disk at each output file, which is large on rotational disks and can be long on a network file system. `false` writes the files in place, as earlier versions of MOSE did: no room for a second copy is needed, and a write that is interrupted leaves a broken file.
+
+A vtk output takes in turn two sets of block files, `vtk/fieldBlock1.vts`, ... and `vtk/fieldBlock1.b.vts`, ...: each output writes the set that `field.vtm` does not list, puts the new `field.vtm` in the place of the old one, and deletes the block files that only the old one listed. A viewer that holds the old `.vtm` open loses its block files: reload it. With `false` the set that `field.vtm` lists is written over.
+
+An output that cannot be written (disk full, quota, permission) leaves the previous file and prints `[WARNING] <file> was not written (status <n>): disk full, quota or permission?`, `<file>` the file the output writes (`OUTPUT/field.tec`, `OUTPUT/wall.vtm`, ...); the run goes on. A run stopped during a write leaves its temporary file, which no reader takes for an output: MOSE deletes the temporary files of its outputs (the names `field*`, `wall*` and `diagnostic*` of `OUTPUT/`, after the phase prefix, with `.part` before their extension) at the start and at the normal end of every run.
+
+A program that runs MOSE, such as hydra, gives the value that a run takes when `[MOSE-IO]` does not hold `atomic-output` (`MOSE_atomic_default`, `true` when MOSE runs alone).
+
 ## Formats
 
 Controlled by `sol-format` in `[MOSE-IO]`:
@@ -56,7 +67,7 @@ Controlled by `sol-format` in `[MOSE-IO]`:
 | `vtk ascii` | VTK ASCII (`.vts`) |
 | `vtk raw` | VTK binary (`.vts`): the data of the field, wall and diagnostic outputs in raw binary, appended to each file |
 
-With the vtk formats each output is a multi-block file, `OUTPUT/field.vtm` for instance, that lists its blocks relative to its own folder: `vtk/fieldBlock1.vts`, ... In every format a restart can reproduce the uninterrupted run exactly (see [Restart](../reference/initial-conditions.md#restart)): the binary formats store the bits of every value, the text formats write 17 significant digits. A field solution also holds the counters of a restart: field data in vtk, data set auxiliary data in Tecplot, which a Tecplot ASCII file writes as `DATASETAUXDATA` records after its zones; a script that reads every number after a zone header must stop at them.
+With the vtk formats each output is a multi-block file, `OUTPUT/field.vtm` for instance, that lists its blocks relative to its own folder: `vtk/fieldBlock1.vts`, ... (or `vtk/fieldBlock1.b.vts`, ..., [the second set](#files-written-whole)). In every format a restart can reproduce the uninterrupted run exactly (see [Restart](../reference/initial-conditions.md#restart)): the binary formats store the bits of every value, the text formats write 17 significant digits. A field solution also holds the counters of a restart: field data in vtk, data set auxiliary data in Tecplot, which a Tecplot ASCII file writes as `DATASETAUXDATA` records after its zones; a script that reads every number after a zone header must stop at them.
 
 ## Variables
 
