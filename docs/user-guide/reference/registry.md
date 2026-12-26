@@ -154,3 +154,10 @@ MOSE reads `input.ini` again every `ini-diter` iterations. The column *During th
 | omega | 0.0 | >= 0 |  no | taken | Angular speed [rad/s] |
 | axis | 0.0 0.0 1.0 |  |  no | taken | Rotation axis direction (3 components) |
 | origin | 0.0 0.0 0.0 |  |  no | taken | Point on the rotation axis [m] |
+
+## MOSE-Coupled-Wall
+
+| Parameter | Default | Allowed | Required | During the run | Description |
+|-----------|---------|---------|----------|----------------|-------------|
+| pyrolysis-gas | -1 |  |  no | fixed | Mass fractions of the gas a coupled ablating wall blows, one per species in phase.txt order (hydra, FUSS BC 307; required once a face blows) |
+| pyrolysis-gas-file | none |  |  no | fixed | File in INPUT/ of the composition a coupled ablating wall blows against the wall temperature, instead of pyrolysis-gas: a line "species" with the species in phase.txt order, then rows "T y_1 .. y_nsc" (T strictly increasing), interpolated linearly in T; read at setup |

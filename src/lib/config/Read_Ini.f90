@@ -21,6 +21,7 @@ contains
     character(len=16), allocatable :: probes_name(:)
 
     allocate(obj_chemistry%RT(1:nsc+1), obj_chemistry%AT(1:nsc+1))
+    allocate(obj_coupled_wall%pyrolysis_gas(1:nsc))
 
     ! Load input.ini: a file that cannot be read stops the run
     call Load_Input_File(fini, 'Input file')

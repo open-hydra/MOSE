@@ -1,7 +1,7 @@
 module MOSE_Read_Physics
   use iso_fortran_env, only: I4 => int32, R8 => real64
   use MOSE_Parameters_m
-  use MOSE_Config_Types_m, only: obj_chemistry, obj_soot, obj_rans, obj_rot, obj_sim_param
+  use MOSE_Config_Types_m, only: obj_chemistry, obj_soot, obj_rans, obj_rot, obj_sim_param, obj_coupled_wall
   use MOSE_Input_Registry
 
   implicit none
@@ -83,6 +83,21 @@ contains
     do k = 1, obj_rot%n_stationary
       call reg%add(section, 'stationary-face-'//trim(str(.true.,k)), obj_rot%stationary_face_str(k),'', 'Stationary face: block_index face_direction', '', .false., KEY_FIXED_OWN)
     end do
+
+    !! ------------------------------------------------------
+    !! Coupled blowing wall (hydra) -------------------------
+    !! ------------------------------------------------------
+    !! The gas a coupled face (103) blows when its solid partner ablates (FUSS BC 307):
+    !! one mass fraction per species, in phase.txt order, or a file of such compositions
+    !! against the wall temperature. One of the two is required once a face blows.
+    section = trim(codename)//'-Coupled-Wall'
+    call reg%add(section, 'pyrolysis-gas', obj_coupled_wall%pyrolysis_gas(1:nsc), '-1', &
+                 'Mass fractions of the gas a coupled ablating wall blows, one per species in phase.txt order '// &
+                 '(hydra, FUSS BC 307; required once a face blows)', '', .false., KEY_FIXED)
+    call reg%add(section, 'pyrolysis-gas-file', obj_coupled_wall%pyrolysis_gas_file, 'none', &
+                 'File in INPUT/ of the composition a coupled ablating wall blows against the wall temperature, '// &
+                 'instead of pyrolysis-gas: a line "species" with the species in phase.txt order, then rows '// &
+                 '"T y_1 .. y_nsc" (T strictly increasing), interpolated linearly in T; read at setup', '', .false., KEY_FIXED)
 
     !! ------------------------------------------------------
     !! GSI --------------------------------------------------
