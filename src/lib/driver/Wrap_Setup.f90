@@ -36,6 +36,7 @@ contains
     use MOSE_Mod_Timers,           only: timer_run_begin
     use MOSE_Mod_GhostExchange,    only: build_ghost_schedule, build_local_bc_index, &
                                          allocate_exchange_schedules
+    use MOSE_Lib_BC_Fluxes_GSI_Coupled, only: Load_Pyrolysis_Gas_File
     use MOSE_Mod_Multirate,        only: Multirate_Check_Config
     implicit none
     type(MOSE_simulation_type), intent(inout) :: simulation
@@ -44,6 +45,7 @@ contains
     logical :: partition_first, lean_read, resume
     logical :: setup_error   ! an error found by a check of rank 0 (Stop_Together)
     logical, allocatable :: keep(:)
+    character(len=hlen) :: msg
 
     !! ------------------------------------------------------
     !! ------------------------------------------------------
@@ -63,6 +65,23 @@ contains
     if (mpi_is_root) call Check_Input ( setup_error )
     call Stop_Together ( setup_error, 'input file error (see above)' )
     call Multirate_Check_Config ()   ! multirate: configurations outside its scope stop here (every rank)
+
+    ! [MOSE-Coupled-Wall] pyrolysis-gas-file: every rank reads it (the faces that blow may be on
+    ! any of them); rank 0 says whether it is right
+    call Load_Pyrolysis_Gas_File ( msg )
+    setup_error = len_trim(msg) > 0
+    if ( mpi_is_root .and. trim(obj_coupled_wall%pyrolysis_gas_file) /= 'none' ) then
+      if ( setup_error ) then
+        write(*,'(A,T35,A)') '   Pyrolysis gas file', 'FAIL'
+        write(*,'(4X,A)') trim(msg)
+      else
+        associate ( Tr => obj_coupled_wall%pyrolysis_gas_T )
+          write(*,'(A,T35,A,I0,A,F0.3,A,F0.3,A)') '   Pyrolysis gas file', 'OK (', size(Tr), ' rows, T ', Tr(1), &
+            '..', Tr(size(Tr)), ' K)'
+        end associate
+      endif
+    endif
+    call Stop_Together ( setup_error, 'input file error (see above)' )
 
     ! Allocate container objects Domain and IOfield.
     allocate ( simulation%domain  ( obj_multigrid%MGL ) )

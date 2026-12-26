@@ -119,6 +119,27 @@ The following table lists all numeric BC type codes used in `bc.txt`, their phys
     - With `preconditioning-Ur-smooth` greater than 0, the smoothing of the preconditioning reference velocity next to such a
       face also sees the cell across it.
 
+    A `103` face is not one of MOSE's viscous walls: MOSE's `wall.tec` does not cover it, and hydra reports it, both sides
+    of the interface, in its coupled-wall files (`hydra-wall*.tec`).
+
+    **A coupled wall that blows (hydra-MF).** When the FUSS partner of a `103` face is a coupled ablating wall (FUSS BC `307`),
+    hydra marks the face and hands it, at every coupling step, the wall temperature and the mass flux of gas the solid emits.
+    The face is then the blowing wall of the ablative boundary conditions (`502`-`506`) at that temperature, blowing the gas
+    of `[MOSE-Coupled-Wall] pyrolysis-gas`. When the solid draws gas in (its pressure below the wall's), the face sucks that
+    mass flux instead, the gas leaving being the boundary cell's at the wall temperature. While no mass crosses the face it
+    is an impermeable no-slip wall at that temperature.
+    With `[MOSE-Coupled-Wall] pyrolysis-gas-file` instead of `pyrolysis-gas`, the blown gas depends on the wall temperature:
+    `INPUT/<file>` (with the phase prefix under hydra, as every file of `INPUT/`) holds, after any comment lines (`#` or `//`),
+    a line `species` followed by the mixture's species in `phase.txt` order, then one row `T y_1 .. y_nsc` per temperature
+    [K], `T` strictly increasing. A face blows the row of its wall temperature, interpolated linearly in `T` between two rows,
+    and the first or last row outside them, as the thermodynamic tables clamp their temperature; hydra refuses at setup a
+    file that does not cover the temperatures of the solid's gas table, so a face that blows stays within it. The file is
+    read at setup (a later reading of `input.ini` does not reload it). Setup refuses both keys together, a file whose species
+    are not the mixture's in that order, fewer than two rows, a `T` that does not increase, and a row whose mass fractions
+    are negative or do not sum to 1 (to 1e-10). hydra's `tools/pyrolysis_gas_table.py` writes such a file: the gas-phase
+    equilibrium of the material's pyrolysis elements among the mixture's species.
+    hydra computes no conduction flux (`ext_flux`) for it, and the `bc.txt` record is the `103` record unchanged.
+
 ### Euler Boundaries
 
 ??? note "Detailed reference: Euler boundaries"

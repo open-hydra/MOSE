@@ -407,6 +407,24 @@ module MOSE_Config_Types_m
   !! ------------------------------------------------------
   !! ------------------------------------------------------
 
+  !! Coupled blowing wall ---------------------------------
+  !! ------------------------------------------------------
+  !> A coupled face (103) whose solid partner ablates (a FUSS ablating wall, BC 307,
+  !> under hydra) blows the solid's pyrolysis gas; the gas is a property of the
+  !> material, the same on every such face. Mass fractions in phase.txt order, from
+  !> [MOSE-Coupled-Wall] pyrolysis-gas; the default -1 means "not given", which hydra
+  !> refuses once a face blows. With [MOSE-Coupled-Wall] pyrolysis-gas-file instead, the
+  !> composition depends on the wall temperature: the file's rows, read at set-up and
+  !> interpolated in T_w (MOSE_Lib_BC_Fluxes_GSI_Coupled, Pyrolysis_Gas).
+  type :: coupled_wall_t
+    real(R8), allocatable :: pyrolysis_gas(:)
+    character(len=llen)   :: pyrolysis_gas_file    ! the file in INPUT/ ('none': pyrolysis-gas)
+    real(R8), allocatable :: pyrolysis_gas_T(:)    ! its temperatures [K], strictly increasing
+    real(R8), allocatable :: pyrolysis_gas_y(:,:)  ! its mass fractions (nsc, rows)
+  end type coupled_wall_t
+  !! ------------------------------------------------------
+  !! ------------------------------------------------------
+
 
   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -451,6 +469,7 @@ module MOSE_Config_Types_m
   type(soot_t), public                  :: obj_soot
   type(rans_t), public                  :: obj_rans
   type(rot_t),  public                  :: obj_rot
+  type(coupled_wall_t), public          :: obj_coupled_wall
   type(basic_t), public                 :: obj_thermo
   type(basic_t), public                 :: obj_transport
   !! ------------------------------------------------------

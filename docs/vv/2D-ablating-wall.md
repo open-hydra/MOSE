@@ -79,12 +79,12 @@ Wall quantities after the 4000 iterations of the case, against the closed form:
 
 | Case | Model | Face | $T_w$ [K] | error | $\dot m$ [kg/m²s] | error |
 |---|---|:---:|---|---|---|---|
-| `melting` | melting, $q_\mathrm{rad}$ = 2 × 10⁵ | 3 | 800.000 | 0 (prescribed) | 0.1744567 | 2.4 × 10⁻⁵ |
-| `htpb` | HTPB, $q_\mathrm{rad}$ = 10⁶ | 3 | 816.42127 | 7.0 × 10⁻⁷ | 0.5139212 | 2.1 × 10⁻⁶ |
-| `hdpe` | HDPE, $q_\mathrm{rad}$ = 10⁶ | 3 | 910.06371 | 1.9 × 10⁻⁷ | 0.2866921 | 3.1 × 10⁻⁶ |
-| `pp` | PP, $q_\mathrm{rad}$ = 10⁶ | 3 | 824.07923 | 1.8 × 10⁻⁷ | 0.2961761 | 3.0 × 10⁻⁶ |
-| `melting-top` | melting, mirrored | 4 | 800.000 | 0 (prescribed) | 0.1744567 | 2.4 × 10⁻⁵ |
-| `hdpe-top` | HDPE, mirrored | 4 | 910.06371 | 1.9 × 10⁻⁷ | 0.2866921 | 3.1 × 10⁻⁶ |
+| `melting` | melting, $q_\mathrm{rad}$ = 2 × 10⁵ | 3 | 800.000 | 0 (prescribed) | 0.1744558 | 1.9 × 10⁻⁵ |
+| `htpb` | HTPB, $q_\mathrm{rad}$ = 10⁶ | 3 | 816.42146 | 4.7 × 10⁻⁷ | 0.5139215 | 1.4 × 10⁻⁶ |
+| `hdpe` | HDPE, $q_\mathrm{rad}$ = 10⁶ | 3 | 910.06368 | 1.6 × 10⁻⁷ | 0.2866919 | 2.6 × 10⁻⁶ |
+| `pp` | PP, $q_\mathrm{rad}$ = 10⁶ | 3 | 824.07921 | 1.5 × 10⁻⁷ | 0.2961760 | 2.5 × 10⁻⁶ |
+| `melting-top` | melting, mirrored | 4 | 800.000 | 0 (prescribed) | 0.1744558 | 1.9 × 10⁻⁵ |
+| `hdpe-top` | HDPE, mirrored | 4 | 910.06368 | 1.6 × 10⁻⁷ | 0.2866919 | 2.6 × 10⁻⁶ |
 
 The field reproduces the exact solution: the column stays
 isothermal to $3$–$9 \times 10^{-4}$ in $|T - T_w|/T_w$, and the mass flux
@@ -160,14 +160,43 @@ check `GSIAblator`.
 The `melting-inert` configuration removes the radiative input and starts the gas
 at 400 K against an 800 K melting wall.  The surface now *loses* heat to the gas,
 the melting energy balance returns a non-positive mass flux, and the boundary
-condition must fall back to an impermeable wall:
+condition must fall back to an impermeable wall.  That wall conducts with the
+interior's conductivity, as the blowing wall does (see
+[Wall conductivity](#wall-conductivity)):
 
 | Quantity | Result |
 |---|---|
 | Injected mass flux | exactly 0 |
 | Wall temperature | 800 K (the prescribed melting point) |
-| Wall heat flux | +1.78 × 10⁴ W/m² into the gas (after the 8000 iterations of `melting-inert`) — the wall heats the gas |
+| Wall heat flux | +1.44 × 10⁴ W/m² into the gas (after the 8000 iterations of `melting-inert`) — the wall heats the gas |
+| $q_w \,/\, \bigl((\mu c_p/Pr)\,\partial T/\partial n\bigr) - 1$ | 1.3 × 10⁻¹⁶, every face |
 | Flow field | conduction layer developing, only weak expansion venting |
+
+With the table's conductivity, which the impermeable wall took before, the
+check fails by 3.9 × 10⁻¹.
+
+### Wall conductivity
+
+The `melting-conduction` configuration drives the melting wall by conduction
+alone: no radiation, and the column starts at 1200 K against the 800 K wall.
+After the 4000 iterations the wall cell is still well above the wall and the face
+still melts, so the heat flux it reports is the conductivity of the wall gas times
+the wall-normal temperature gradient of the state reached, whatever that state
+is.  With the deck's laminar Prandtl number that conductivity must be the
+interior's, $k = \mu c_p/Pr$, not the transport table's, and the two are 39 %
+apart here ($q_w$ in these checks, and in those of the inert surface above, is the
+heat into the wall, the opposite of the `qw` of `wall.tec`, which is into the gas):
+
+| Quantity | Result |
+|---|---|
+| $T_\mathrm{cell} - T_w$ | 303 K |
+| $q_w \,/\, \bigl((\mu c_p/Pr)\,\partial T/\partial n\bigr) - 1$ | 3.8 × 10⁻¹⁶, every face |
+| $q_w \,/\, \bigl(k_\mathrm{table}\,\partial T/\partial n\bigr)$ | 0.720000 |
+| $\dot m\,[\Delta h_m + c_s (T_w - T_i)] - q_w$ | 1.3 × 10⁻¹⁶ relative |
+
+A wall that took the table's conductivity, as every gas–surface interaction wall
+did before, reports $q_w = k_\mathrm{table}\,\partial T/\partial n$ and fails the
+check by 3.9 × 10⁻¹.
 
 ### Default Schmidt number
 

@@ -62,7 +62,8 @@ python3 verify.py
 | `htpb`, `hdpe`, `pp` | 504 | the three pyrolysis models |
 | `htpb-loaded` | 504 | HTPB loaded with a condensed phase: the binder volume fraction 0.9 after the mass fractions of the record, the pyrolysis law times it (the other 504 columns leave the value out, an unloaded fuel) |
 | `melting-top`, `hdpe-top` | 503 / 504 | the same walls on the opposite face, which exercises the other branch of the face-orientation bookkeeping |
-| `melting-inert` | 503 | a surface that *cannot* ablate: no radiation and a gas colder than the wall, so the melting energy balance returns a non-positive mass flux and the boundary condition has to fall back to an impermeable isothermal wall |
+| `melting-inert` | 503 | a surface that *cannot* ablate: no radiation and a gas colder than the wall, so the melting energy balance returns a non-positive mass flux and the boundary condition has to fall back to an impermeable isothermal wall, which conducts with the interior's conductivity (`mu cp / Pr` under the deck's `prandtl`) |
+| `melting-conduction` | 503 | a melting wall driven by conduction alone (no radiation, the column starts at 1200 K against an 800 K wall), caught out of equilibrium: the heat flux the wall reports must be `mu cp / Pr` times its own wall-normal gradient, the conductivity the interior uses when `[MOSE-Physics] prandtl` is set (the deck's 1.0, against the table's 0.72), not the table's |
 | `srm`, `srm-top` | 502, mode 1 | a burning propellant grain, a wall that blows its products in at the flame temperature with the mass flux of Saint-Robert's law, on both faces |
 | `srm-inflow`, `srm-inflow-top` | 502, mode 2 | the same grain as an inflow, the mass-flux inlet 404 at the total flame temperature, on both faces: from rest, which closes an inlet 404 alone |
 | `default-schmidt` | 503 | the `melting` column with no `schmidt` in `input.ini`, run in `default-schmidt/`: the default, 0, is mixture-averaged multicomponent diffusion, which needs the binary diffusion table `INPUT/diffusion.dat` only with more than one species, so this single-species gas runs without it |
@@ -115,6 +116,7 @@ Moved from [2D Ablating Wall – Blown Column](../../../../docs/vv/2D-ablating-w
 | Parameter | Value |
 |---|---|
 | Equations | Navier–Stokes (laminar) |
+| Laminar Prandtl | 1.0: $k = \mu c_p/Pr$ (the table's own is 0.72) |
 | Time scheme | RK2, local time stepping |
 | CFL / VNN | 0.5 / 0.5 |
 | Space reconstruction | MUSCL, Van Leer limiter |
