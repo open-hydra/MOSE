@@ -66,8 +66,11 @@ contains
       do ii = 1, ghost_sched%n_chim_send
         call exchange_ghost_chimera_pack(domain, ii, ii)
       end do
+      !$omp end do nowait
 
-      ! Post sends (must wait for all packing to complete — implicit barrier from !$omp do)
+      ! Post sends: every thread must have packed its share. The barrier is explicit, and the only one after the two
+      ! loops, because ifx 2023.0 and 2023.1 skip the implicit one of a loop with no iterations (no chimera cells to send)
+      !$omp barrier
       !$omp master
       call exchange_ghost_P_post_send(domain)
       call exchange_ghost_chimera_post_send(domain)
