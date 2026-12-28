@@ -182,6 +182,12 @@ contains
     !< density, and with it the blowing velocity mdot/rho_wall, would be off by
     !< R(cell)/R(y_wall) wherever the cell holds another gas (a chamber not yet filled
     !< with the products, a multi-species run).
+    !<
+    !< The conductivity is the one the interior faces use (Compute_Diffusive_Flux): the
+    !< mixture value from the transport tables, or `mu cp / Pr` when a laminar Prandtl
+    !< number is set (`[MOSE-Physics] prandtl > 0`), with the viscosity and specific heat
+    !< of the wall gas.
+    use MOSE_Config_Types_m, only: obj_sim_param
     implicit none
     type(wall_face_t), intent(in) :: face
     real(R8), intent(in)  :: Prim(nprim)   !< boundary cell primitive variables
@@ -213,6 +219,7 @@ contains
     ! where the transport tables are not available and there is no conduction anyway.
     if ( model > 0 ) then
       call co_k_mi_lam_Wilke ( roi_wall, rho_wall, T_wall, mu_wall, k_wall )
+      if ( obj_sim_param % Prl > 0d0 ) k_wall = mu_wall * f_cp ( roi_wall, T_wall, rho_wall ) / obj_sim_param % Prl
       q_conv = k_wall * dot_product ( grad_T, face % normal )
     else
       mu_wall = 0d0

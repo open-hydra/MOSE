@@ -68,6 +68,8 @@ module MOSE_Advanced_Types_m
     real(R8)                            :: qw, Tw, qrad                      ! BC viscous wall specifications   
     real(R8)                            :: T0, p0, alpha, beta, mach, pamb   ! BC 400 (inflow/outflow) specifications
     real(R8)                            :: mdot, un                          ! BC 400 (inflow/outflow) specifications
+    logical                             :: blowing = .false.                 ! coupled face (103) blowing its solid partner's gas: hydra sets it, T_w in Tw, the mass flux in mdot
+    real(R8)                            :: mdot_blown = 0.0_R8               ! the mass flux [kg/(m^2 s)] such a face passed in its last call (> 0 blown, < 0 sucked, 0: closed as a wall)
     real(R8)                            :: rel_fac                           ! BC 400 (inflow/outflow) specifications
     real(R8), allocatable               :: ci(:)                             ! BC 400 (inflow/outflow) specifications
     ! BC 501 (manifold): the group of the record, its role (1 outlet, 2 inlet), its index in domain % man, and the

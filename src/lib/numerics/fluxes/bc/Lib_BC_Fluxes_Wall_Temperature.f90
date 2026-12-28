@@ -14,7 +14,7 @@ contains
   !> are those of Fill_Ghost_Cell (Ghost_Wall in MOSE_Lib_Ghost), the one set of ghost cells of the fluxes and of the source
   !> terms (an SRM grain, 502, falls back on this wall when it does not burn: Ghost_SRM_Turbulence takes its wall values).
   subroutine BC_Wall_Temperature ( Im, Jm, Km, Fm, Blk, T_wall, Ovar, w_wall, k_rough, rec, w_grad )
-    use MOSE_Config_Types_m, only: obj_rans
+    use MOSE_Config_Types_m, only: obj_rans, obj_sim_param
     use MOSE_Lib_Diffusive, only: Inverse3
     use MOSE_Lib_Fluid
     use MOSE_Lib_RANS
@@ -71,6 +71,9 @@ contains
     ! (Ghost_Wall in MOSE_Lib_Ghost).
     Prim_wall = Prim
     call Wall_State_Temperature ( Prim, rho, Rgas, T_wall, rho_wall, Prim_wall(1:nsc), mil, kl )
+    ! The conductivity of the flux is the interior faces' (Compute_Diffusive_Flux): mu cp / Pr when a laminar Prandtl
+    ! number is set, as on the blowing walls (Wall_Gas_State). The ghost cells take only mil from the wall state.
+    if ( obj_sim_param % Prl > 0d0 ) kl = mil * f_cp ( Prim_wall(1:nsc), T_wall, rho_wall ) / obj_sim_param % Prl
 
     ! Difference in Across-face direction: symmetry; tangential direction: null (below: with the wall stencil the
     ! differences of the wall temperature, on a wall that moves those of its velocity)

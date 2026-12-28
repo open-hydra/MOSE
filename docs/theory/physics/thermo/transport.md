@@ -51,6 +51,14 @@ $$
 The override $k_\ell = \mu_\ell c_{p}/Pr_\ell$ is the path used, for example, to
 impose a unity Lewis number ($Pr_\ell = Sc = 1$).
 
+The walls make the same selection for the gas at the wall, with $\mu_\ell$ and
+$c_p$ at the wall temperature and composition: the gas–surface interaction walls
+(BC 502–506, and a coupled face 103 while it blows) and the isothermal wall 302,
+which is also the fallback of a gas–surface interaction wall that does not
+ablate and of a coupled face 103 while no mass crosses it. The heat-flux wall
+301 imposes its energy flux; the wall temperature it reports is estimated with
+the boundary cell's $k_\text{Wilke}$ whatever $Pr_\ell$.
+
 ## References
 
 [3] Wilke, C. R. "A Viscosity Equation for Gas Mixtures." *The Journal of Chemical Physics*, vol. 18, no. 4, 1950, pp. 517–519.

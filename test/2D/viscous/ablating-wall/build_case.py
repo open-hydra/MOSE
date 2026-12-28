@@ -73,6 +73,12 @@ CONFIGS = {
     # the injected gas: if the products were injected cold the column could not
     # stay at Taf.
     'srm':         dict(bc=BC_SRM, wall_face=3),
+    # A melting wall driven by conduction alone: no radiation, and a column hotter than
+    # the wall. The run ends with the wall cell still far above Tw, so the conductive
+    # flux the wall reports is large, and verify.py checks the conductivity behind it:
+    # the interior's, k = mu cp / Pr with the deck's laminar Prandtl number.
+    'melting-conduction': dict(bc=BC_MELTING, Tw=800.0, qrad=0.0, wall_face=3,
+                               T_init=1200.0, conduction=True),
     'srm-top':     dict(bc=BC_SRM, wall_face=4),
     # The same grain in its inflow mode: the face is the mass-flux inlet 404 at the total temperature T_af along
     # the normal, with the mass flux of the law. The gas starts at rest, so the inlet must let the products in
@@ -302,6 +308,7 @@ def main():
         f.write(f'wall_face {cfg["wall_face"]}\n')
         f.write(f'T_init {T_init!r}\n')
         f.write(f'inert {int(cfg.get("inert", False))}\n')
+        f.write(f'conduction {int(cfg.get("conduction", False))}\n')
         f.write(f'p {P0!r}\n')
         f.write(f'R_gas {R_gas!r}\n')
         f.write(f'T0 {cfg.get("T0", 0.0)!r}\n')

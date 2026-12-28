@@ -79,7 +79,10 @@ def read_case():
 
 def verify_inert(cfg, wall, field, dims, wall_face, T_init):
     """An inert surface: the flow cannot sustain the ablation, so the boundary
-    condition must fall back to an impermeable wall and inject nothing."""
+    condition must fall back to an impermeable wall and inject nothing. The
+    fallback is the isothermal wall (BC 302's flux), which conducts with the
+    interior's conductivity: mu cp / Pr when the deck sets a laminar Prandtl
+    number, the transport table's otherwise."""
     I, J, K = dims
     Tw_ref = float(cfg['Tw_prescribed'])
 
@@ -102,11 +105,119 @@ def verify_inert(cfg, wall, field, dims, wall_face, T_init):
     check('gas never exceeds the wall temperature',
           float(np.max(T)) <= Tw_ref * (1.0 + 1e-6), f'max T = {float(np.max(T)):.2f} K')
 
+    # The heat flux the wall reports, against the wall-normal gradient of the state reached. wall.tec gives qw into
+    # the gas on every face (Compute_Wall_Properties): the heat into the wall is -qw.
+    y = field['y'].reshape((K, J, I))[0, :, 0]
+    half = 0.5 * abs(y[1] - y[0]) if wall_face == 3 else 0.5 * abs(y[-1] - y[-2])
+    grad = (T[0, near, :] - wall['Tw']) / half
+    mu = table_value('INPUT/transport.dat', 1, Tw_ref)
+    k_table = table_value('INPUT/transport.dat', 2, Tw_ref)
+    cp = table_value('INPUT/thermo.dat', 1, Tw_ref)
+    Pr = read_prandtl()
+    k_wall = mu * cp / Pr if Pr > 0.0 else k_table
+    qw_s = -wall['qw']
+    rel = np.abs(qw_s - k_wall * grad) / np.abs(k_wall * grad)
+    check('q_w = k dT/dn at every wall face, k the interior conductivity'
+          + (f' (mu cp / Pr, Pr = {Pr:g})' if Pr > 0.0 else ' (the table)'),
+          float(np.max(rel)) <= 1e-9,
+          f'max rel {float(np.max(rel)):.2e} (tol 1e-09); q_w / (k_table dT/dn) = '
+          f'{float(np.mean(qw_s / (k_table * grad))):.6f}')
+
     # Impermeable wall: whatever motion is left is thermal expansion venting, an
     # order of magnitude below the mass flux an ablating surface of this size blows.
     mass_flux = float(np.max(np.abs(rho * v)))
     check('no blowing, only weak expansion-driven flow',
           mass_flux < 5e-2, f'max |rho*v| = {mass_flux:.3e} kg/m2/s')
+
+    print(f'   -> {checks - len(failures)}/{checks} checks passed')
+    return 1 if failures else 0
+
+
+def read_prandtl():
+    """[MOSE-Physics] prandtl of the deck; 0 (the default) when it is not set."""
+    section = None
+    for line in open('input.ini'):
+        line = line.split(';')[0].strip()
+        if line.startswith('['):
+            section = line.strip('[]')
+        elif section == 'MOSE-Physics' and '=' in line:
+            key, val = (t.strip() for t in line.split('=', 1))
+            if key == 'prandtl':
+                return float(val)
+    return 0.0
+
+
+def table_value(path, column, T):
+    """Single-species MOSE table (thermo.dat, transport.dat): one column at T,
+    interpolated linearly between the tabulated temperatures as MOSE does."""
+    rows = []
+    for line in open(path):
+        tok = line.split()
+        try:
+            rows.append([float(t) for t in tok])
+        except ValueError:
+            continue
+    rows = np.array([r for r in rows if len(r) > column])
+    return float(np.interp(T, rows[:, 0], rows[:, column]))
+
+
+def verify_conduction(cfg, wall, field, dims, wall_face):
+    """A melting wall driven by conduction alone (no radiation, a column hotter
+    than the wall), caught while the column is still out of equilibrium.
+
+    Whatever state the run reached, the heat flux the wall reports must be the
+    conductivity the interior faces use times the wall-normal temperature
+    gradient of that state: with a laminar Prandtl number set in the deck,
+    k = mu cp / Pr from the wall gas's viscosity and specific heat, not the
+    mixture conductivity of the transport table. The column is hot enough that
+    the wall keeps melting, so the face is the blowing wall throughout, not the
+    impermeable fallback (which has its own conductivity path).
+    """
+    I, J, K = dims
+    Tw_ref = float(cfg['Tw_prescribed'])
+    # wall.tec gives qw and mdot into the gas on every face (Compute_Wall_Properties): the heat into the wall is -qw.
+    Tw_s, qw_s, md_s = wall['Tw'], -wall['qw'], wall['mdot']
+
+    check('every wall face melts (the blowing wall, not the impermeable fallback)',
+          np.all(md_s > 0.0), f'min mdot = {float(np.min(md_s)):+.6g} kg/m2/s')
+    close('wall temperature = prescribed value', float(np.mean(Tw_s)), Tw_ref, 1e-12, ' K')
+
+    # The state of the wall-adjacent cells, and their distance from the wall.
+    cshape = (max(K - 1, 1), max(J - 1, 1), max(I - 1, 1))
+    T = field['T'].reshape(cshape)
+    y = field['y'].reshape((K, J, I))[0, :, 0]
+    near = 0 if wall_face == 3 else -1
+    T_cell = T[0, near, :]
+    half = 0.5 * abs(y[1] - y[0]) if wall_face == 3 else 0.5 * abs(y[-1] - y[-2])
+    dT = T_cell - Tw_s
+    check('the column is still hotter than the wall (a real gradient)',
+          np.all(dT > 10.0), f'min T(wall cell) - Tw = {float(np.min(dT)):.4g} K')
+
+    # The two conductivities the wall could use, at the wall temperature.
+    Tw = float(np.mean(Tw_s))
+    mu = table_value('INPUT/transport.dat', 1, Tw)
+    k_table = table_value('INPUT/transport.dat', 2, Tw)
+    cp = table_value('INPUT/thermo.dat', 1, Tw)
+    Pr = read_prandtl()
+    check('the deck sets a laminar Prandtl number', Pr > 0.0, f'prandtl = {Pr:g}')
+    if Pr <= 0.0:
+        print(f'   -> {checks - len(failures)}/{checks} checks passed')
+        return 1
+    k_deck = mu * cp / Pr
+    sep = abs(k_table - k_deck) / k_deck
+    check('mu cp / Pr and the table conductivity differ (so the check can fail)',
+          sep > 1e-2, f'k = {k_deck:.6g} vs table {k_table:.6g} W/(m K), {sep:.2e} apart')
+
+    grad = dT / half
+    rel = np.abs(qw_s - k_deck * grad) / np.abs(k_deck * grad)
+    check('q_w = (mu cp / Pr) dT/dn at every wall face (the interior conductivity)',
+          float(np.max(rel)) <= 1e-9,
+          f'max rel {float(np.max(rel)):.2e} (tol 1e-09); q_w / (k_table dT/dn) = '
+          f'{float(np.mean(qw_s / (k_table * grad))):.6f}')
+
+    absorbed = MELT['dh'] + MELT['cp'] * (Tw - MELT['Ti'])
+    close('mdot * heat_absorbed = heat into the wall',
+          float(np.mean(md_s)) * absorbed, float(np.mean(qw_s)), 1e-9, ' W/m2')
 
     print(f'   -> {checks - len(failures)}/{checks} checks passed')
     return 1 if failures else 0
@@ -244,6 +355,7 @@ def main():
     wall_face = int(cfg['wall_face'])
     T_init = float(cfg['T_init'])
     inert = bool(int(cfg['inert']))
+    conduction = bool(int(cfg.get('conduction', '0')))
 
     mode = f', mode {cfg["srm_mode"]}' if bc == BC_SRM else ''
     print(f'\n== ablating wall: {name} (BC {bc}{mode}, face {wall_face}, '
@@ -273,6 +385,8 @@ def main():
 
     if inert:
         return verify_inert(cfg, wall, field, (I, J, K), wall_face, T_init)
+    if conduction:
+        return verify_conduction(cfg, wall, field, (I, J, K), wall_face)
 
     # ---- 1. the wall state is one-dimensional ---------------------------
     for label, arr in (('Tw', Tw_s), ('mdot', md_s), ('qw', qw_s)):

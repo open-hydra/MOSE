@@ -29,6 +29,7 @@ contains
     use MOSE_Lib_BC_Fluxes_GSI_Reactions
     use MOSE_Lib_BC_Fluxes_GSI_Char_Pyrolysis
     use MOSE_Lib_BC_Fluxes_GSI_SRM
+    use MOSE_Lib_BC_Fluxes_GSI_Coupled, only: BC_Coupled_Blowing, Pyrolysis_Gas
     implicit none
     type(MOSE_domain_type), intent(inout) :: domain
     ! Local
@@ -88,7 +89,32 @@ contains
           Fm = domain % bc(i) % f
           select case ( domain % bc(i) % type )
 
-            case (103,104) ! multi-Solver coupling (104 = with chimera)
+            case (103) ! multi-Solver coupling
+              if ( domain % bc(i) % blowing ) then
+                ! The partner is an ablating solid (FUSS BC 307): it sets the wall
+                ! temperature and the gas it blows (MOSE_Lib_BC_Fluxes_GSI_Coupled). While
+                ! it blows, the blowing wall lays down the complete flux; before (or with
+                ! nothing to blow) the face is an impermeable wall at the solid's T_w,
+                ! as the GSI walls 502-506 fall back. No ext_flux: hydra computes none
+                ! for these faces.
+                ablating = .false.
+                Tw_surface = domain % bc(i) % Tw
+                if (model>0) &
+                  call BC_Coupled_Blowing ( Im, Jm, Km, Fm, domain % blk(Bm), domain % bc(i) % Tw, &
+                                            domain % bc(i) % mdot, Pyrolysis_Gas ( domain % bc(i) % Tw ), &
+                                            blowing = ablating )
+                domain % bc(i) % mdot_blown = merge ( domain % bc(i) % mdot, 0d0, ablating )
+                if (.not. ablating) then
+                  call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
+                  if (model>0) &
+                    call BC_Wall_Temperature ( Im, Jm, Km, Fm, domain % blk(Bm), Tw_surface )
+                endif
+              else
+                call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
+                domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + domain % bc(i) % ext_flux
+              endif
+
+            case (104) ! multi-Solver coupling with chimera
               call BC_Symmetry_Eul ( Bm, Im, Jm, Km, Fm, domain % blk(Bm) )
               domain % blk(Bm) % R(:,Im,Jm,Km) = domain % blk(Bm) % R(:,Im,Jm,Km) + domain % bc(i) % ext_flux
 
