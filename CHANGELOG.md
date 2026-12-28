@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
 ### Added
 
 - `atomic-output` in `[MOSE-IO]` (`true`, `nosync`, `false`; default `true`): the field, wall and diagnostic outputs
@@ -14,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   files, `vtk/fieldBlock1.vts` and `vtk/fieldBlock1.b.vts`. `nosync` skips the sync, `false` writes in place as before.
   Without the key, a run takes `MOSE_atomic_default`, which a program that runs MOSE (hydra) sets before the set-up. See
   [Output](docs/user-guide/configure/output.md#files-written-whole).
+- Coupled wall `103` in hydra-MF: a face whose solid partner is an ablating wall of FUSS (`307`) blows the gas the solid
+  emits, or draws gas in, at the wall temperature and mass flux hydra hands it. The gas is given by
+  `[MOSE-Coupled-Wall] pyrolysis-gas` (mass fractions) or `pyrolysis-gas-file` (a table against the wall temperature). See
+  [Boundary conditions](docs/user-guide/reference/boundary-conditions.md).
 
 ### Changed
 
@@ -21,6 +27,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ARES does, and the run goes on with the previous file; before, the failure went unreported. The temporary files that
   a run stopped during a write left are deleted at the start and at the normal end of every run.
 - ORION is required from release 2.3.0 on, whose writers replace a file only with a complete one (`Lib_AtomicFile`).
+
+### Fixed
+
+- With `[MOSE-Physics] prandtl` > 0 the walls `302` and `502`-`506` conduct with `mu cp / Pr`, as the gas next to them, not
+  with the conductivity of the transport tables: the wall heat flux of such decks changes. Decks with `prandtl` = 0, the
+  default, are unchanged. See [Transport](docs/theory/physics/thermo/transport.md).
+- Halo exchange with several ranks and several threads per rank: the sends could start before every thread had packed
+  its faces with binaries of ifx 2023.0 and 2023.1, so that runs were not repeatable. Tests `MPIBitIdentity`,
+  `MPIThreadFunnel`, `MPIVertexStencil`.
 
 ## [1.2.0] - 2026-12-20
 
@@ -31,12 +46,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   it. A record without it is unchanged (1). The wall keeps the gas mass flux it blows and its blowing velocity
   (`bc % g_gsi`, `bc % u_face`) for hydra-MI2, which injects the condensed phase in proportion. See
   [Pyrolysis](docs/theory/physics/gsi/pyrolysis.md#fuels-loaded-with-a-condensed-phase).
-
-### Fixed
-
-- Halo exchange with several ranks and several threads per rank: the sends could start before every thread had packed
-  its faces with binaries of ifx 2023.0 and 2023.1, so that runs were not repeatable. Tests `MPIBitIdentity`,
-  `MPIThreadFunnel`, `MPIVertexStencil`.
 
 ## [1.1.0] - 2026-12-11
 
