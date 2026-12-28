@@ -22,7 +22,7 @@ MOSE requires these three libraries by a range of releases, as FLINT, ATLAS and 
 
 | Path         | Repository URL                                | Releases           | Purpose                                 |
 |--------------|-----------------------------------------------|--------------------|-----------------------------------------|
-| `lib/ORION`  | `https://github.com/MarcoGrossi92/ORION.git` | 2.1 or a later 2.x | I/O routines (TecIO, VTK, Plot3D, etc.) |
+| `lib/ORION`  | `https://github.com/MarcoGrossi92/ORION.git` | 2.3 or a later 2.x | I/O routines (TecIO, VTK, Plot3D, etc.) |
 | `lib/OSLO`   | `https://github.com/MarcoGrossi92/OSLO.git`  | 1.1 or a later 1.x | ODE solvers library, required by FLINT  |
 | `lib/FLINT`  | `https://github.com/MarcoGrossi92/FLINT.git` | 2.1 or a later 2.x | Thermodynamic database utilities        |
 

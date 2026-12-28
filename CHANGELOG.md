@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A field, wall or diagnostic output that cannot be written prints `[WARNING] <file> was not written (status <n>)`, as
   ARES does, and the run goes on with the previous file; before, the failure went unreported. The temporary files that
   a run stopped during a write left are deleted at the start and at the normal end of every run.
+- ORION is required from release 2.3.0 on, whose writers replace a file only with a complete one (`Lib_AtomicFile`).
 
 ## [1.2.0] - 2026-12-20
 
