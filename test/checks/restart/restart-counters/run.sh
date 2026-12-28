@@ -181,8 +181,9 @@ write_ini() {
     [[ $case == transient-szplt ]] && fmt='tecplot binary'
     [[ $case == time-only ]] && fmt='vtk ascii'
     [[ $case == steady-overwrite ]] && overwrite=true
+    # many outputs: written without the sync of the default (atomic-output = nosync), which changes no content
     printf '\n%s\n' '[MOSE-IO]' "sol-format = $fmt" "sol-overwrite = $overwrite" 'shell-diter = 1000000000' \
-                     'ini-diter = 1000000000'
+                     'ini-diter = 1000000000' 'atomic-output = nosync'
     case $case in
       steady|steady-overwrite) printf '%s\n' 'sol-diter = 7' '' '[MOSE-Probes]' 'probe1 = p1' '' '[p1]' \
                                'variables = rho(1) u p' 'diter = 3' 'index-position = 1 50 1 1' ;;

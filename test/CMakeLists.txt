@@ -40,6 +40,11 @@ list(APPEND _MOSE_TEST_ENV "MOSE_MMS_BIN=$<TARGET_FILE:MOSE_mms>")
 # evaluation of its residual, then bc%u_face of its inflow records; found through MOSE_FACEVEL_BIN.
 add_fortran_executable(inlet_face_velocity_check unit/inlet_face_velocity.f90)
 list(APPEND _MOSE_TEST_ENV "MOSE_FACEVEL_BIN=$<TARGET_FILE:inlet_face_velocity_check>")
+# The driver of OutputFiles.AtomicOutput, test/unit/atomic_default_check.f90: MOSE_atomic_default from its argument, the
+# reading of input.ini of the set-up, then the value of atomic-output that the run takes; found through
+# MOSE_ATOMIC_DEFAULT_BIN.
+add_fortran_executable(atomic_default_check unit/atomic_default_check.f90)
+list(APPEND _MOSE_TEST_ENV "MOSE_ATOMIC_DEFAULT_BIN=$<TARGET_FILE:atomic_default_check>")
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -417,6 +422,10 @@ mose_test(OutputFiles.ProbePosition
     DIR checks/output-files/probe-position
     KIND exact  LABELS implementation 2D
     DESC "probes given by position take the nearest cell")
+mose_test(OutputFiles.AtomicOutput
+    DIR checks/output-files/atomic-output
+    KIND contract  LABELS implementation 2D
+    DESC "outputs replaced only by complete files: a failed output warns and keeps the old file, atomic-output false, nosync, the default of hydra, leftovers removed, a bad value refused")
 mose_test(ViscousPatch.ViscousLinearPatch
     DIR checks/viscous-patch/viscous-linear-patch
     KIND exact  LABELS numerics 2D 3D

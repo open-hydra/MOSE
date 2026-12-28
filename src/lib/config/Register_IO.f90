@@ -28,7 +28,12 @@ contains
     call reg%add( section, 'sol-diter', obj_io%sol_diter, '1000000000', 'Solution output iter frequency', '> 0', .false., KEY_TAKEN )
     call reg%add( section, 'sol-dtime', obj_io%sol_dtime, '1e30', 'Solution output time frequency', '> 0', .false., KEY_TAKEN )
     call reg%add( section, 'sol-overwrite', obj_io%sol_overwrite, 'true', 'Overwrite solution files', 'true, false', .false., KEY_TAKEN )
-    
+    ! Without the key in input.ini, the value of the program that runs MOSE (MOSE_atomic_default, Read_Inifile)
+    call reg%add( section, 'atomic-output', obj_io%atomic_output, 'true', &
+                  'Output files replaced only by complete ones: true (written under a temporary name, forced to the disk, '// &
+                  'renamed), nosync (the same without forcing them to the disk), false (written in place)', &
+                  'true, nosync, false', .false., KEY_START )
+
     ! Define variables to write
     call reg%add( section, 'sol-variables', obj_io%sol_variables, 'thermo', 'Solution variables to write', '', .false., KEY_FIXED )
     call reg%add( section, 'wall-variables', obj_io%wall_variables, 'mech thermal', 'Wall variables to write', '', .false., KEY_FIXED )

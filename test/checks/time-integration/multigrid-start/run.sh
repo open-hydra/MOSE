@@ -105,17 +105,14 @@ fresh() {
   for f in phase.txt thermo.dat transport.dat ic.tec bc.txt bc2.txt bc3.txt; do ln -s "../../../INPUT/$f" "$d/INPUT/$f"; done
 }
 
-# same <a> <b> <what>: every output file of runs/<a> identical to that of runs/<b>, and the same list of files
+# same <a> <b> <what>: every output file of runs/<a> identical to that of runs/<b>, and the same list of files, as
+# ../../restart/check_restart_vtk.py compares them: the two sets of names of the block files of a vtk output, vtk/<block>.vts
+# and vtk/<block>.b.vts, which ORION writes in turn, are one
 same() {
-  local n=0 f
-  diff <(cd "runs/$1/OUTPUT" && find . -type f | sort) <(cd "runs/$2/OUTPUT" && find . -type f | sort) > /dev/null \
-    || fail "$3: other output files than $2"
-  while IFS= read -r f; do
-    n=$((n + 1))
-    cmp -s "runs/$1/OUTPUT/$f" "runs/$2/OUTPUT/$f" || fail "$3: ${f#./} differs from that of $2"
-  done < <(cd "runs/$1/OUTPUT" && find . -type f | sort)
-  [[ $n -gt 0 ]] || fail "$3: no output file compared"
-  echo "  $1 = $2: $n files identical"
+  local out
+  out=$(python3 -B ../../restart/check_restart_vtk.py "runs/$2/OUTPUT" "runs/$1/OUTPUT") \
+    || { printf '%s\n' "$out" | grep -v '^Restart'; fail "$3: other output files than those of $2, or files that differ"; }
+  echo "  $1 = $2: ${out##*ok — }"
 }
 
 # differ <a> <b> <what>: the residual history of runs/<a> not that of runs/<b>

@@ -486,14 +486,13 @@ prepare_frame "$d"; write_frame "$d" 20 true rigid-body 1.0e4 '1 1'
 ( cd "$d" && "$SOLVER" > solve1.log 2>&1 )
 write_frame "$d" 10 false rigid-body 2.0e4 '1 1'
 ( cd "$d" && "$SOLVER" > solve2.log 2>&1 )
+# the files compared as the exact-restart check compares them: a block file of either set of names (vtk/<block>.vts or
+# vtk/<block>.b.vts, which ORION writes in turn)
 same=yes
-for f in residual-history.dat torque.dat field3.vtm field4.vtm field.vtm vtk/field3Block1.vts vtk/field4Block2.vts \
-         vtk/fieldBlock1.vts vtk/fieldBlock2.vts vtk/fieldBlock3.vts vtk/fieldBlock4.vts vtk/wallB1F1.vts; do
-  if ! cmp -s "runs/frame-omega/OUTPUT/$f" "$d/OUTPUT/$f"; then
-    same=no
-    echo "  differs: $f"
-  fi
-done
+python3 -B ../../restart/check_restart_vtk.py runs/frame-omega/OUTPUT "$d/OUTPUT" \
+  residual-history.dat torque.dat field3.vtm field4.vtm field.vtm vtk/field3Block1.vts vtk/field4Block2.vts \
+  vtk/fieldBlock1.vts vtk/fieldBlock2.vts vtk/fieldBlock3.vts vtk/fieldBlock4.vts vtk/wallB1F1.vts > "$d/compare.log" \
+  || { same=no; command grep -v '^Restart' "$d/compare.log"; }
 if [[ $first != yes ]]; then
   echo "  FAIL — a. the run ended before its solution of iteration 7 (see runs/frame-omega/solve.log)"; status=1
 elif [[ $late == yes ]]; then
@@ -719,13 +718,10 @@ write_ini "$d" 0.5 "" 7 10; irs_start "$d"; irs_off "$d"
 rewrite "$d" 's/^newrun         = true$/newrun         = false/'
 ( cd "$d" && "$SOLVER" > solve2.log 2>&1 )
 same=yes
-for f in residual-history.dat field3.vtm field4.vtm field.vtm vtk/field3Block1.vts vtk/field4Block2.vts \
-         vtk/fieldBlock1.vts vtk/fieldBlock2.vts vtk/fieldBlock3.vts vtk/fieldBlock4.vts; do
-  if ! cmp -s "runs/irs-off/OUTPUT/$f" "$d/OUTPUT/$f"; then
-    same=no
-    echo "  differs: $f"
-  fi
-done
+python3 -B ../../restart/check_restart_vtk.py runs/irs-off/OUTPUT "$d/OUTPUT" \
+  residual-history.dat field3.vtm field4.vtm field.vtm vtk/field3Block1.vts vtk/field4Block2.vts \
+  vtk/fieldBlock1.vts vtk/fieldBlock2.vts vtk/fieldBlock3.vts vtk/fieldBlock4.vts > "$d/compare.log" \
+  || { same=no; command grep -v '^Restart' "$d/compare.log"; }
 if [[ $first != yes || $late == yes ]]; then
   echo "  FAIL — c. irs-beta = 0: the change did not come between iterations 7 and 20 (host too slow to poll)"; status=1
 elif [[ $rc -eq 0 && $last == 30 && $same == yes ]] && ! command grep -a -q -F 'is not taken' runs/irs-off/solve.log; then
