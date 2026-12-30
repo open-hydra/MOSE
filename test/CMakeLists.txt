@@ -45,6 +45,11 @@ list(APPEND _MOSE_TEST_ENV "MOSE_FACEVEL_BIN=$<TARGET_FILE:inlet_face_velocity_c
 # MOSE_ATOMIC_DEFAULT_BIN.
 add_fortran_executable(atomic_default_check unit/atomic_default_check.f90)
 list(APPEND _MOSE_TEST_ENV "MOSE_ATOMIC_DEFAULT_BIN=$<TARGET_FILE:atomic_default_check>")
+# The driver of OutputFiles.FullDisk, test/unit/rows_check.f90: rows written while the size of the files is limited; found
+# through MOSE_ROWS_BIN.
+add_fortran_executable(rows_check unit/rows_check.f90)
+target_sources(rows_check PRIVATE unit/file_limit.c)
+list(APPEND _MOSE_TEST_ENV "MOSE_ROWS_BIN=$<TARGET_FILE:rows_check>")
 
 # ---------------------------------------------------------------------------
 #  Tiers: test/tiers.txt, "<Name> <light|medium|heavy> <seconds>" per line; the seconds are the time on the CI runner
@@ -426,6 +431,10 @@ mose_test(OutputFiles.AtomicOutput
     DIR checks/output-files/atomic-output
     KIND contract  LABELS implementation 2D
     DESC "outputs replaced only by complete files: a failed output warns and keeps the old file, atomic-output false, nosync, the default of hydra, leftovers removed, a bad value refused")
+mose_test(OutputFiles.FullDisk
+    DIR checks/output-files/full-disk
+    KIND contract  LABELS implementation 2D
+    DESC "a full disk: the third solution in a row not written stops the run, a row that cannot be written is lost whole")
 mose_test(ViscousPatch.ViscousLinearPatch
     DIR checks/viscous-patch/viscous-linear-patch
     KIND exact  LABELS numerics 2D 3D
