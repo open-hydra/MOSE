@@ -20,7 +20,8 @@ contains
     use MOSE_Global_m
     use MOSE_Parameters_m
     use MOSE_IO_Wall,        only: IOwall, Write_Wall_Solution
-    use MOSE_IO_Solution,    only: Write_Solution, Clean_Output_Parts
+    use MOSE_IO_Solution,    only: Write_Solution, Clean_Output_Parts, Stop_On_Failed_Outputs
+    use MOSE_IO_Rows,        only: Rows_Close, Write_Residual_Row, residual_rows, residual_file
     use MOSE_Mod_Diagnostic, only: Write_Diagnostic
     use MOSE_IO_Probes,      only: Write_Probes_Data, Close_Probes
     use MOSE_Lib_RotatingFrame, only: RF_Torque_Walls, RF_Close_Torque_File
@@ -81,8 +82,7 @@ contains
       if (mpi_is_root) then
         ! Residual history
         if ( mod (simulation%domain(1) % iter, obj_io%res_diter) == 0d0 ) then
-          write (obj_io%unitRES,trim(obj_io%unitRES_format)) obj_sim_param%iter_general, simulation%domain(1)%time, obj_sim_param%residuotot
-          flush(obj_io%unitRES)
+          call Write_Residual_Row ( obj_sim_param%iter_general, simulation%domain(1)%time )
         endif
       end if
 
@@ -169,7 +169,7 @@ contains
       ! The history files hold their last rows: close them before the ranks finalize MPI (a unit left
       ! open is closed by the Fortran run-time library only when the process ends, after MPI_FINALIZE)
       call Close_Probes()
-      if (mpi_is_root) close(obj_io%unitRES)
+      if (mpi_is_root) call Rows_Close ( residual_rows, obj_io%unitRES, residual_file() )
       call RF_Close_Torque_File()
     
 
@@ -187,8 +187,7 @@ contains
       ! Residuals history
       if (mpi_is_root) then
         if ( mod(simulation%domain(level) % iter, obj_io%res_diter) == 0d0 ) then
-          write (obj_io%unitRES,trim(obj_io%unitRES_format)) obj_sim_param%iter_general, simulation%domain(level)%time, obj_sim_param%residuotot
-          flush(obj_io%unitRES)
+          call Write_Residual_Row ( obj_sim_param%iter_general, simulation%domain(level)%time )
         endif
       end if
 
@@ -284,8 +283,7 @@ contains
 
       if (mpi_is_root) then
         if ( mod (simulation%domain(level) % iter, obj_io%res_diter) == 0d0 ) then
-          write (obj_io%unitRES,trim(obj_io%unitRES_format)) obj_sim_param%iter_general, simulation%domain(level)%time, obj_sim_param%residuotot
-          flush(obj_io%unitRES)
+          call Write_Residual_Row ( obj_sim_param%iter_general, simulation%domain(level)%time )
         end if
       end if
 
@@ -347,6 +345,9 @@ contains
         if (obj_io % write_wall) call Write_Wall_Solution ( simulation%domain(1), mgwall )
       endif
     endif
+
+    ! A run that cannot save its solution ends (collective); at its end it has nothing more to compute
+    if ( obj_sim_param%TODO /= 3 ) call Stop_On_Failed_Outputs()
 
   contains
 

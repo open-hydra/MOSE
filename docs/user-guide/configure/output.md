@@ -54,6 +54,13 @@ A vtk output takes in turn two sets of block files, `vtk/fieldBlock1.vts`, ... a
 
 An output that cannot be written (disk full, quota, permission) leaves the previous file and prints `[WARNING] <file> was not written (status <n>): disk full, quota or permission?`, `<file>` the file the output writes (`OUTPUT/field.tec`, `OUTPUT/wall.vtm`, ...); the run goes on. A run stopped during a write leaves its temporary file, which no reader takes for an output: MOSE deletes the temporary files of its outputs (the names `field*`, `wall*` and `diagnostic*` of `OUTPUT/`, after the phase prefix, with `.part` before their extension) at the start and at the normal end of every run.
 
+### When the disk is full
+
+- **A solution that cannot be written** is a warning and the run goes on: the solution is still in memory, and the next output may find space. The third solution output in a row that is not written stops the run with exit code 1, every MPI rank together. The solution files written at one iteration are one output; the walls and the diagnostic do not count, and the output at the end of a run stops nothing.
+- **A row of `residual-history.dat`, a probe file or `torque.dat` that cannot be written** is lost with a warning, and the run goes on. The file keeps whole rows only. MOSE prints how many rows were lost when it writes the next one, and at the end of the run.
+
+With ORION 2.3.0 and gfortran, a text Tecplot or a vtk file cut by a full disk can pass for a whole one: it is then neither a warning nor counted. A run built with ifx stops when the file that takes its standard output is on the full disk.
+
 A program that runs MOSE, such as hydra, gives the value that a run takes when `[MOSE-IO]` does not hold `atomic-output` (`MOSE_atomic_default`, `true` when MOSE runs alone).
 
 ## Formats

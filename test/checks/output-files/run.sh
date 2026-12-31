@@ -14,13 +14,14 @@
 #    WallOutputResidual (wall-output-residual): wall output and residual
 #    ProbePosition (probe-position): probes given by position
 #    AtomicOutput (atomic-output): outputs replaced only by complete files
+#    FullDisk (full-disk): a disk that is full, rows lost and the stop of the run
 #  ./run.sh runs every part; ./run.sh <part> ... runs those parts only.
 #===============================================================================
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PARTS=(wall-output vtk-names vtk-raw-format wall-output-residual probe-position atomic-output)
+PARTS=(wall-output vtk-names vtk-raw-format wall-output-residual probe-position atomic-output full-disk)
 if [[ $# -gt 0 ]]; then
   PARTS=("$@")
 fi

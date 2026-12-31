@@ -94,12 +94,14 @@
 module MOSE_Lib_RotatingFrame
   use iso_fortran_env, only: I4 => int32, R8 => real64
   use MOSE_Config_Types_m, only : obj_rot
+  use MOSE_IO_Rows, only: MOSE_rows_type, Rows_Start, Row_Done, Rows_Close
   implicit none
 
   ! OUTPUT/torque.dat: open on the root from the first row of the run (RF_Torque_Walls) to the end of
   ! the run (RF_Close_Torque_File)
   integer, private :: unit_torque
   logical, private :: torque_open = .false.
+  type(MOSE_rows_type), private :: torque_rows
 
 contains
 
@@ -700,6 +702,7 @@ contains
     ! Local
     logical,  save :: first_call  = .true.
     logical  :: exists
+    integer  :: ios
     integer  :: i, b, Bm, Im, Jm, Km, Fm, Dir, Fi, Fj, Fk
     real(R8) :: r_face(3), r_rel(3), F_wall(3), torque_vec(3)
     real(R8) :: T_axial, p_face, sign_fm
@@ -784,19 +787,22 @@ contains
         if (obj_sim_param%newrun .or. .not. exists) then
           open(newunit=unit_torque, file='OUTPUT/torque.dat', &
                status='replace', form='formatted')
-          write(unit_torque, '(A)') &
+          write(unit_torque, '(A)', iostat=ios) &
             '#        iter              time   torque_axial (pressure, non-dim)' // &
             '         power (T*omega, non-dim)'
+          call Rows_Start ( torque_rows, 'OUTPUT/torque.dat', fresh=.true. )
+          call Row_Done ( torque_rows, unit_torque, 'OUTPUT/torque.dat', ios )
         else
           open(newunit=unit_torque, file='OUTPUT/torque.dat', &
                status='old', position='append', form='formatted')
+          call Rows_Start ( torque_rows, 'OUTPUT/torque.dat', fresh=.false. )
         end if
         torque_open = .true.
         first_call = .false.
       end if
 
-      write(unit_torque, '(I9,3E20.10)') iter, time, T_axial, T_axial * obj_rot%omega
-      flush(unit_torque)
+      write(unit_torque, '(I9,3E20.10)', iostat=ios) iter, time, T_axial, T_axial * obj_rot%omega
+      call Row_Done ( torque_rows, unit_torque, 'OUTPUT/torque.dat', ios )
     end if
 
   end subroutine RF_Torque_Walls
@@ -809,7 +815,7 @@ contains
     implicit none
 
     if (torque_open) then
-      close(unit_torque)
+      call Rows_Close ( torque_rows, unit_torque, 'OUTPUT/torque.dat' )
       torque_open = .false.
     end if
 
