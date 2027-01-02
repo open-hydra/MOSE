@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   warning, the file keeps whole rows only and the run goes on; the number of the rows lost is printed when a row is written
   again and at the end. Built with ifx the run stopped; built with gfortran nothing was said, and the file could be left with
   NUL characters in place of rows.
+- With MPI, the wall output with the keyword `species` in `wall-variables` was wrong: root and the other ranks gave different
+  sizes to the array they reduce. On a small mesh the wall file held wrong values; on a large one the run stopped
+  (`Message truncated`) or waited for ever at the first wall output.
 
 ## [1.3.0] - 2026-12-28
 
