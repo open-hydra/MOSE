@@ -238,6 +238,9 @@ contains
 
     lv = domain%mg_level
 
+    ! Set here on every rank (Initialize_Wall_File runs on root only): it sizes the buffer of the reduction below
+    write_wall_species = index(obj_io%wall_variables,'species')>0
+
     ! Count total BC cells across all viscous faces
     n_wall_total = 0
     do b = 1, domain%nb
